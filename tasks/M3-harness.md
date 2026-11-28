@@ -6,6 +6,12 @@ Read `docs/harness.md` before any task here. Two rules decide most reviews in th
 
 **Live keys.** Tasks marked *live* are fully verified only with `LIVE=1` and the `LIVE_*` keys. If the keys are absent, build and test against the mock and recorded fixtures, mark the live checks **not run** in the report, and carry on. The gate report must then say in its first line that the harness has not been verified against live providers.
 
+> **Carried forward from M0** (see `docs/decisions.md`):
+> - `ai`, `@ai-sdk/*`, `@anthropic-ai/*`, `openai` and `@openai/*` may be imported only under `packages/harness/src/providers/**`; lint fails anywhere else, test files included. Runs, transport and guard reach a model through the harness's own provider interface. If that interface cannot carry something the run loop needs, widen the interface, not the rule.
+> - `packages/harness` has Node types and may not import React, Next.js or `@builder/blocks/components`.
+> - Workspace packages are TypeScript source with extensionless imports; plain `node` cannot run them. The eval runner (M3-T07) runs through a TypeScript runner and replaces the stub `scripts/eval.mjs`.
+> - Next.js loads env files only from `apps/builder`; M3-T06 loads the repository-root `.env.local` explicitly ("Keys file lives at the repository root").
+
 ---
 
 ### M3-T01 · Providers, models, keys, errors

@@ -4,6 +4,12 @@
 
 Blocks are what the owner's site is made of, and what gets exported. They import nothing from Next.js or the builder, use plain CSS over `--site-*` variables, and work without JavaScript wherever HTML can do the job.
 
+> **Carried forward from M0** (see `docs/decisions.md`, "Lint and test tooling choices"):
+> - In `packages/blocks`, React and JSX are allowed only in `.tsx` files and `src/components.ts`. Every other `.ts` file (each block's `definition.ts`, the contract, the registry) is React-free, may not import those files, and may not import React-based libraries. Lint enforces this; `src/entry-points.test.ts` checks that the definitions entry loads no React and must keep passing as `definitions.ts` and `components.ts` grow (M2-T01 owns that test too).
+> - `packages/blocks` has no Node types and may not import Node built-ins, tests included. A test that reads a block's CSS to check it uses only `--site-*` variables cannot use `node:fs`; import the stylesheet as text through the test bundler (a `?raw` import with a small type declaration), or say what else you did.
+> - Tests run in jsdom with Testing Library already set up (`vitest.dom-setup.ts`); jsx-a11y lint rules apply to the package.
+> - Next.js reads env files and config from `apps/builder`; a page under `apps/builder/src/app/dev/**` needs a default export, which lint allows for Next.js special files only.
+
 ---
 
 ### M2-T01 · Block contract, renderer, brand variables, first two blocks

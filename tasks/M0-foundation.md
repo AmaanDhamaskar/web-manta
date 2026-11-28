@@ -94,7 +94,7 @@ Accept:
 Not here: the editor, the canvas, any data.
 
 ### M0-T06 · Boundary guard hardening
-Owns: `eslint.config.*`, `tooling/**`, `vitest.*`, root and workspace `package.json` dev dependencies, `package-lock.json`, `docs/architecture.md` (Repository layout only)
+Owns: `eslint.config.*`, `tooling/**`, `vitest.*`, root `package.json` scripts, root and workspace `package.json` dev dependencies, `package-lock.json`, `docs/architecture.md` (Repository layout only)
 Depends on: M0-T02
 Parallel: yes
 Read first: `docs/architecture.md` (Dependency rules), `eslint.config.mjs`, `tooling/boundaries/**`, the entry "M0-T02 split after three review rounds" in `docs/decisions.md`
@@ -109,6 +109,7 @@ Deliver:
 - `scripts/**/*.{ts,mts,mjs}` belongs to a TypeScript project, so a TypeScript script lints and typechecks.
 - `tooling/ignore-lists.test.ts` does not depend on the machine's global git ignore file, and says so clearly when it is run outside a git work tree.
 - The root `vitest.dom-setup.ts` imports only packages the root declares.
+- Root scripts that hand over to a workspace pass extra arguments through: `npm run e2e -- --trace off` and `npm run dev -- --port 3001` reach the underlying command (today the flag is swallowed and the command receives a stray `off`).
 - Wording: the plugin header's list of uncaught import forms includes indirect calls such as `(0, require)("x")`; the guard's header matches what it enforces.
 - `docs/architecture.md`, Repository layout: add `tooling/` and `scripts/` with one line each.
 Accept:
@@ -118,6 +119,7 @@ Accept:
 - `import { Star } from "lucide-react"` fails lint in `packages/blocks/src/blocks/hero/definition.ts` and in `packages/harness/src/run.ts`, and passes in `packages/blocks/src/blocks/hero/Component.tsx`.
 - `packages/site-model/src/testing/arbitraries.ts` may import a package listed in site-model's `devDependencies` and may not import `@builder/harness`.
 - An ESLint ignore entry added over `packages/harness/src/legacy/` makes a tooling test fail.
+- `npm run e2e -- --trace off` runs the browser tests with traces off and exits 0.
 - Each fix has a test or fixture that the implementer has seen fail with the fix removed.
 Not here: new rules beyond this list; changes to product code; the copied Stageshow kit (M0-T04).
 

@@ -2,6 +2,10 @@
 
 **Outcome:** the owner can find and fix problems before they matter, and download a site that works on its own.
 
+> **Carried forward from M0** (see `docs/decisions.md`):
+> - The architecture lets `exporter` import model checks only, but `@builder/checks` has one entry point, so lint cannot tell model checks from rendered checks. Give `checks` a `./model` entry (pure) beside the rendered one and add the row to the boundary table in `eslint.config.mjs`, with fixtures.
+> - A source folder may be named `build`, `out` or `dist`; ignore lists are anchored to real output locations and a tooling test keeps them so.
+
 ---
 
 ### M6-T01 · Model checks and fixes

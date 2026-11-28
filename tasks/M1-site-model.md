@@ -2,6 +2,11 @@
 
 **Outcome:** the typed site model, its operations and history, and a file-backed project store with an API. Everything after this milestone stands on these interfaces, so the gate review is the most important one in the build.
 
+> **Carried forward from M0** (see `docs/decisions.md`, "Lint and test tooling choices"):
+> - `packages/site-model` loads no ambient types and may import only `zod`. There is no `crypto.randomUUID`, `structuredClone`, `setTimeout` or `process` there, by typecheck and by lint. Ids and clocks are computed purely or passed in.
+> - Test files may import `vitest` and anything in the package's own `devDependencies` (add a property-testing library there). Shared test helpers go under `src/testing/**`, which gets the same allowance.
+> - Tests run in Node and import Vitest's functions explicitly. `*.test.ts` and `*.test.tsx` are both collected.
+
 ---
 
 ### M1-T01 · Schemas, ids, registry interface
