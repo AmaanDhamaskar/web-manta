@@ -9,7 +9,9 @@
     "**/*.ts",
     "**/*.mjs",
     "../eslint.config.mjs",
-    "../scripts/*.mjs",
+    "../scripts/**/*.ts",
+    "../scripts/**/*.mts",
+    "../scripts/**/*.mjs",
     "../vitest.config.mts"
   ],
   "exclude": ["boundaries/fixtures"]

@@ -41,6 +41,8 @@ packages/
   harness/                 provider-agnostic AI runtime: roles, runs, prompts, evals
   checks/                  quality checks: on the model (pure) and on rendered pages (browser)
   exporter/                site model → React project, static HTML, brand files
+tooling/                   lint boundary rules and their tests, typechecked as their own project
+scripts/                   repository scripts: the evaluation runner (node) and the session install hook (shell)
 tasks/                     the build plan and status board
 docs/                      this folder
 .data/                     local projects (git-ignored), created at run time

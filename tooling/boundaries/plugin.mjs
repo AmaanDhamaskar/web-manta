@@ -16,6 +16,9 @@
 // not an import statement; code review covers them, and none has a use in this
 // codebase that an ordinary import would not serve:
 //   import(variable), require(variable)   the specifier is computed at run time
+//   (0, require)("x"), globalThis.require("x"), const r = require; r("x")
+//                                         indirect calls: only a call of the bare
+//                                         name `require` is read as an import
 //   createRequire(import.meta.url)("x")   a require function made at run time
 //   module.require("x")                   CommonJS only; the packages are ES modules
 //   require.resolve("x")                  resolves a path, loads nothing
@@ -38,7 +41,16 @@ import { fileURLToPath } from "node:url";
  * @typedef {import("@typescript-eslint/utils").TSESLint.RuleModule<MessageIds, Options>} RuleModule
  */
 /** @typedef {{ dir: string, name: string, entries: string[], devDependencies: string[] }} Workspace */
-/** @typedef {{ label: string, pattern: string, jsx?: boolean }} ModuleGroup */
+/**
+ * @typedef {object} ModuleGroup
+ * @property {string} label
+ * @property {string} pattern
+ * @property {boolean} [jsx]  JSX counts as importing this group (React's JSX runtime)
+ * @property {"test files" | "none"} [testAllowance]
+ *   narrows the test allowance for this group: "test files" relaxes it for *.test.*
+ *   files but not for shared test helpers; "none" relaxes it for no file. Without
+ *   it, both are relaxed.
+ */
 /**
  * @typedef {object} RestrictedOptions
  * @property {string} scope         who the row is about, as it reads in a message
@@ -60,6 +72,13 @@ const appAlias = { prefix: "@/", workspace: "apps/builder", target: "apps/builde
 
 /** Test files: they may also import vitest and their package's devDependencies. */
 const testFilePattern = /\.test\.[cm]?[jt]sx?$/u;
+
+/**
+ * Shared test helpers (repository paths): every file under a workspace's
+ * src/testing/. They get the same allowance as test files, except for module
+ * groups whose `testAllowance` is "test files".
+ */
+const testHelperPattern = /^(?:apps|packages)\/[^/]+\/src\/testing\//u;
 
 /**
  * @param {unknown} value
@@ -256,6 +275,7 @@ const forbidSchema = {
           label: { type: "string" },
           pattern: { type: "string" },
           jsx: { type: "boolean" },
+          testAllowance: { type: "string", enum: ["test files", "none"] },
         },
         required: ["label", "pattern"],
         additionalProperties: false,
@@ -288,9 +308,11 @@ const forbidSchema = {
  * `restricted-modules` and `provider-sdk`, so that each has its own rule id and
  * can be switched off on its own.
  *
- * With `relaxForTests`, test files may also import vitest and anything in their
- * own package's devDependencies. `provider-sdk` is built without it, and
- * `workspace-imports` is a separate rule, so neither is ever relaxed for tests.
+ * With `relaxForTests`, test files and shared test helpers may also import
+ * vitest and anything in their own package's devDependencies, unless the module
+ * is in a forbidden group whose `testAllowance` excludes the file. `provider-sdk`
+ * is built without it, and `workspace-imports` is a separate rule, so neither is
+ * ever relaxed for tests.
  *
  * @param {Workspace[]} workspaces
  * @param {string} description
@@ -318,19 +340,37 @@ function forbiddenModulesRule(workspaces, description, { relaxForTests }) {
       const relativeFile = repoRelative(context.filename);
       const ownWorkspace = relativeFile === null ? null : workspaceOf(workspaces, relativeFile);
       const assumed = assumedFiles(context);
+      /** @type {"test file" | "test helper" | null} */
+      const testKind = !relaxForTests
+        ? null
+        : testFilePattern.test(context.filename)
+          ? "test file"
+          : relativeFile !== null && testHelperPattern.test(relativeFile)
+            ? "test helper"
+            : null;
       const testAllowance =
-        relaxForTests && testFilePattern.test(context.filename)
-          ? ["vitest", ...(ownWorkspace?.devDependencies ?? [])]
-          : [];
-      /** @param {string} source */
-      const allowedInTests = (source) =>
-        testAllowance.some((name) => isModuleOrSubpath(source, name));
+        testKind === null ? [] : ["vitest", ...(ownWorkspace?.devDependencies ?? [])];
 
       const groups = options.forbid.map((group) => ({
         label: group.label,
         jsx: group.jsx === true,
         pattern: new RegExp(group.pattern, "u"),
+        relaxed:
+          group.testAllowance === "none"
+            ? false
+            : group.testAllowance === "test files"
+              ? testKind === "test file"
+              : testKind !== null,
       }));
+      /**
+       * Whether the test allowance lets this file import `source`: the module is
+       * in the allowance, and no forbidden group it belongs to excludes the file.
+       *
+       * @param {string} source
+       */
+      const allowedInTests = (source) =>
+        testAllowance.some((name) => isModuleOrSubpath(source, name)) &&
+        groups.every((group) => group.relaxed || !group.pattern.test(source));
       const allowOnly = options.allowOnly && {
         label: options.allowOnly.label,
         pattern: new RegExp(options.allowOnly.pattern, "u"),

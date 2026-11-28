@@ -32,14 +32,17 @@ const codeIn = (dir) => `${dir}/**/*.${codeExtensions}`;
 //                  another workspace by path or past its `exports`.
 //   mustNotImport  module groups (below) the files must not import at all.
 //                  Banning React also bans JSX, which imports React's runtime.
-//   allowOnly      optional allow list: every other bare module import fails.
+//   allowOnly      optional allow list: every other bare module import fails
+//                  (workspace imports are governed by mayImport instead).
 //   forbidRelative optional: own files (by resolved path) the files must not import.
 //   rule           the sentence of the architecture the row enforces; it is
 //                  printed in every lint message the row produces.
 //
-// Test files (*.test.ts, *.test.tsx) may also import vitest and anything in
-// their own package's devDependencies. That relaxes mustNotImport and
-// allowOnly only, never the workspace rules or the provider rule.
+// Test files (*.test.ts, *.test.tsx) and shared test helpers (any file under a
+// workspace's src/testing/) may also import vitest and anything in their own
+// package's devDependencies. That relaxes mustNotImport and allowOnly only,
+// never the workspace rules or the provider rule, and never a module group
+// whose `testAllowance` narrows it (see `modules` below).
 //
 // Provider SDKs and the AI SDK are handled separately, below the table: they
 // are forbidden everywhere except packages/harness/src/providers/**.
@@ -53,16 +56,39 @@ const codeIn = (dir) => `${dir}/**/*.${codeExtensions}`;
 const moduleAndSubpaths = (names) =>
   `^(?:${names.map((name) => name.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&")).join("|")})(?:/|$)`;
 
+/**
+ * Packages that are plainly React libraries, by name: "react" as a whole word
+ * at the start of the name, after its scope or after a hyphen or slash, and
+ * followed by the end, a hyphen or a slash. It matches react, react-dom,
+ * react/jsx-runtime, lucide-react, motion/react, @testing-library/react,
+ * @tanstack/react-query, @radix-ui/react-dialog, @react-aria/button and
+ * @types/react. It does not match names where "react" is part of another word
+ * (preact, reactive-streams, @reactivex/rxjs, reactor), nor React libraries
+ * whose name does not say so (framer-motion, styled-components); review covers those.
+ */
+const reactLibrary = String.raw`(?:^|[/@-])react(?:$|[/-])`;
+
+// Each group may narrow the test allowance (above) with `testAllowance`:
+//   "test files"  only *.test.* files are relaxed, not shared test helpers, so a
+//                 helper that a React-free test imports stays React-free;
+//   "none"        no test file is relaxed.
+// Without it, test files and shared test helpers are both relaxed.
 const modules = {
-  react: { label: "React", pattern: moduleAndSubpaths(["react", "react-dom"]), jsx: true },
+  react: {
+    label: "React or a React library",
+    pattern: reactLibrary,
+    jsx: true,
+    testAllowance: /** @type {const} */ ("test files"),
+  },
   next: { label: "Next.js", pattern: `^(?:next|@next/[^/]+)(?:/|$)` },
   nodeBuiltins: {
     label: "a Node.js built-in module",
     pattern: `^node:|${moduleAndSubpaths(builtinModules.filter((name) => !name.startsWith("_")))}`,
   },
   playwright: {
-    label: "Playwright, which only e2e/test.ts and playwright.config.ts import",
+    label: "Playwright",
     pattern: moduleAndSubpaths(["@playwright/test", "playwright", "playwright-core"]),
+    testAllowance: /** @type {const} */ ("none"),
   },
   aiSdk: {
     label: "a provider SDK or the AI SDK",
@@ -75,7 +101,7 @@ const modules = {
  * @property {string} scope
  * @property {string[]} files
  * @property {string[]} mayImport
- * @property {Array<{ label: string, pattern: string, jsx?: boolean }>} mustNotImport
+ * @property {Array<{ label: string, pattern: string, jsx?: boolean, testAllowance?: "test files" | "none" }>} mustNotImport
  * @property {{ label: string, pattern: string }} [allowOnly]
  * @property {{ label: string, pattern: string, module: string }} [forbidRelative]
  * @property {string} rule
@@ -103,13 +129,17 @@ const boundaryTable = [
     files: ["packages/blocks"],
     mayImport: ["@builder/site-model"],
     mustNotImport: [modules.react, modules.next, modules.nodeBuiltins],
+    allowOnly: {
+      label: "@builder/site-model, zod and its own React-free files",
+      pattern: moduleAndSubpaths(["zod"]),
+    },
     forbidRelative: {
       label: "a blocks file that may use React (a .tsx file or components.ts)",
       // Exactly the files of the React-allowed "blocks" row below.
       pattern: String.raw`^packages/blocks/(?:.+\.[jt]sx|src/components\.ts)$`,
       module: "react",
     },
-    rule: "In packages/blocks/src, React and JSX belong only in .tsx files and components.ts; every other .ts file is React-free, so the block definitions load without React (docs/architecture.md, Dependency rules).",
+    rule: "In packages/blocks/src, React and JSX belong only in .tsx files and components.ts; every other .ts file is React-free and imports only site-model and zod, so the block definitions load without React (docs/architecture.md, Dependency rules).",
   },
   {
     scope: "blocks",
@@ -148,8 +178,8 @@ const boundaryTable = [
     scope: "the builder app",
     files: ["apps/builder"],
     mayImport: publicPackageEntries,
-    mustNotImport: [],
-    rule: "The app may import every package, through its public entry points (docs/architecture.md, Dependency rules).",
+    mustNotImport: [modules.playwright],
+    rule: "The app may import every package, through its public entry points (docs/architecture.md, Dependency rules). Playwright belongs to the browser tests: only playwright.config.ts and e2e/test.ts import it (docs/architecture.md, Testing strategy).",
   },
   {
     scope: "a browser test file",
@@ -159,11 +189,11 @@ const boundaryTable = [
     rule: 'Browser tests import test, expect and Playwright\'s types from "./test", whose fixture fails a test on any console error or page error; the app is tested on the mock provider with Playwright (docs/architecture.md, Testing strategy).',
   },
   {
-    scope: "the shared browser test fixture",
-    files: ["apps/builder/e2e/test.ts"],
+    scope: "the Playwright config and the shared browser test fixture",
+    files: ["apps/builder/e2e/test.ts", "apps/builder/playwright.config.ts"],
     mayImport: publicPackageEntries,
     mustNotImport: [],
-    rule: "e2e/test.ts wraps Playwright's test with the console and page error check (docs/architecture.md, Testing strategy).",
+    rule: "playwright.config.ts configures Playwright, and e2e/test.ts wraps Playwright's test with the console and page error check; they are the only files that import Playwright (docs/architecture.md, Testing strategy).",
   },
   {
     scope: "repository scripts and tooling",
@@ -375,6 +405,15 @@ export default defineConfig([
           },
         },
       ],
+    },
+  },
+  // TypeScript scripts belong to tooling/tsconfig.json. The project service looks
+  // for a tsconfig.json in the file's folder and the folders above it, which
+  // would miss that one, so these files name their project directly.
+  {
+    files: ["scripts/**/*.{ts,mts}"],
+    languageOptions: {
+      parserOptions: { projectService: false, project: "./tooling/tsconfig.json" },
     },
   },
   {

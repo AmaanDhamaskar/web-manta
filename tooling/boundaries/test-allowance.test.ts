@@ -1,7 +1,8 @@
-// Test files may import their package's devDependencies past `restricted-modules`
-// (see tooling/boundaries/plugin.mjs). That allowance must never reach the
-// provider rule: a provider SDK listed in a package's devDependencies still may
-// not be imported outside packages/harness/src/providers, not even by a test.
+// Test files and shared test helpers (src/testing/) may import their package's
+// devDependencies past `restricted-modules` (see tooling/boundaries/plugin.mjs).
+// That allowance must never reach the provider rule: a provider SDK listed in a
+// package's devDependencies still may not be imported outside
+// packages/harness/src/providers, not even by a test.
 // No package lists one today, so this test builds the plugin over stub
 // workspaces in which harness does.
 
@@ -61,6 +62,13 @@ describe("the test-file allowance", () => {
     expect(lint('import "some-test-helper";', "packages/harness/src/run.test.ts")).toEqual([]);
     expect(lint('import "some-test-helper";', "packages/harness/src/run.ts")).toEqual([
       "boundaries/restricted-modules:forbidden",
+    ]);
+  });
+
+  it("gives a shared test helper under src/testing/ the same allowance, and the same limit", () => {
+    expect(lint('import "some-test-helper";', "packages/harness/src/testing/fake.ts")).toEqual([]);
+    expect(lint('import "ai";', "packages/harness/src/testing/fake.ts")).toEqual([
+      "boundaries/provider-sdk:forbidden",
     ]);
   });
 

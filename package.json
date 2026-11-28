@@ -11,18 +11,20 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "npm run dev --workspace @builder/app",
-    "build": "npm run build --workspace @builder/app",
+    "dev": "npm run dev --workspace @builder/app --",
+    "build": "npm run build --workspace @builder/app --",
     "typecheck": "npm run typecheck --workspaces && tsc --noEmit -p tooling/tsconfig.json",
     "lint": "eslint --max-warnings 0 . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "e2e": "npm run e2e --workspace @builder/app",
+    "e2e": "npm run e2e --workspace @builder/app --",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build",
     "eval": "node scripts/eval.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
     "@types/node": "22.20.7",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",

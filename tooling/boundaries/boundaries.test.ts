@@ -19,11 +19,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { ESLint } from "eslint";
-import tseslint from "typescript-eslint";
+import type { ESLint } from "eslint";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { lintedSourceFiles, repoRoot } from "./source-files";
+import { lintedSourceFiles, repoRoot, untypedESLint } from "./source-files";
 
 const fixturesDir = path.join(import.meta.dirname, "fixtures");
 
@@ -71,24 +70,17 @@ const isWatched = (ruleId: string | null) =>
 let eslint: ESLint;
 
 beforeAll(() => {
-  eslint = new ESLint({
-    cwd: repoRoot,
-    // The fixtures are not on disk at the paths they pretend to live at, so no
-    // TypeScript project contains them: lint them without type information.
-    overrideConfig: [tseslint.configs.disableTypeChecked],
-  });
+  // The fixtures are not on disk at the paths they pretend to live at, so no
+  // TypeScript project contains them: lint them without type information.
+  eslint = untypedESLint();
 });
 
 async function lintFixture(fixture: Fixture) {
   const linter =
     fixture.assumeFiles.length === 0
       ? eslint
-      : new ESLint({
-          cwd: repoRoot,
-          overrideConfig: [
-            tseslint.configs.disableTypeChecked,
-            { settings: { boundaries: { assumeFilesExist: fixture.assumeFiles } } },
-          ],
+      : untypedESLint({
+          overrideConfig: { settings: { boundaries: { assumeFilesExist: fixture.assumeFiles } } },
         });
   const [result] = await linter.lintText(fixture.code, {
     filePath: path.join(repoRoot, fixture.lintAs),
@@ -112,8 +104,8 @@ async function lintFixture(fixture: Fixture) {
 
 describe("package boundaries", () => {
   it("has fixtures to check", () => {
-    expect(forbidden.length).toBeGreaterThanOrEqual(85);
-    expect(allowed.length).toBeGreaterThanOrEqual(15);
+    expect(forbidden.length).toBeGreaterThanOrEqual(120);
+    expect(allowed.length).toBeGreaterThanOrEqual(30);
   });
 
   it.each(forbidden)("fails $file with the intended rule", async (fixture) => {
@@ -135,8 +127,8 @@ describe("package boundaries", () => {
   });
 });
 
-// Every boundary rule must be on for every file that exists in the workspaces,
-// and for the files later tasks will add. A config block that switched a rule
+// Every boundary rule must be on for every file `eslint .` lints, and for the
+// files later tasks will add. A config block that switched a rule
 // off for some path (or a row whose files missed it) would fail here.
 describe("the boundary rules are on everywhere", () => {
   const boundaryRules = [
@@ -155,6 +147,10 @@ describe("the boundary rules are on everywhere", () => {
     "packages/blocks/src/blocks/hero/hero.test.tsx": "blocks",
     "packages/harness/src/run.ts": "harness",
     "packages/harness/src/run.test.ts": "harness",
+    "packages/harness/src/testing/fake-model.ts": "harness",
+    "packages/site-model/src/testing/arbitraries.ts": "site-model",
+    "packages/blocks/src/testing/render.ts": "a React-free file in blocks",
+    "packages/blocks/src/testing/render.tsx": "blocks",
     "packages/harness/src/providers/anthropic.ts": "harness",
     "packages/harness/src/providers/openai.ts": "harness",
     "packages/checks/src/rules/contrast.ts": "checks",
@@ -163,7 +159,13 @@ describe("the boundary rules are on everywhere", () => {
     "apps/builder/src/ui/Button.tsx": "the builder app",
     "apps/builder/src/ui/Button.test.tsx": "the builder app",
     "apps/builder/e2e/editor.spec.ts": "a browser test file",
+    "apps/builder/e2e/test.ts": "the Playwright config and the shared browser test fixture",
+    "apps/builder/playwright.config.ts":
+      "the Playwright config and the shared browser test fixture",
+    "apps/builder/src/testing/render.tsx": "the builder app",
     "scripts/eval-runner.mjs": "repository scripts and tooling",
+    "scripts/report/summary.ts": "repository scripts and tooling",
+    "new-folder/tool.ts": "a file in no location the boundary table knows",
     "packages/new-package/src/index.ts": "a file in no location the boundary table knows",
   };
 
@@ -182,13 +184,26 @@ describe("the boundary rules are on everywhere", () => {
     }
   }
 
-  it("for every source file in apps/ and packages/", async () => {
-    const files = await lintedSourceFiles(eslint, { folders: ["apps", "packages"], root: false });
-    expect(files.length).toBeGreaterThan(15);
-    for (const file of files) {
-      expectOn(await rulesFor(file), path.relative(repoRoot, file).split(path.sep).join("/"));
-    }
-  });
+  it(
+    "for every file ESLint lints",
+    async () => {
+      const files = await lintedSourceFiles();
+      const relative = files.map((file) => path.relative(repoRoot, file).split(path.sep).join("/"));
+      expect(files.length).toBeGreaterThan(20);
+      // Found from the repository root, not from a list of folders.
+      for (const location of ["apps/", "packages/", "scripts/", "tooling/", "eslint.config.mjs"]) {
+        expect(
+          relative.some((file) => file.startsWith(location)),
+          location,
+        ).toBe(true);
+      }
+      for (const [index, file] of files.entries()) {
+        expectOn(await rulesFor(file), relative[index] ?? file);
+      }
+    },
+    // Sized for a repository ten times today's and more.
+    120_000,
+  );
 
   it.each(Object.entries(futurePaths))("for %s, under the right row", async (file, scope) => {
     const rules = await rulesFor(path.join(repoRoot, file));
