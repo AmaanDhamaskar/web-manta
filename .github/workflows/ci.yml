@@ -1,0 +1,64 @@
+# Checks every pull request and every push to main: lint, typecheck, unit tests
+# and build (`npm run verify`), then the browser tests against the mock provider
+# (`npm run e2e`). No secrets and no live model calls: with no keys set, the
+# whole suite runs on the built-in mock. Do not add live-test switches or keys.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  verify:
+    name: Verify and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node from .node-version
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint, typecheck, unit tests and build
+        run: npm run verify
+
+      # Runs the Playwright CLI from the app workspace, so the browser installed
+      # is the one matching the @playwright/test version pinned there.
+      - name: Install the Playwright browser
+        run: npm exec --workspace @builder/app -- playwright install --with-deps chromium
+
+      - name: Browser tests
+        id: e2e
+        run: npm run e2e
+
+      - name: Upload the browser test report
+        if: ${{ failure() && steps.e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/builder/playwright-report/
+            apps/builder/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
