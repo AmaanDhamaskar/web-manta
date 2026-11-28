@@ -39,10 +39,11 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | Task | Status | Commit |
 | --- | --- | --- |
 | M0-T01 Workspace scaffold | done | 7759dab |
-| M0-T02 Tooling and verify | in progress | |
+| M0-T02 Tooling and verify | in review | |
 | M0-T03 Continuous integration | todo | |
 | M0-T04 Agent skills: Stageshow and AI SDK | todo | |
 | M0-T05 UI tokens, base components, shell | todo | |
+| M0-T06 Boundary guard hardening (split from M0-T02) | todo | |
 | **Gate M0** | todo | |
 
 ### M1 · Site model

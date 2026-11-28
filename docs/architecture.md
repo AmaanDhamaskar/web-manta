@@ -54,7 +54,7 @@ Enforced by lint (import restrictions) from M0, and checked in review.
 | --- | --- | --- |
 | `site-model` | `zod` | React, Next.js, any other package here |
 | `blocks` | `site-model`, React | Next.js, `harness`, the app |
-| `harness` | `site-model`, block **definitions** from `blocks`, the AI SDK | React, Next.js, the app |
+| `harness` | `site-model`, block **definitions** from `blocks`, the AI SDK (only under `src/providers/`) | React, Next.js, the app |
 | `checks` | `site-model`, `blocks` | `harness`, the app |
 | `exporter` | `site-model`, `blocks`, `checks` (model checks only) | `harness`, the app |
 | `apps/builder` | all packages | provider SDKs directly |

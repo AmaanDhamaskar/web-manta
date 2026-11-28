@@ -14,6 +14,35 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-28 · M0-T02 split after three review rounds
+Decided by: orchestrator
+Choice: M0-T02 (tooling and verify) went through three review rounds without an approval. Its three acceptance items (`npm run verify` passes, a test proves the boundaries, `npm run e2e` passes) were verified by all three reviewers. The finding that held up the third round was against a requirement the orchestrator added during round 2: a test that fails when a boundary rule is switched off by a comment. Two comment forms ESLint honours get past that test. The task is split: M0-T02 keeps its original contract and the rulings that were verified; the comment guard's gap and the third review's minor findings become **M0-T06 · Boundary guard hardening**, which runs through the normal loop.
+Why: `docs/process.md` asks for a decision after three rounds: split, change approach, or correct the acceptance items. The work is sound and each round fixed everything the round before found; what kept it open was scope the orchestrator added round by round as rulings on minor findings. Splitting puts that scope in a task with its own acceptance items instead of a fourth round with a moving target.
+What the orchestrator does differently from here: a review finding that asks for something the task does not require goes into a follow-up task or the next task's brief, not into the round in progress. The lint boundaries are a guard-rail against accidents and well-meant shortcuts; review, not lint, covers deliberate evasion.
+Known gap until M0-T06 lands: `/* eslint-disable --- reason */` (three dashes) and quoted rule names in a disable comment switch a boundary rule off without failing the guard test. No file in the repository uses either.
+Rules out: marking M0-T06 optional. Gate M0 does not pass without it.
+
+## 2026-11-28 · The AI SDK is imported only under `packages/harness/src/providers/`
+Decided by: orchestrator (confirming the setup decision "The AI SDK, behind our own interface")
+Choice: `ai`, `@ai-sdk/*`, `@anthropic-ai/*`, `openai` and `@openai/*` may be imported only by files under `packages/harness/src/providers/**`, and lint enforces it. The rest of `harness` (runs, transport, guard) talks to a provider through the harness's own provider interface, which the mock implements without the SDK. `docs/architecture.md`'s dependency table now says so.
+Why: The table said `harness` "may import the AI SDK" without saying where; the decision record and rule 2 in `CLAUDE.md` are stricter. One place for SDK calls keeps a breaking SDK release, or a third provider, a change to one folder.
+Revisit when: M3-T01 finds the provider interface cannot carry something the run loop needs (streaming tool calls, structured output) without leaking SDK types; then widen the interface, not the import rule.
+
+## 2026-11-28 · Lint and test tooling choices (M0-T02)
+Decided by: orchestrator, on the implementer's and three reviewers' reports
+Choice:
+- **ESLint 9.39.5, not 10.** `eslint-config-next` 16.4.6 depends on `eslint-plugin-react` 7.37.5, `eslint-plugin-jsx-a11y` 6.10.2 and `eslint-plugin-import` 2.32.0, whose newest releases accept ESLint 9 at most; ESLint 10 fails to install beside them. ESLint 9 is past end of life and prints one deprecation line on install. Keeping the React and accessibility rules matters more for this product than the newest linter. Move to 10 when those plugins accept it.
+- **Pinned:** typescript-eslint 8.74.0, Prettier 3.10.1, Vitest 5.1.2, Vite 8.4.0, `@playwright/test` 1.63.0, jsdom 31.0.1, Testing Library (`react` 16.3.3, `dom` 10.4.2, `user-event` 14.6.13, `jest-dom` 8.0.0).
+- **The boundary table** lives in `eslint.config.mjs` as one data table mirroring `docs/architecture.md`, enforced by a small local plugin in `tooling/boundaries/` (rules `boundaries/workspace-imports`, `boundaries/restricted-modules`, `boundaries/provider-sdk`) and proved by fixtures linted through ESLint's API. A later task adds a row or a fixture; it does not relax one.
+- **React in `packages/blocks`:** only `.tsx` files and `src/components.ts` may use React or JSX. Every other `.ts` file is React-free and may not import those files. JSX counts as importing React wherever React is banned.
+- **`site-model` imports `zod` and nothing else.** Test files in any package may also import `vitest` and that package's own `devDependencies`.
+- **Ambient types:** `site-model` and `blocks` load none (`"types": []`; `blocks` keeps the DOM library). `harness`, `checks` and `exporter` load Node's. So `site-model` has no `crypto`, `structuredClone` or timers: ids and clocks are passed in or computed purely.
+- **Tests:** one root Vitest config; packages run in Node except `blocks`, which runs in jsdom with the same Testing Library setup as the app (`vitest.dom-setup.ts`). Tests import Vitest's functions explicitly.
+- **Browser tests** run against a production build on port 3100, headless Chromium, and every spec takes `test` and `expect` from `apps/builder/e2e/test.ts`, which fails a test on any console error or page error.
+- **`verify`** is lint (ESLint, then a Prettier check) → typecheck → test → build. Hand-written documents and copied third-party files are not formatted.
+- **Ignore lists are anchored.** `.gitignore`, ESLint and Prettier ignore build output only at its real locations, so a source folder named `build`, `out` or `dist` is never silently left out of commits or checks.
+Why: Each was checked by running it; the reasons are in the M0 report.
+
 ## 2026-11-28 · M0-T02's owned paths widened to what tooling really touches
 Decided by: orchestrator
 Choice: M0-T02 also owns dev dependencies and test scripts in every `package.json`, the lockfile, `packages/*/tsconfig.json` (to keep Node and browser types out of the pure packages, a gap the M0-T01 review found), `scripts/eval.*`, the commands table in `CLAUDE.md`, and formatting-only changes Prettier makes. M0-T01's line now lists the two `blocks` entry-point files it had to create.

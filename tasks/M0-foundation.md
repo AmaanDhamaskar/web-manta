@@ -93,6 +93,34 @@ Accept:
 - With reduced motion emulated, no element animates position.
 Not here: the editor, the canvas, any data.
 
+### M0-T06 · Boundary guard hardening
+Owns: `eslint.config.*`, `tooling/**`, `vitest.*`, root and workspace `package.json` dev dependencies, `package-lock.json`, `docs/architecture.md` (Repository layout only)
+Depends on: M0-T02
+Parallel: yes
+Read first: `docs/architecture.md` (Dependency rules), `eslint.config.mjs`, `tooling/boundaries/**`, the entry "M0-T02 split after three review rounds" in `docs/decisions.md`
+Goal: Close the gaps the third review of M0-T02 left open in the lint boundaries and their guard tests. The rules are a guard-rail against accidental violations and well-meant shortcuts by the agents building this project; review covers deliberate evasion. Fix what is listed, pin each fix with a test that fails without it, and stop there.
+Deliver:
+- **The disable-comment guard agrees with ESLint.** `tooling/boundaries/no-rule-switches.test.ts` must fail for every directive form ESLint itself honours. Lint the real source files through ESLint's API and fail on any suppressed message whose rule id starts with `boundaries/`, so the guard no longer depends on parsing comments its own way; keep a check for disable directives with no rule list and for inline `eslint`/`eslint-env` configuration.
+- The guard and the "rules are on" check cover every file `eslint .` lints, found by walking the repository root rather than a fixed list of folders, and neither can fail by timing out as the repository grows.
+- No code file under `apps/*/src`, `apps/builder/e2e` or `packages/*/src` is ignored by ESLint (a test asserts it).
+- The app's row forbids importing Playwright; `apps/builder/playwright.config.ts` and `apps/builder/e2e/test.ts` are the only files that may.
+- React-free files stay React-free through React-based libraries too: the React-free row for `packages/blocks` becomes an allow list (`@builder/site-model`, `zod`, its own React-free files), and rows that ban React also refuse packages that are plainly React libraries (for example `lucide-react`, `motion/react`).
+- Shared test helpers get the test-file allowance: files under `src/testing/**` in any package are treated as test files by the boundary rules (the cross-workspace and provider rules still apply to them).
+- `scripts/**/*.{ts,mts,mjs}` belongs to a TypeScript project, so a TypeScript script lints and typechecks.
+- `tooling/ignore-lists.test.ts` does not depend on the machine's global git ignore file, and says so clearly when it is run outside a git work tree.
+- The root `vitest.dom-setup.ts` imports only packages the root declares.
+- Wording: the plugin header's list of uncaught import forms includes indirect calls such as `(0, require)("x")`; the guard's header matches what it enforces.
+- `docs/architecture.md`, Repository layout: add `tooling/` and `scripts/` with one line each.
+Accept:
+- `npm run verify` and `npm run e2e` pass.
+- A probe file under `packages/harness/src` that imports `ai`, `react` and `@builder/blocks/components` makes the guard fail when it begins with each of: `/* eslint-disable --- generated file */`; `// eslint-disable-next-line "boundaries/provider-sdk" -- needed` above the import; `/* eslint-disable 'boundaries/restricted-modules', "boundaries/workspace-imports" */`. The same forms are table cases or fixtures in the test suite.
+- A spec that gets `test` from an app source file re-exporting Playwright's fails lint.
+- `import { Star } from "lucide-react"` fails lint in `packages/blocks/src/blocks/hero/definition.ts` and in `packages/harness/src/run.ts`, and passes in `packages/blocks/src/blocks/hero/Component.tsx`.
+- `packages/site-model/src/testing/arbitraries.ts` may import a package listed in site-model's `devDependencies` and may not import `@builder/harness`.
+- An ESLint ignore entry added over `packages/harness/src/legacy/` makes a tooling test fail.
+- Each fix has a test or fixture that the implementer has seen fail with the fix removed.
+Not here: new rules beyond this list; changes to product code; the copied Stageshow kit (M0-T04).
+
 ---
 
 ## Gate M0
