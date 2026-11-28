@@ -3,9 +3,10 @@ node_modules/
 
 # builds
 .next/
-out/
-dist/
-build/
+/apps/*/out/
+/apps/*/dist/
+/packages/*/dist/
+/apps/*/build/
 *.tsbuildinfo
 next-env.d.ts
 
@@ -18,7 +19,7 @@ next-env.d.ts
 .env.*.local
 
 # tests
-coverage/
+/coverage/
 playwright-report/
 test-results/
 .eval-results/

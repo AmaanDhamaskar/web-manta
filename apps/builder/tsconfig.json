@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
     "allowJs": true,
     "incremental": true,
     "plugins": [{ "name": "next" }],
@@ -14,6 +15,7 @@
     "**/*.ts",
     "**/*.tsx",
     "**/*.mts",
+    "../../vitest.dom-setup.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],

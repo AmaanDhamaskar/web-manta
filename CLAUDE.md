@@ -34,15 +34,19 @@ A builder that takes a non-technical owner from a plain-language brief to a fini
 
 ## Commands
 
-Available once milestone M0 lands. Keep this table current.
+Run from the repository root. Keep this table current.
 
 | Command | Does |
 | --- | --- |
 | `npm run dev` | Start the builder at `http://localhost:3000` |
-| `npm run verify` | Lint, typecheck, unit tests, build. Must pass before any commit |
-| `npm run test` | Unit and integration tests (Vitest) |
+| `npm run build` | Production build of the builder (`next build`) |
+| `npm run verify` | Lint (with the format check), typecheck, unit tests, build; stops at the first failure. Must pass before any commit |
+| `npm run lint` | ESLint, including the package boundary rules, then `prettier --check` |
+| `npm run format` | Rewrite files in Prettier's format. Left alone: `docs/`, `tasks/`, `README.md` and `CLAUDE.md` at the root, `.claude/`, `apps/builder/src/stageshow/`, the lockfile |
+| `npm run typecheck` | `tsc` in every workspace, and over `tooling/`, `scripts/` and the root config files |
+| `npm run test` | Unit and integration tests in every workspace, once (Vitest). One project: `npm run test -- --project site-model` |
 | `npm run e2e` | Browser tests against the mock provider (Playwright) |
-| `npm run eval -- --provider mock` | Harness evaluation suite; `anthropic` and `openai` need `LIVE=1` and keys |
+| `npm run eval -- --provider mock` | Harness evaluation suite (no suites yet); `anthropic` and `openai` need `LIVE=1` and keys |
 
 ## Conventions
 
