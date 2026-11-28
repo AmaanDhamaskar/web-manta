@@ -1,0 +1,78 @@
+# Decisions
+
+Newest first. One entry per decision: what was chosen, why, and what it rules out. Agents add entries as they make choices the documents left open, and whenever they depart from a plan.
+
+Format:
+
+```
+## YYYY-MM-DD · Title
+Decided by: person | orchestrator | task id
+Choice: …
+Why: …
+Rules out / revisit when: …
+```
+
+---
+
+## 2026-11-28 · Live test keys use their own variable names
+Decided by: setup
+Choice: Live evals and smoke tests read `LIVE_ANTHROPIC_API_KEY` and `LIVE_OPENAI_API_KEY`, and only when `LIVE=1`. The app itself reads the standard `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` from `.env.local`.
+Why: Inside a Claude Code session, an `ANTHROPIC_API_KEY` in the environment may be picked up by Claude Code itself. Separate names keep the build session's own authentication untouched and make live calls an explicit choice.
+Revisit when: never, unless Claude Code's behaviour changes.
+
+## 2026-11-28 · One task at a time, one working tree, orchestrator commits
+Decided by: setup
+Choice: Tasks run in sequence by default. Tasks marked parallel may run together in the same working tree with separate owned paths. No worktree isolation. Subagents never commit; the orchestrator commits each task after review.
+Why: A subagent worktree is created from the default branch, and a cloud session normally cannot push to the default branch, so a worktree would not contain the session's earlier work. One commit per reviewed task keeps history readable and makes "committed" mean "reviewed".
+Rules out: large fan-out. Revisit if the build is too slow and the default branch can be kept current.
+
+## 2026-11-28 · Stageshow is the house style and a tool, not a component library
+Decided by: person (follow Stageshow for the UI), setup (how)
+Choice: The builder's interface adopts Stageshow's craft and motion rules, adapted in `docs/ui-guidelines.md`, with tokens that map onto the kit's. The skill itself builds the illustrative surfaces: home demo, empty states, pack cards.
+Why: Stageshow is a skill for illustrative product UI. Its kit is built for staged scenes, not for forms, dialogs and editors, so the working interface needs real components that follow its rules.
+Rules out: building the editor out of kit parts. The skill's bundled third-party app icons and brand marks are not shipped.
+
+## 2026-11-28 · Icons: Lucide
+Decided by: setup
+Choice: Lucide, one size and stroke throughout.
+Why: The Stageshow kit already depends on it, so scenes and the app share one icon family. Stageshow asks that an icon set be chosen on purpose; this is the purpose.
+
+## 2026-11-28 · The preview is an iframe with a message bridge
+Decided by: setup
+Choice: Each artboard is a frame onto the app's own preview route. The editor and the preview talk only by validated `postMessage`.
+Why: Real responsive behaviour at each width; site CSS and builder CSS cannot collide; the preview can be sandboxed later for custom AI-written blocks without changing the editor.
+Rules out: reaching into the preview's DOM from the editor.
+
+## 2026-11-28 · The server holds the project, in files
+Decided by: setup
+Choice: A `ProjectStore` interface with a file implementation under `.data/`. The editor keeps an optimistic working copy.
+Why: No database to run in v0; exports and rendered checks run on the server and need the model there; the interface lets a database replace the files in Stage 1.
+Rules out: multi-user use, serverless deployment of v0.
+
+## 2026-11-28 · Site blocks use plain CSS over token variables
+Decided by: setup
+Choice: Blocks are styled with plain CSS, classes prefixed `sb-`, reading only `--site-*` variables. The builder's own chrome uses Tailwind. Exports include a Tailwind theme file for people who want one.
+Why: The same components and CSS render in the preview and in both exports. The HTML export needs no build step at request time. Exported code has no styling toolchain to maintain. This departs from the product spec's "Tailwind with the brand tokens as its theme", and a suggestion to change that line is on the spec.
+Revisit when: developers receiving exports ask for utility classes.
+
+## 2026-11-28 · The AI SDK, behind our own interface
+Decided by: setup
+Choice: Vercel AI SDK with the Anthropic and OpenAI provider packages, imported only inside `packages/harness/src/providers`. Providers are created with explicit keys; the gateway-style `provider/model` strings are not used.
+Why: One streaming, tool-calling and structured-output surface across providers, maintained by others. Keeping it behind `harness` means the app is not tied to the SDK either.
+Rules out: provider-specific features without a fallback.
+
+## 2026-11-28 · Next.js, npm workspaces, five packages
+Decided by: person (Next.js), setup (the rest)
+Choice: One Next.js app (`apps/builder`) and five packages (`site-model`, `blocks`, `harness`, `checks`, `exporter`) in an npm workspace, with import boundaries enforced by lint.
+Why: The boundaries are the architecture: a pure model, portable blocks, a provider-free app. Packages make them enforceable and let tasks own separate paths. npm is preinstalled in cloud sessions and has the fewest proxy problems.
+
+## 2026-11-28 · The site model is the source of truth
+Decided by: person (accepted from the product spec)
+Choice: A typed tree changed only by validated, invertible operations. The AI emits operations. A project edited by a developer after export is "ejected" and does not round-trip in v0.
+Why: Local edits, undo, brand enforcement, streaming builds and clean exports all follow from it. Free-form generation is why other tools regenerate whole screens for small changes.
+Rules out: the AI writing arbitrary code into a site. Custom AI-written blocks arrive later, inside the block contract.
+
+## 2026-11-28 · v0 is the harness only
+Decided by: person
+Choice: No sign-in, accounts, billing, hosting, domains, collaboration or working back ends in v0. One person, one machine, their own API keys for Anthropic or OpenAI.
+Why: Prove the core loop before anything that depends on it.

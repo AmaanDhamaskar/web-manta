@@ -1,0 +1,123 @@
+# M6 · Checks and export
+
+**Outcome:** the owner can find and fix problems before they matter, and download a site that works on its own.
+
+---
+
+### M6-T01 · Model checks and fixes
+Owns: `packages/checks/src/model/**`, `packages/checks/src/types.ts`, `packages/checks/src/index.ts`
+Depends on: M2
+Parallel: yes
+Read first: `docs/architecture.md` (Checks); `docs/product-spec.md` (component 9)
+Goal: Instant checks on the site model, each with a plain explanation and, where certain, a fix.
+Deliver:
+- The `Issue` type: id, severity (`must fix`, `should fix`, `good to know`), node reference, a title and explanation in plain language, and an optional fix as operations.
+- Checks: picture with no description; heading order; text and button contrast from the brand; links to nothing; empty required content; unconfirmed facts; a page with no title or description; a form with no destination; a booking section with no provider address; duplicate page titles.
+- Fixes where the right answer is certain (contrast: nearest passing colour; heading order: corrected levels). Never a "fix" that invents content.
+Accept:
+- For each check: a fixture site with the fault seeded is caught, and a clean site passes.
+- Each fix, applied, clears its issue and passes the invariants.
+- Running all checks on the 20-page fixture takes under 50ms.
+- Every title and explanation is free of the guideline's "Not" words (a test).
+Not here: anything that needs a browser.
+
+### M6-T02 · Rendered checks
+Owns: `packages/checks/src/rendered/**`, `apps/builder/src/app/api/projects/[projectId]/check/**`
+Depends on: M6-T01, M2-T05
+Parallel: yes
+Read first: `docs/architecture.md` (Checks)
+Goal: Check what the browser actually draws.
+Deliver:
+- A server-side runner that opens each page's export-mode render at 390 and 1440 wide in a headless browser and reports: automated accessibility violations (mapped to `Issue`s with plain wording, not rule ids), horizontal overflow, tap targets under 24 by 24 CSS pixels, body text under 16px on the phone width, images that failed to load.
+- Each issue mapped back to a node id.
+- A route that runs the check and streams progress page by page.
+Accept:
+- Fixture pages with each fault seeded are caught at the right width and mapped to the right node.
+- The three pack fixture sites report nothing at `must fix`.
+- A five-page site checks in under 30 seconds on the build machine.
+- If no browser can be launched, the route answers with a plain message and the model checks still work.
+Not here: performance budgets, SEO scoring.
+
+### M6-T03 · Check panel
+Owns: `apps/builder/src/editor/check/**`
+Depends on: M6-T01, M6-T02, M5
+Parallel: no
+Read first: `docs/ui-guidelines.md`; `docs/v0-scope.md` (S5)
+Goal: Problems the owner can understand, find and fix.
+Deliver:
+- **Check my site** in the top bar; a count beside it from the instant checks, updated after every change.
+- A panel listing issues by page, most serious first; selecting one selects and scrolls to the element on the canvas, with a marker there.
+- **Fix it** for issues with a fix; for the rest, a link straight into the right field (the description field for a picture).
+- A calm all-clear state.
+Accept:
+- Playwright (S5): a site seeded with a missing description and a low-contrast colour shows both; one click fixes the contrast; typing a description clears the other; the count reaches zero.
+- Markers stay attached to their elements through zoom and scroll.
+- The panel never shows a rule id, a WCAG number in the title, or a selector. A "Why this matters" line may mention accessibility in plain words.
+- Screenshots at both widths, with issues and all clear.
+Not here: scheduled re-checks; an accessibility statement.
+
+### M6-T04 · Export: static HTML and brand files
+Owns: `packages/exporter/src/html/**`, `packages/exporter/src/brand/**`, `packages/exporter/src/notes.ts`, `packages/exporter/src/zip.ts`, `packages/exporter/src/index.ts`
+Depends on: M2, M6-T01
+Parallel: yes
+Read first: `docs/architecture.md` (Export); `docs/product-spec.md` (component 11)
+Goal: A folder of files that is the site, with nothing of the builder in it.
+Deliver:
+- One HTML file per page with correct titles, descriptions, language, Open Graph tags, structured data from the blocks, and relative links; one stylesheet built from the brand variables and only the blocks used; images and fonts copied; `sitemap.xml` and `robots.txt`.
+- Brand files: `DESIGN.md`, `tokens.css`, a Tailwind theme file, design-token JSON.
+- `EXPORT-NOTES.md`: in plain language, anything that needs a service and how to set it, and any unconfirmed facts still present.
+- A zip builder.
+Accept:
+- For each pack fixture: unzip, serve with a plain static server, and a Playwright test visits every page and finds no failed request, no console error, and no `data-node-id`, `data-field`, bridge script or `--ui-` variable.
+- Screenshots of the served home page and the builder's preview of it at 1440 and 390 match within a small pixel tolerance.
+- The exported pages pass the automated accessibility scan.
+- HTML is formatted and readable; the stylesheet contains no rules for blocks the site does not use.
+- With JavaScript disabled, navigation, the FAQ and the phone menu still work.
+Not here: the React project; hosting.
+
+### M6-T05 · Export: React project
+Owns: `packages/exporter/src/react/**`, `packages/exporter/templates/react/**`
+Depends on: M6-T04
+Parallel: no
+Read first: `docs/architecture.md` (Export)
+Goal: Source a developer would be content to receive.
+Deliver:
+- A generated Vite + React + TypeScript + React Router project: one component file per block used (the real component, readable, with its CSS), one file per page with its content written as JSX props, the brand as a CSS variables file, self-hosted fonts, images, a `README.md` (how to run, build and host; what each folder is), `EXPORT-NOTES.md`, and `site.json`.
+- Generated code is formatted with Prettier and passes its own `tsc`.
+- An integration test, tagged `@export` and excluded from `verify`, that exports each pack fixture, runs `npm install && npm run build`, serves the result, and compares screenshots with the preview.
+Accept:
+- The `@export` test passes for all three fixtures (it needs the network for `npm install`; run it in the build session and attach the output).
+- The generated project has no dependency on any `@builder/*` package and no reference to the builder.
+- A page file reads as hand-written: a developer can find and change a heading without reading any framework code. Include one generated page file in the report.
+- Dependencies in the generated `package.json` are pinned and few (React, React DOM, React Router, Vite, TypeScript and their types).
+Not here: a Next.js variant; re-import; GitHub sync.
+
+### M6-T06 · Download flow
+Owns: `apps/builder/src/editor/download/**`, `apps/builder/src/app/api/projects/[projectId]/export/**`
+Depends on: M6-T03, M6-T05
+Parallel: no
+Read first: `docs/v0-scope.md` (S6); `docs/ui-guidelines.md` (Plain language)
+Goal: Get the site out, knowing what you are getting.
+Deliver:
+- **Download** in the top bar opens a dialog with two choices explained in one line each: "A website folder, ready to put online" (HTML) and "The source code, for a developer" (React).
+- Before download: run the checks; list anything at `must fix` and any unconfirmed facts, with **Download anyway** and **Show me**.
+- After download: a short "What next" with the notes that apply (where to put the folder online; what to set for the form).
+- Routes that build and return the zips.
+Accept:
+- Playwright (S6): download both; unzip in the test; the HTML site serves; the file lists are as specified.
+- With a `must fix` issue present, the dialog names it in plain words before allowing the download.
+- A 20-page site exports in under 10 seconds.
+- Screenshots of the dialog in each state at both widths.
+Not here: publishing; connecting a host.
+
+---
+
+## Gate M6
+
+**Read yourself:** the `Issue` type and two checks with fixes; the HTML exporter's page assembly; the React exporter's page generator and one generated page.
+
+**Run:** `npm run verify`; `npm run e2e`; the `@export` tests.
+
+**Demo, by hand:** S5 and S6. Open the exported HTML site from a static server and click through every page at both widths. Open the React project in an editor: read `README.md`, a page and a component as a developer receiving it would; run it.
+
+**Check:** exported output contains nothing from the builder (grep both zips for `builder`, `data-node-id`, `--ui-`). Canvas and exports look the same.

@@ -1,0 +1,107 @@
+# M0 · Foundation
+
+**Outcome:** a clean clone installs, lints, typechecks, tests and builds; the builder's tokens and base components exist; the agent skills this project relies on are installed.
+
+Before T01, the orchestrator runs `check-tools` (in a cloud session), confirms Node 22 and npm, and confirms a browser can be launched by Playwright. If no browser is available and installing one is blocked, that is a stop condition: name the blocked host.
+
+---
+
+### M0-T01 · Workspace scaffold
+Owns: `package.json`, `package-lock.json`, `tsconfig.base.json`, `.node-version`, `apps/builder/**`, `packages/*/package.json`, `packages/*/tsconfig.json`, `packages/*/src/index.ts`
+Depends on: none
+Parallel: no
+Read first: `CLAUDE.md`, `docs/architecture.md`
+Goal: Create the npm workspace, the Next.js app and the five empty packages, wired so they import one another by name.
+Deliver:
+- Root workspace with `apps/*` and `packages/*`; scripts `dev`, `build`, `typecheck`.
+- `apps/builder`: the current stable Next.js (App Router, TypeScript, `src/` directory), React 19. Check the current version and its `create-next-app` flags in the Next.js documentation; run it non-interactively. Remove the starter page content.
+- `packages/site-model`, `blocks`, `harness`, `checks`, `exporter`, each `@builder/<name>`, TypeScript `strict`, exporting one placeholder symbol. `blocks` declares the two entry points `./definitions` and `./components`.
+- Exact versions pinned for every dependency.
+Accept:
+- `rm -rf node_modules && npm install` succeeds with no peer-dependency errors.
+- `npm run dev` serves a page at `http://localhost:3000` that imports a symbol from each package and shows it.
+- `npm run build` and `npm run typecheck` pass.
+- `tsconfig.base.json` has `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes` on.
+Not here: lint, tests, styling, any product code.
+
+### M0-T02 · Tooling and verify
+Owns: `eslint.config.*`, `.prettierrc*`, `.prettierignore`, `vitest.*`, `apps/builder/playwright.config.ts`, `apps/builder/e2e/**`, root `package.json` scripts, `packages/*/src/**/*.test.ts`
+Depends on: M0-T01
+Parallel: no
+Read first: `docs/architecture.md` (Dependency rules, Testing strategy)
+Goal: One command proves the repository is healthy, and the package boundaries are enforced by lint.
+Deliver:
+- ESLint (flat config) with TypeScript rules, React and Next.js rules for the app, and **import restrictions that encode the dependency table** in `docs/architecture.md`, including: provider SDK imports allowed only under `packages/harness/src/providers/**`; nothing from `next` or `apps/` inside `packages/**`.
+- Prettier, and a `format` script.
+- Vitest across all workspaces; one real test per package.
+- Playwright in `apps/builder` with one smoke test that loads the home page.
+- Scripts: `lint`, `test`, `e2e`, `verify` (lint + typecheck + test + build), `eval` (a stub that exits 0 with "no suites yet").
+- Update the commands table in `CLAUDE.md`.
+Accept:
+- `npm run verify` passes.
+- A test proves the boundaries: fixture files containing each forbidden import fail lint with the intended rule (run ESLint on them programmatically; the fixtures are excluded from the normal lint run).
+- `npm run e2e` passes headless.
+Not here: CI, product code.
+
+### M0-T03 · Continuous integration
+Owns: `.github/workflows/**`
+Depends on: M0-T02
+Parallel: yes
+Read first: none beyond `CLAUDE.md`
+Goal: Every pull request runs `verify` and the browser tests.
+Deliver: one workflow on `pull_request` and on pushes to `main`: Node 22, `npm ci`, `npm run verify`, install the Playwright browser, `npm run e2e`. Cache npm. No secrets, no live model calls.
+Accept:
+- The workflow file passes a YAML and schema check (`actionlint` if it can be installed; otherwise parse it and check it against the documented keys).
+- It sets no environment variable that would enable live tests.
+Not here: deployment, release automation.
+
+### M0-T04 · Agent skills: Stageshow and AI SDK
+Owns: `.claude/skills/**`, `apps/builder/src/stageshow/**`, `apps/builder/src/app/dev/stageshow/**`, `docs/decisions.md` (one entry)
+Depends on: M0-T01
+Parallel: yes
+Read first: `docs/ui-guidelines.md`, https://benji.org/stageshow
+Goal: Install the two agent skills the build depends on, and prove the Stageshow kit runs in this app.
+Deliver:
+- `npx skills add benjitaylor/skills --skill stageshow` and `npx skills add vercel/ai`, run non-interactively for Claude Code at project scope (read `npx skills add --help` for the flags). The installed files are committed. If the installer writes somewhere other than `.claude/skills/`, keep what it writes and note the path in `docs/decisions.md` and `docs/ui-guidelines.md`.
+- Read the installed `stageshow/SKILL.md` and `references/craft.md` in full.
+- Copy the kit into `apps/builder/src/stageshow/kit` as the skill instructs. **Leave out** the skill's third-party artwork: `assets/app-icons.ts` and the `kit/brands` marks. Keep the skill's `LICENSE` and `NOTICE.md` beside the copied kit.
+- A page at `/dev/stageshow` showing one `Stage` with a `Window`, mapped to the builder's tokens.
+Accept:
+- Both skills' `SKILL.md` files exist in the repository.
+- `/dev/stageshow` renders under React 19 with no console errors or warnings; screenshot attached to the report and looked at.
+- `grep` finds no file from the skill's `assets/` or `kit/brands/` under `apps/`.
+- `npm run verify` passes with the kit included (fix type or lint problems in the copied kit forward; it is MIT-licensed and meant to be copied).
+Not here: building the home-screen demo (that is M7-T01).
+
+### M0-T05 · UI tokens, base components, shell
+Owns: `apps/builder/src/ui/**`, `apps/builder/src/app/globals.css`, `apps/builder/src/app/layout.tsx`, `apps/builder/src/app/dev/ui/**`, Tailwind configuration, `docs/decisions.md` (entries)
+Depends on: M0-T02, M0-T04
+Parallel: no
+Read first: `docs/ui-guidelines.md` in full; the installed Stageshow `references/craft.md` and `references/looks.md`
+Goal: The builder's visual foundation: tokens, base components, and the empty three-panel workspace.
+Deliver:
+- The `--ui-*` tokens from the guidelines as CSS variables, light theme, with the mapping to `--ss-*` in one file. Tailwind bound to those variables (no raw colour or radius values in components).
+- Choose one headless primitives library and one accent colour; record both, with reasons, in `docs/decisions.md`.
+- Components: `Button` (primary, quiet, danger; with icon; loading), `IconButton` (with tooltip), `Field`, `TextArea`, `Select`, `Switch`, `Segmented`, `Tabs`, `Panel`, `Dialog`, `Menu`, `Popover`, `Tooltip`, `Toast`, `Badge`, and `Progress` (a line of words that changes with the work; there is no bare spinner). Each with focus styles and reduced-motion behaviour.
+- `WorkspaceShell`: top bar, chat column, canvas area, inspector column, with placeholder content, collapsing panels.
+- `/dev/ui`: a gallery of every component in every state, and the shell.
+Accept:
+- Screenshots of `/dev/ui` at 1440 and 390 wide, in the report, reviewed against sections 2 to 6 of the guidelines.
+- An automated accessibility scan of `/dev/ui` reports no violations; every component is operable by keyboard (a Playwright test tabs through the gallery and activates each).
+- No component file contains a hex colour, an `rgb(` value or a pixel radius outside the token file (a test greps for them).
+- With reduced motion emulated, no element animates position.
+Not here: the editor, the canvas, any data.
+
+---
+
+## Gate M0
+
+**Read yourself:** the root `package.json` and workspace wiring; the ESLint boundary rules and their test; the token file and `Button`, `Dialog` and `WorkspaceShell`.
+
+**Run:** from a fresh clone in a temporary directory: `npm ci && npm run verify && npm run e2e`.
+
+**Demo:** open `/dev/ui` and `/dev/stageshow`; look at both at 1440 and 390 wide.
+
+**Check:** `docs/decisions.md` records the pinned versions of Next.js, React, the AI SDK and Tailwind, the headless library, the accent colour, and where the skills were installed. `CLAUDE.md`'s commands table is accurate.
+
+Then open the draft pull request and post the M0 report.

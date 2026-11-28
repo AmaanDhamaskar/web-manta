@@ -1,0 +1,120 @@
+# Build plan and status
+
+**Eight milestones take the repository from empty to the v0 harness described in `docs/v0-scope.md`.** The orchestrator keeps this board current; it is the first thing a new session reads.
+
+Status values: `todo`, `in progress`, `in review`, `done`, `blocked`. When a task is done, add its commit hash.
+
+## How to read a task
+
+```
+### M1-T02 · Title
+Owns:        paths this task may change
+Depends on:  tasks that must be done first
+Parallel:    yes | no    (may run beside other "yes" tasks with separate owned paths)
+Read first:  documents and code to read before starting
+Goal:        one or two sentences
+Deliver:     what must exist afterwards
+Accept:      the checks a reviewer will run; all must hold
+Not here:    what this task must not do
+```
+
+The **Accept** list is the contract. If a task turns out to be wrong, the orchestrator changes the task file and records why in `docs/decisions.md`; an implementer does not reinterpret it.
+
+## Milestones
+
+| | Milestone | Outcome | Gate checks |
+| --- | --- | --- | --- |
+| M0 | [Foundation](M0-foundation.md) | The workspace builds, tests and lints; UI tokens and base components exist; agent skills installed | Clean clone verifies |
+| M1 | [Site model](M1-site-model.md) | Schema, operations, history and a file store, with an API | Undo property tests |
+| M2 | [Blocks and rendering](M2-blocks.md) | Fourteen blocks, brand tokens, a live preview route, three starter packs | Every block scans clean at both widths |
+| M3 | [AI harness](M3-harness.md) | Anthropic, OpenAI and mock behind one interface; every run kind; evals | Eval suite; no provider leaks |
+| M4 | [Builder shell](M4-shell.md) | Home, settings, brief, sitemap approval, canvas, chat, streaming build | Scenarios S1, S4 |
+| M5 | [Editing](M5-editing.md) | Select, edit in place, inspect, reorder, history, scoped AI edits, brand panel | Scenarios S2, S3 |
+| M6 | [Checks and export](M6-checks-export.md) | Model and rendered checks; React and HTML export | Scenarios S5, S6 |
+| M7 | [Finish](M7-finish.md) | Home demo, resilience, accessibility and language pass, final acceptance | Scenarios S1 to S8 |
+
+## Status board
+
+### M0 · Foundation
+| Task | Status | Commit |
+| --- | --- | --- |
+| M0-T01 Workspace scaffold | todo | |
+| M0-T02 Tooling and verify | todo | |
+| M0-T03 Continuous integration | todo | |
+| M0-T04 Agent skills: Stageshow and AI SDK | todo | |
+| M0-T05 UI tokens, base components, shell | todo | |
+| **Gate M0** | todo | |
+
+### M1 · Site model
+| Task | Status | Commit |
+| --- | --- | --- |
+| M1-T01 Schemas, ids, registry interface | todo | |
+| M1-T02 Operations and inverses | todo | |
+| M1-T03 Transactions, history, invariants | todo | |
+| M1-T04 Project store and API | todo | |
+| **Gate M1** | todo | |
+
+### M2 · Blocks and rendering
+| Task | Status | Commit |
+| --- | --- | --- |
+| M2-T01 Block contract, renderer, brand variables, first two blocks | todo | |
+| M2-T02 Content blocks A | todo | |
+| M2-T03 Content blocks B | todo | |
+| M2-T04 Menu and booking blocks | todo | |
+| M2-T05 Preview route and bridge | todo | |
+| M2-T06 Brand presets and starter packs | todo | |
+| **Gate M2** | todo | |
+
+### M3 · AI harness
+| Task | Status | Commit |
+| --- | --- | --- |
+| M3-T01 Providers, models, keys, errors | todo | |
+| M3-T02 Catalogue, context and prompts | todo | |
+| M3-T03 Transport and guard | todo | |
+| M3-T04 Planning runs: interview, sitemap, brand | todo | |
+| M3-T05 Working runs: build, edit, variations, copy | todo | |
+| M3-T06 Run route, streaming, metering | todo | |
+| M3-T07 Evaluation suite | todo | |
+| **Gate M3** | todo | |
+
+### M4 · Builder shell
+| Task | Status | Commit |
+| --- | --- | --- |
+| M4-T01 Editor store, API client, home | todo | |
+| M4-T02 Settings | todo | |
+| M4-T03 Brief and sitemap approval | todo | |
+| M4-T04 Canvas and streaming build | todo | |
+| M4-T05 Chat panel | todo | |
+| **Gate M4** | todo | |
+
+### M5 · Editing
+| Task | Status | Commit |
+| --- | --- | --- |
+| M5-T01 Selection | todo | |
+| M5-T02 Text and pictures in place | todo | |
+| M5-T03 Inspector: properties, layouts, tweaks | todo | |
+| M5-T04 Section and page actions | todo | |
+| M5-T05 History and versions | todo | |
+| M5-T06 AI edits, variations, copy actions, unconfirmed facts | todo | |
+| M5-T07 Brand panel | todo | |
+| **Gate M5** | todo | |
+
+### M6 · Checks and export
+| Task | Status | Commit |
+| --- | --- | --- |
+| M6-T01 Model checks and fixes | todo | |
+| M6-T02 Rendered checks | todo | |
+| M6-T03 Check panel | todo | |
+| M6-T04 Export: static HTML and brand files | todo | |
+| M6-T05 Export: React project | todo | |
+| M6-T06 Download flow | todo | |
+| **Gate M6** | todo | |
+
+### M7 · Finish
+| Task | Status | Commit |
+| --- | --- | --- |
+| M7-T01 Home demo, empty states, pack cards | todo | |
+| M7-T02 Resilience | todo | |
+| M7-T03 Accessibility and language pass | todo | |
+| M7-T04 Acceptance, guide, final report | todo | |
+| **Gate M7** | todo | |

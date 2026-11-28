@@ -1,0 +1,150 @@
+# Architecture
+
+**One Next.js app holds the editor, the live preview and the server routes that call the models. Everything the editor, the AI, the checks and the exports do goes through one typed site model.**
+
+```
+                 owner
+                   │ types, clicks, drags
+        ┌──────────▼───────────┐
+        │   apps/builder (UI)  │  chat · canvas · inspector · settings
+        └───┬──────────────▲───┘
+   operations│              │ run events (stream)
+        ┌───▼──────────────┴───┐        ┌──────────────────────┐
+        │  server routes       ├───────►│ packages/harness     │──► Anthropic / OpenAI / mock
+        │  (apps/builder/api)  │◄───────┤ runs → operations    │
+        └───┬──────────────────┘        └──────────────────────┘
+            │ validate · apply · record
+        ┌───▼──────────────────┐
+        │ packages/site-model  │  schema · operations · history     ◄── the source of truth
+        └───┬───────┬──────┬───┘
+            │       │      │ read only
+   ┌────────▼──┐ ┌──▼─────┐ ┌▼────────────────┐
+   │ blocks    │ │ checks │ │ exporter        │
+   │ (render)  │ │        │ │ React · HTML    │
+   └───────────┘ └────────┘ └─────────────────┘
+```
+
+## Repository layout
+
+An npm workspace. Package names use the `@builder/` scope.
+
+```
+apps/
+  builder/                 Next.js 16 app (App Router): the product
+    src/app/               routes: home, project workspace, preview, api
+    src/editor/            editor state, canvas, chat, inspector, panels
+    src/ui/                the builder's own components and tokens
+    e2e/                   Playwright tests
+packages/
+  site-model/              schema, operations, validation, history. Pure TypeScript
+  blocks/                  block definitions, React components, CSS, brand → CSS variables
+  harness/                 provider-agnostic AI runtime: roles, runs, prompts, evals
+  checks/                  quality checks: on the model (pure) and on rendered pages (browser)
+  exporter/                site model → React project, static HTML, brand files
+tasks/                     the build plan and status board
+docs/                      this folder
+.data/                     local projects (git-ignored), created at run time
+```
+
+## Dependency rules
+
+Enforced by lint (import restrictions) from M0, and checked in review.
+
+| Package | May import | Must not import |
+| --- | --- | --- |
+| `site-model` | `zod` | React, Next.js, any other package here |
+| `blocks` | `site-model`, React | Next.js, `harness`, the app |
+| `harness` | `site-model`, block **definitions** from `blocks`, the AI SDK | React, Next.js, the app |
+| `checks` | `site-model`, `blocks` | `harness`, the app |
+| `exporter` | `site-model`, `blocks`, `checks` (model checks only) | `harness`, the app |
+| `apps/builder` | all packages | provider SDKs directly |
+
+Only `packages/harness/src/providers/**` imports a provider SDK or contains a provider's name.
+
+`blocks` exposes two entry points: `@builder/blocks/definitions` (schemas, layouts, defaults, labels; no React) and `@builder/blocks/components` (React and CSS). Server code that only needs the catalogue imports the first.
+
+`site-model` does not know the blocks. It defines a `BlockRegistry` interface and takes a registry as an argument wherever it validates section properties; `blocks` supplies the implementation.
+
+## The site model
+
+Defined in `docs/site-model.md`. In short: a `Site` has a brand, shared header and footer, and pages; a page has sections; a section names a block, a layout and that block's properties. Every node has a stable id. Every change is an **operation**; operations are validated, applied immutably, and recorded with their inverse, grouped into **transactions** that undo as one step.
+
+The owner's direct edits and the AI's edits are the same operations. Building a site is a stream of `addPage` and `addSection` operations, which is why the build can stream, stop half-way and be undone.
+
+## Rendering and the canvas
+
+- `SiteRenderer` in `blocks` turns a page of the model into React. Brand tokens become CSS custom properties (`--site-*`) on the site root; every block's CSS reads only those variables.
+- The canvas shows each artboard as an **iframe** onto the app's own preview route (`/preview/[projectId]/[pageId]`), one at desktop width and one at mobile width, scaled to fit. Iframes give real responsive behaviour (media queries see the artboard's width) and keep site CSS and builder CSS apart.
+- A small **bridge** script runs inside the preview. It reports the position of nodes (each rendered section and editable field carries `data-node-id` and `data-field`), handles hover, selection and in-place text editing, and applies operations pushed from the editor so the preview updates without reloading. Editor affordances drawn inside the preview (selection outline, handles) live in a separate overlay root, never inside the site's own markup.
+- The editor and the bridge talk by `postMessage`, with every message validated by a Zod schema on receipt. The preview is same-origin in v0; keeping to messages means it can be sandboxed later, when custom AI-written blocks arrive.
+- Exports never include the bridge, the overlay or any `data-` attribute used only for editing.
+
+## State and persistence
+
+- **The server holds the project.** A `ProjectStore` interface with one implementation in v0: files under `.data/projects/<id>/`.
+
+  ```
+  project.json     name, created, settings
+  site.json        the current site model
+  history.jsonl    transactions, append-only (undo is a new transaction that applies an inverse)
+  versions/        named snapshots
+  assets/          uploaded images, by content hash
+  runs.jsonl       one line per AI run: role, provider, model, tokens, duration, outcome
+  ```
+
+  Writes are atomic (write to a temporary file, then rename). Later stages replace the file store with a database behind the same interface.
+- **The editor holds a working copy.** A direct edit is applied to the working copy at once and posted to the server, which validates and records it. If the server rejects it, the editor rolls back and says why.
+- **During an AI run** the server applies the operations it accepts and streams them; the editor applies the same operations as they arrive. While a build is running the canvas is read-only apart from **Stop**.
+- One person, one browser tab per project in v0. A second tab on the same project is told so and stays read-only.
+
+## The AI harness
+
+Defined in `docs/harness.md`. The app calls `harness.run(input)` and receives a stream of events; it never sees a provider. Keys come from `.env.local` or from Settings (kept in the browser and sent with each request). With no key, the mock provider runs.
+
+## Checks
+
+- **Model checks** are pure functions over the site model: image descriptions, heading order, contrast computed from the brand tokens, link targets, unconfirmed facts. They run after every transaction and cost nothing.
+- **Rendered checks** open each page in a headless browser at 390 and 1440 wide and run an automated accessibility scan, plus overflow and tap-target measurements. They run when the owner asks, and before export.
+- Every issue names a node id, so the editor can pin it to the element, and may carry a fix expressed as operations.
+
+## Export
+
+Both exports read the model and reuse the block components and CSS; neither involves a model call.
+
+- **React project:** generated source, not a JSON renderer. One readable component per block used, one file per page with the page's content written as JSX props, the brand as a CSS variables file, React Router for navigation, Vite for the build, self-hosted fonts. `site.json` is included for re-import later.
+- **Static HTML:** each page rendered to HTML on the server, one stylesheet assembled from the CSS of the blocks used, images and fonts copied. Blocks work without JavaScript wherever HTML can do the job (`<details>` for an FAQ); a block that needs script ships a small plain script of its own.
+- **Brand files:** `DESIGN.md`, `tokens.css`, a Tailwind theme file and design-token JSON.
+- **`EXPORT-NOTES.md`:** what, if anything, needs a service to work (a form's destination, a booking provider) and how to set it.
+
+## Technology
+
+Versions are pinned at install time in M0; where this table names a major version, check it is still current.
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| Framework | Next.js 16, App Router; React 19; TypeScript, `strict` | Route handlers for the API; Node runtime, not edge |
+| Workspace | npm workspaces | npm is preinstalled in the build environment and has the fewest proxy problems |
+| Validation | Zod | Schemas are the single source for types, the block catalogue shown to the model, and the properties panel |
+| AI | Vercel AI SDK with `@ai-sdk/anthropic` and `@ai-sdk/openai`, behind `packages/harness` | Create providers with an explicit API key. Do not pass bare `provider/model` strings to the SDK: those route through Vercel's gateway, which v0 does not use |
+| Builder styling | Tailwind CSS bound to the UI tokens in `docs/ui-guidelines.md` | The builder's chrome only |
+| Site block styling | Plain CSS, classes prefixed `sb-`, values only from `--site-*` variables | No Tailwind in blocks, so exports carry no build-time styling dependency |
+| Accessible primitives | One headless library for dialogs, menus, popovers and tooltips | Choose in M0, record it |
+| Motion | `motion` for layout and presence animation, CSS for the rest | Rules in `docs/ui-guidelines.md` |
+| Editor state | Zustand | The working copy, selection, panels |
+| Drag and drop | `@dnd-kit` | Layers list and section reorder |
+| Icons | Lucide, one size and stroke throughout | Chosen on purpose: the Stageshow kit uses it, so demos and app share one family |
+| Fonts | `@fontsource` packages | Self-hosted in the app and copied into exports; no calls to font CDNs at run time |
+| Tests | Vitest, Testing Library, Playwright, `@axe-core/playwright` | |
+| Zip | `fflate` | |
+
+## Testing strategy
+
+| Layer | What is tested | How |
+| --- | --- | --- |
+| `site-model` | Every operation and its inverse; invariants; migrations | Unit tests, plus property-based tests: apply random valid operations, undo them all, expect the starting model |
+| `blocks` | Every block and layout renders from its default and from fixture data, at both widths, with no accessibility violations | Component tests and a rendered scan |
+| `harness` | The run loop, validation and repair, the locality guard, cancellation, key handling, error mapping | Unit tests on the mock provider; recorded provider replies as fixtures; the eval suite |
+| `checks` | Each check finds its seeded fault and passes a clean site | Unit tests on fixture sites |
+| `exporter` | Output matches snapshots; the React export installs and builds; the HTML export serves and matches the preview | Unit tests, plus slow integration tests tagged `@export` |
+| App | The acceptance scenarios in `docs/v0-scope.md` | Playwright on the mock provider |
+| Live | S1 to S4 and the eval suite on each provider | Only with `LIVE=1` and keys; never in the default test run |

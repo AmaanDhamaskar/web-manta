@@ -1,0 +1,107 @@
+# M2 · Blocks and rendering
+
+**Outcome:** fourteen blocks that render a site from the model, the owner's brand as CSS variables, a live preview route, eight brand presets and three starter packs.
+
+Blocks are what the owner's site is made of, and what gets exported. They import nothing from Next.js or the builder, use plain CSS over `--site-*` variables, and work without JavaScript wherever HTML can do the job.
+
+---
+
+### M2-T01 · Block contract, renderer, brand variables, first two blocks
+Owns: `packages/blocks/src/contract/**`, `packages/blocks/src/registry.ts`, `packages/blocks/src/render/**`, `packages/blocks/src/brand/**`, `packages/blocks/src/primitives/**`, `packages/blocks/src/blocks/header/**`, `packages/blocks/src/blocks/hero/**`, `packages/blocks/src/definitions.ts`, `packages/blocks/src/components.ts`, `packages/blocks/src/testing/**`
+Depends on: M1
+Parallel: no
+Read first: `docs/site-model.md` (Blocks and the registry), `docs/architecture.md` (Rendering, Technology)
+Goal: Define how a block is written, and write two as the reference every other block copies.
+Deliver:
+- The folder convention for a block: `definition.ts` (no React), `Component.tsx`, `styles.css`, `fixtures.ts`, `*.test.tsx`.
+- The registry implementing `BlockRegistry`.
+- `brandToCss(brand)` producing the `--site-*` variables (colour, type scale, spacing steps, radius), and the font list (system stacks plus eight open-licence pairings via `@fontsource`).
+- `SiteRenderer` and `PageRenderer`: shared header, sections, shared footer; `data-node-id` on each section and `data-field` on each editable field, both removable by a flag for export.
+- Primitives used by all blocks: `SiteImage` (placeholder with the wanted description when no asset), `SiteLink` (resolves `Link` targets), `SiteRichText`.
+- `header` (layouts: simple, centred; mobile menu without JavaScript) and `hero` (layouts: split, centred, image-behind).
+- A shared test helper that renders any block and layout from its fixtures at 390 and 1440 wide and runs the accessibility scan.
+- A `/dev/blocks` page in the app listing every registered block and layout, rendered from fixtures with a brand switcher. (Owns `apps/builder/src/app/dev/blocks/**` too.)
+Accept:
+- Both blocks, all layouts: render from defaults and from fixtures; zero accessibility violations at both widths; no horizontal overflow at 390.
+- Every colour, font, space and radius in the two stylesheets is a `--site-*` variable (a test greps the CSS).
+- No import from `next`, the app, or `harness` in the package (lint proves it).
+- Changing the brand in `/dev/blocks` restyles both blocks with no reload; screenshots in the report.
+- Every schema field has a label and help text (a test walks the schemas).
+- A `README.md` in `packages/blocks` explains how to add a block in under a page.
+Not here: the other twelve blocks; the preview route; editing.
+
+### M2-T02 · Content blocks A
+Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`
+Depends on: M2-T01
+Parallel: yes
+Read first: `packages/blocks/README.md`; the `hero` block as the pattern
+Goal: Five content blocks, each with at least two layouts.
+Deliver: `features` (grid, list, alternating), `gallery` (grid, masonry), `testimonials` (cards, single quote; starts empty with an owner prompt; never ships sample quotes as real), `faq` (accordion with `<details>`, two-column; emits FAQ structured data), `pricing` (columns, table; one plan may be marked as recommended).
+Accept: for every block and layout, the same checks as M2-T01 through the shared test helper; each appears in `/dev/blocks`; screenshots at both widths in the report.
+Not here: changes to the contract or primitives. If the contract is missing something, report it.
+
+### M2-T03 · Content blocks B
+Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`
+Depends on: M2-T01
+Parallel: yes
+Read first: as M2-T02
+Goal: Five more content blocks.
+Deliver: `team` (grid, list), `cta` (banner, split), `contact` (form with details beside it, form only; labelled fields, visible errors, a consent checkbox, a honeypot; posts to an address the owner sets and declares that under `needs`), `location` (address, opening hours, map link, optional embedded map by URL; emits local-business structured data), `footer` (columns, simple).
+Accept: as M2-T02, and: the contact form is fully usable by keyboard and screen reader (labels, error association, focus on first error), and with no destination set it renders with a clear owner-facing note in the builder and is flagged under `needs`.
+Not here: a form back end.
+
+### M2-T04 · Menu and booking blocks
+Owns: `packages/blocks/src/blocks/{menu,booking}/**`
+Depends on: M2-T01
+Parallel: yes
+Read first: as M2-T02; `docs/product-spec.md` (component 7, Menus and Booking)
+Goal: The two business blocks in v0.
+Deliver: `menu` (sections, items with name, description, price, dietary tags; layouts: list, two-column, cards; emits menu structured data; prices are unconfirmed facts unless the owner supplied them) and `booking` (a button or embedded frame to a provider URL the owner sets; layouts: banner, with details; declares its provider under `needs`).
+Accept: as M2-T02, and: a menu with 60 items across 6 sections renders correctly at 390 wide; the booking block with no URL set shows an owner-facing prompt in the builder and nothing broken in an export.
+Not here: a native scheduler, ordering, payments.
+
+### M2-T05 · Preview route and bridge
+Owns: `apps/builder/src/app/preview/**`, `apps/builder/src/editor/bridge/**`
+Depends on: M2-T01, M1-T04
+Parallel: yes
+Read first: `docs/architecture.md` (Rendering and the canvas)
+Goal: A page of a project rendered live in a frame, kept current by operations instead of reloads.
+Deliver:
+- `/preview/[projectId]/[pageId]` rendering the page with `SiteRenderer` and the brand variables, with none of the builder's own styles.
+- The bridge message protocol, defined once as Zod schemas shared by both sides: from the editor (`init`, `applyTransaction`, `setSelection`, `setMode`), from the preview (`ready`, `nodeRects`, `hover`, `select`, `resize`).
+- The preview side: holds a copy of the model, applies transactions, re-renders, and reports node rectangles when layout changes.
+- An editor-side `PreviewFrame` component that owns the frame, scales it to a given width, and exposes the protocol as typed functions.
+Accept:
+- A Playwright test loads a project in a `PreviewFrame`, sends a transaction that changes a heading, and sees the new text without a navigation.
+- Invalid messages in either direction are dropped and logged, not applied (tests for both).
+- The preview page's stylesheet contains no `--ui-` variable and no Tailwind utility classes.
+- Node rectangles are correct after a resize and after a section is added (tested).
+Not here: selection outlines, text editing, drag; those are M5.
+
+### M2-T06 · Brand presets and starter packs
+Owns: `packages/blocks/src/brand/presets/**`, `packages/blocks/src/packs/**`
+Depends on: M2-T02, M2-T03, M2-T04
+Parallel: no
+Read first: `docs/v0-scope.md`; `docs/product-spec.md` (component 6)
+Goal: Good starting points that are data, not code.
+Deliver:
+- Eight brand presets, distinct in colour, type and shape, each passing the token contrast check.
+- Three packs (`restaurant`, `salon`, `home-services`), each: a default sitemap, section recipes per page (block, layout, what it is for), copy guidance for the AI, the structured-data type, and a note of what the owner must supply. Typed and validated.
+- One complete fixture site per pack, built only from registered blocks, valid against the invariants.
+Accept:
+- Every preset passes `passesAA` for text on background, text on surface, and button text on primary (a test).
+- Every pack validates; its fixture site passes the invariants and scans clean at both widths.
+- The three fixture sites look like different businesses: screenshots of each home page at 1440 in the report, with a sentence on what distinguishes them.
+Not here: more packs; AI use of the packs (M3).
+
+---
+
+## Gate M2
+
+**Read yourself:** the block contract and the `hero` block end to end; `brandToCss`; the bridge protocol schemas.
+
+**Run:** `npm run verify`; the full block scan (every block × layout × two widths).
+
+**Demo:** open `/dev/blocks`; switch through all eight presets on each pack's fixture site at both widths and look for anything that breaks, crowds or loses contrast. Open a preview route directly and view source: only site markup, site CSS and the bridge.
+
+**Check:** nothing in `packages/blocks` imports Next.js; every block declares `needs` where it depends on a service.

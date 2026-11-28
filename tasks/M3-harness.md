@@ -1,0 +1,141 @@
+# M3 · AI harness
+
+**Outcome:** `packages/harness` turns requests into validated operations on Anthropic, OpenAI or the mock provider, with every run kind, a streaming route, metering and an evaluation suite.
+
+Read `docs/harness.md` before any task here. Two rules decide most reviews in this milestone: no provider name or SDK import outside `providers/`, and everything works on the mock with no keys.
+
+**Live keys.** Tasks marked *live* are fully verified only with `LIVE=1` and the `LIVE_*` keys. If the keys are absent, build and test against the mock and recorded fixtures, mark the live checks **not run** in the report, and carry on. The gate report must then say in its first line that the harness has not been verified against live providers.
+
+---
+
+### M3-T01 · Providers, models, keys, errors
+Owns: `packages/harness/src/providers/**`, `packages/harness/src/models.ts`, `packages/harness/src/config.ts`, `packages/harness/src/keys.ts`, `packages/harness/src/errors.ts`, `packages/harness/src/index.ts`, `docs/decisions.md` (entry)
+Depends on: M1
+Parallel: no
+Read first: `docs/harness.md` (Providers, Keys, Errors); the installed AI SDK skill; the current AI SDK documentation for the Anthropic and OpenAI providers
+Goal: One interface over three providers, with keys and errors handled once. *live*
+Deliver:
+- The provider interface and registry; `anthropic.ts` and `openai.ts` using explicit-key provider factories; `mock.ts` driven by scripts, including scripted failures.
+- `models.ts`: the models offered, with capabilities, **looked up from each provider's current documentation**. Record the ids and the date in `docs/decisions.md`.
+- `config.ts`: roles to model choices, defaults by tier, validation.
+- Key resolution (request header, then environment, then mock), `availableProviders`, `testConnection`.
+- `errors.ts`: mapping to the kinds in the doc; a scrubber that removes anything key-like from text.
+Accept:
+- Unit tests on the mock for a plain text call, a streamed call, a structured call and each scripted failure.
+- Each provider error kind maps correctly, tested from recorded error responses for both providers.
+- A test feeds error text containing realistic keys for both providers through the scrubber and finds none afterwards.
+- `grep` finds the strings `anthropic` and `openai` (case-insensitive) in `packages/harness/src` only under `providers/`, `models.ts` and tests.
+- *Live:* `testConnection` succeeds with a good key and returns `bad-key` with a wrong one, on both providers.
+Not here: prompts, runs, routes.
+
+### M3-T02 · Catalogue, context and prompts
+Owns: `packages/harness/src/catalogue.ts`, `packages/harness/src/prompts/**`
+Depends on: M3-T01, M2
+Parallel: yes
+Read first: `docs/harness.md` (Context); `packages/blocks` definitions and packs
+Goal: Everything the model is told, built by tested code from the same definitions the app uses.
+Deliver:
+- `buildCatalogue(registry, filter?)`: each block's purpose, layouts and fields with their labels and help text, as compact text.
+- Context builders per run kind, with a token budget and the outline-instead-of-content fallback for large pages.
+- The rule text (grounding, no invented testimonials, flag unconfirmed facts, respect scope and brand lock, plain summaries).
+- Prompts are provider-neutral plain text.
+Accept:
+- The catalogue is generated, never hand-written: adding a field to a block's schema changes the catalogue (a test does exactly that with a toy block).
+- Snapshot tests for each context builder on the fixture sites.
+- A 30-page site still produces an edit context under the budget, and the selected section is always present in full.
+- No prompt contains provider-specific markup; a test checks each prompt passes through both providers' request builders unchanged.
+Not here: calling a model.
+
+### M3-T03 · Transport and guard
+Owns: `packages/harness/src/transport.ts`, `packages/harness/src/guard.ts`, `packages/harness/src/evals/transport-spike/**`, `docs/decisions.md` (entry)
+Depends on: M3-T01, M3-T02
+Parallel: no
+Read first: `docs/harness.md` (How a run works, Transport); `docs/site-model.md` (Scope and locality)
+Goal: Decide how operations travel, and build the gate every model output passes through. *live*
+Deliver:
+- A spike that sends the same ten build and ten edit requests two ways (operations as tool calls; operations as one structured reply) and records, per provider: valid-first-time rate, repairs needed, tokens, time to first operation. Choose one; write the numbers and the decision in `docs/decisions.md`. Without live keys, choose from the documentation, say so, and leave the spike runnable.
+- `transport.ts`: the simple schemas sent to models and the mapping to real `Op`s, including temporary references to ids.
+- `guard.ts`: parse, map, scope check, `applyOp`, and the repair loop (a readable message naming the field; at most two repairs; then `op-rejected`). Brand-lock and scope violations are rejected without a repair attempt and are counted.
+Accept:
+- Tests on the mock: a valid stream applies; an invalid property is repaired on the second attempt; a hopeless one is rejected and nothing renders; an out-of-scope operation never reaches the site model; a brand change while locked is rejected.
+- The transport schemas use only the simple subset named in the doc (a test walks them).
+- The repair message for a bad property names the field by its plain-language label.
+- *Live:* the spike report exists with numbers for both providers.
+Not here: the run kinds themselves.
+
+### M3-T04 · Planning runs: interview, sitemap, brand
+Owns: `packages/harness/src/runs/{interview,sitemap,brand}.ts`, their tests and mock scripts
+Depends on: M3-T03
+Parallel: yes
+Read first: `docs/harness.md` (Run kinds); the packs in `packages/blocks`
+Goal: From a sentence to an approved plan. *live*
+Deliver: the three run kinds as async generators of `RunEvent`s. The interview asks at most five questions in total and stops early; the sitemap starts from a matching pack; the brand run retries or adjusts until the contrast check passes.
+Accept:
+- Mock tests for each, including: an interview that needs no questions; a brief matching no pack; a brand that fails contrast first time.
+- The sitemap result uses only registered blocks and layouts (validated).
+- The sixth question is impossible (tested by a mock that keeps asking).
+- *Live:* three briefs through all three runs on both providers; results attached.
+Not here: applying a sitemap; UI.
+
+### M3-T05 · Working runs: build, edit, variations, copy
+Owns: `packages/harness/src/runs/{build,edit,variations,copy}.ts`, `packages/harness/src/limits.ts`, their tests and mock scripts
+Depends on: M3-T03
+Parallel: yes
+Read first: `docs/harness.md` (Run kinds, Limits and cancellation)
+Goal: The runs that change the site. *live*
+Deliver: the four run kinds. Build: brand, shared sections, then one call per page; a failed page retried once, then left as empty outlined sections and reported. Edit: scoped, one transaction, ends with a plain summary. Variations: two or three alternatives, nothing applied. Copy: one `setProp`. Ceilings on calls, tokens and time; cancellation that keeps what was applied.
+Accept:
+- Mock tests: a five-page build yields a valid site; cancelling after page two leaves a valid two-page transaction; a page that fails twice is reported and the rest still build.
+- An edit scoped to a section cannot change anything else, whatever the mock returns.
+- Every AI-written fact not in the brief is flagged unconfirmed in the mock scripts, and a mock that forgets is caught by a test of the rule (testimonials invented by the model are rejected outright).
+- Each ceiling ends a run cleanly (tested).
+- *Live:* one build and five edits on both providers; the resulting sites are valid; summaries read sensibly. Attach them.
+Not here: HTTP; persistence of transactions (the route does that).
+
+### M3-T06 · Run route, streaming, metering
+Owns: `apps/builder/src/app/api/runs/**`, `apps/builder/src/app/api/settings/**`, `apps/builder/src/server/runs/**`, `packages/harness/src/usage.ts`
+Depends on: M3-T04, M3-T05, M1-T04
+Parallel: no
+Read first: `docs/harness.md` (Keys, Usage); `docs/architecture.md` (State and persistence)
+Goal: Runs reachable from the browser as a stream, recorded and metered.
+Deliver:
+- `POST /api/runs` returning a stream of `RunEvent`s; keys from the request header or the environment; aborts when the client disconnects or calls the cancel route.
+- Accepted operations are committed to the project as one transaction with the run's summary; the project lock holds for the run.
+- `runs.jsonl` records per run; a usage summary route.
+- Settings routes: which providers are available (never returning a key), `testConnection`.
+Accept:
+- An integration test streams a mock build and finds the transaction and the run record afterwards.
+- Disconnecting mid-stream cancels the run and leaves one valid transaction.
+- A second run on a locked project is refused with a plain message.
+- No route response, log line or file contains a key (a test runs a mock flow with a marker key and greps everything written).
+- Requests from another origin are refused.
+Not here: client code.
+
+### M3-T07 · Evaluation suite
+Owns: `packages/harness/src/evals/**` (except the spike), root `eval` script
+Depends on: M3-T05
+Parallel: yes
+Read first: `docs/harness.md` (Evaluation)
+Goal: A repeatable answer to "does it work, on every provider?" *live*
+Deliver: the five suites in the doc with their fixtures; a runner with `--provider` and `--suite`; a JSON and a Markdown report under `.eval-results/`; the mock run wired into `npm run verify`.
+Accept:
+- `npm run eval -- --provider mock` passes and runs in under a minute.
+- The locality suite detects a deliberately leaky run (a test injects one).
+- The report shows, per suite: pass rate, rejected operations, repairs, tokens and time.
+- *Live:* both providers run; the reports are committed under `docs/reports/evals/` and summarised in the gate report.
+Not here: tuning prompts to pass (that happens through fix tasks at the gate).
+
+---
+
+## Gate M3
+
+**Read yourself, in full:** the public API in `index.ts`; both real provider files; `guard.ts`; the rule text; the `build` and `edit` runs; the run route's key handling.
+
+**Run:** `npm run verify`; `npm run eval -- --provider mock`; with keys, the same for `anthropic` and `openai`.
+
+**Demo:** with `curl`, run interview → sitemap → brand → build on the mock and read the stream; then one scoped edit; cancel a build half-way and check the project.
+
+**Check:**
+- The grep for provider names passes.
+- With live keys: both providers pass every suite, or each gap has a number and a fix task. Without: the report's first line says the harness is unverified live, and lists exactly what to run when keys exist.
+- Tokens and time per build and per edit, by provider, are in the report.

@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# builds
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# local project data (sites people build while running the app)
+.data/
+
+# environment and secrets
+.env
+.env.local
+.env.*.local
+
+# tests
+coverage/
+playwright-report/
+test-results/
+.eval-results/
+
+# misc
+.DS_Store
+*.log
+.vercel/
