@@ -1,0 +1,18 @@
+{
+  "name": "ai-native-website-builder",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Takes a non-technical owner from a plain-language brief to a finished, editable website.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace @builder/app",
+    "build": "npm run build --workspace @builder/app",
+    "typecheck": "npm run typecheck --workspaces"
+  }
+}

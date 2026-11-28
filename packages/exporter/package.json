@@ -1,0 +1,21 @@
+{
+  "name": "@builder/exporter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Turns the site model into a React project, static HTML and brand files.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@builder/blocks": "*",
+    "@builder/checks": "*",
+    "@builder/site-model": "*"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

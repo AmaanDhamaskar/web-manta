@@ -1,0 +1,16 @@
+{
+  "name": "@builder/site-model",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The site model: schema, operations, validation and history. Pure TypeScript.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
