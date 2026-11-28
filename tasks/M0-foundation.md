@@ -7,7 +7,7 @@ Before T01, the orchestrator runs `check-tools` (in a cloud session), confirms N
 ---
 
 ### M0-T01 · Workspace scaffold
-Owns: `package.json`, `package-lock.json`, `tsconfig.base.json`, `.node-version`, `apps/builder/**`, `packages/*/package.json`, `packages/*/tsconfig.json`, `packages/*/src/index.ts`
+Owns: `package.json`, `package-lock.json`, `.npmrc`, `tsconfig.base.json`, `.node-version`, `apps/builder/**`, `packages/*/package.json`, `packages/*/tsconfig.json`, `packages/*/src/index.ts`
 Depends on: none
 Parallel: no
 Read first: `CLAUDE.md`, `docs/architecture.md`
@@ -16,7 +16,7 @@ Deliver:
 - Root workspace with `apps/*` and `packages/*`; scripts `dev`, `build`, `typecheck`.
 - `apps/builder`: the current stable Next.js (App Router, TypeScript, `src/` directory), React 19. Check the current version and its `create-next-app` flags in the Next.js documentation; run it non-interactively. Remove the starter page content.
 - `packages/site-model`, `blocks`, `harness`, `checks`, `exporter`, each `@builder/<name>`, TypeScript `strict`, exporting one placeholder symbol. `blocks` declares the two entry points `./definitions` and `./components`.
-- Exact versions pinned for every dependency.
+- Exact versions pinned for every dependency, and `.npmrc` with `save-exact=true` so later installs stay pinned.
 Accept:
 - `rm -rf node_modules && npm install` succeeds with no peer-dependency errors.
 - `npm run dev` serves a page at `http://localhost:3000` that imports a symbol from each package and shows it.
@@ -34,7 +34,7 @@ Deliver:
 - ESLint (flat config) with TypeScript rules, React and Next.js rules for the app, and **import restrictions that encode the dependency table** in `docs/architecture.md`, including: provider SDK imports allowed only under `packages/harness/src/providers/**`; nothing from `next` or `apps/` inside `packages/**`.
 - Prettier, and a `format` script.
 - Vitest across all workspaces; one real test per package.
-- Playwright in `apps/builder` with one smoke test that loads the home page.
+- Playwright in `apps/builder` with one smoke test that loads the home page. Pin `@playwright/test` to the version whose browser build is already installed in the build environment (see `docs/decisions.md`).
 - Scripts: `lint`, `test`, `e2e`, `verify` (lint + typecheck + test + build), `eval` (a stub that exits 0 with "no suites yet").
 - Update the commands table in `CLAUDE.md`.
 Accept:

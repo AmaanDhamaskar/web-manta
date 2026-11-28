@@ -14,6 +14,24 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-28 · Playwright is pinned to the version the build environment ships
+Decided by: orchestrator
+Choice: `@playwright/test` is pinned to 1.63.0, not the newest release (1.65.1 on this date). M0-T02's task text now says so.
+Why: The cloud build environment has Playwright 1.63.0 and its matching Chromium (build 1243) pre-installed under `/opt/pw-browsers`, and a different Playwright version does not find that browser. Pinning the same version means browser tests run in the build session with no download, and CI installs the same browser with `npx playwright install`.
+Revisit when: the environment's pre-installed Playwright changes; move the pin with it.
+
+## 2026-11-28 · `.npmrc` with `save-exact=true` added to M0-T01
+Decided by: orchestrator
+Choice: M0-T01 also owns a root `.npmrc` containing `save-exact=true`.
+Why: Every task is told to pin exact versions. Making npm do it by default removes a mistake forty later tasks could each make.
+Rules out: nothing.
+
+## 2026-11-28 · M0 preflight: environment confirmed
+Decided by: orchestrator
+Choice: Proceed with M0. The session runs on Fable at high effort. Node 22.23.5 and npm 10.9.9 are present; Playwright launches Chromium; the npm registry, `benji.org`, `skills.sh`, `nextjs.org` and `git` access to the public `benjitaylor/skills` and `vercel/ai` repositories all work. `LIVE=1` and live keys are set in the environment; nothing in M0 uses them.
+Why: `tasks/M0-foundation.md` asks for this check before T01.
+Note: browser access to `github.com` pages and `api.github.com` for other repositories is refused by the session proxy (403); `git` and `raw.githubusercontent.com` work. Tasks that read another repository use those.
+
 ## 2026-11-28 · Live test keys use their own variable names
 Decided by: setup
 Choice: Live evals and smoke tests read `LIVE_ANTHROPIC_API_KEY` and `LIVE_OPENAI_API_KEY`, and only when `LIVE=1`. The app itself reads the standard `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` from `.env.local`.
