@@ -93,7 +93,7 @@ Accept:
 Not here: HTTP; persistence of transactions (the route does that).
 
 ### M3-T06 · Run route, streaming, metering
-Owns: `apps/builder/src/app/api/runs/**`, `apps/builder/src/app/api/settings/**`, `apps/builder/src/server/runs/**`, `packages/harness/src/usage.ts`
+Owns: `apps/builder/src/app/api/runs/**`, `apps/builder/src/app/api/settings/**`, `apps/builder/src/server/runs/**`, `packages/harness/src/usage.ts`, `apps/builder/next.config.ts` (env loading only)
 Depends on: M3-T04, M3-T05, M1-T04
 Parallel: no
 Read first: `docs/harness.md` (Keys, Usage); `docs/architecture.md` (State and persistence)
@@ -103,7 +103,9 @@ Deliver:
 - Accepted operations are committed to the project as one transaction with the run's summary; the project lock holds for the run.
 - `runs.jsonl` records per run; a usage summary route.
 - Settings routes: which providers are available (never returning a key), `testConnection`.
+- The app reads `.env.local` from the **repository root**, where `.env.example` and the documents tell people to put it. Next.js only loads env files from `apps/builder`, so load the root files explicitly (see `docs/decisions.md`, "Keys file lives at the repository root").
 Accept:
+- With a key only in the root `.env.local` (a test uses a marker value in a temporary root), the settings route reports that provider as available.
 - An integration test streams a mock build and finds the transaction and the run record afterwards.
 - Disconnecting mid-stream cancels the run and leaves one valid transaction.
 - A second run on a locked project is refused with a plain message.

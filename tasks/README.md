@@ -38,8 +38,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 ### M0 · Foundation
 | Task | Status | Commit |
 | --- | --- | --- |
-| M0-T01 Workspace scaffold | in progress | |
-| M0-T02 Tooling and verify | todo | |
+| M0-T01 Workspace scaffold | done | 7759dab |
+| M0-T02 Tooling and verify | in progress | |
 | M0-T03 Continuous integration | todo | |
 | M0-T04 Agent skills: Stageshow and AI SDK | todo | |
 | M0-T05 UI tokens, base components, shell | todo | |

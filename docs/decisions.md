@@ -14,6 +14,26 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-28 · Keys file lives at the repository root; the app loads it explicitly
+Decided by: orchestrator (found in M0-T01 review)
+Choice: `.env.local` stays at the repository root, as `.env.example`, `docs/kickoff.md` and `docs/harness.md` say. Next.js loads env files only from the app folder (`apps/builder`), so the app will load the root files itself in `next.config.ts` with `@next/env`'s `loadEnvConfig`. This is written into M3-T06, the first task that reads a key in the app.
+Why: One obvious place for a first-timer to put a key, next to the example file. Moving the example into `apps/builder` would bury it and change four documents.
+Revisit when: never, unless the app stops being the only consumer of keys.
+
+## 2026-11-28 · Workspace conventions from the scaffold (M0-T01)
+Decided by: orchestrator, on the implementer's and reviewer's reports
+Choice:
+- **Pinned versions:** Next.js 16.4.6, React and React DOM 19.3.1, TypeScript 5.9.3, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, `@types/node` 22.20.7. Node 22 (`.node-version`).
+- **TypeScript 5.9.3, not the newest (7.0.2).** TypeScript 7 has no JavaScript compiler API, and typescript-eslint (8.74.0 today) supports `>=4.8.4 <6.1.0`. 6.0 changes defaults for no gain here. `create-next-app` 16.4.6 itself asks for `^5`.
+- **Packages are consumed as TypeScript source.** Each package's `exports` points at `src/*.ts`; there is no per-package build. Next.js compiles them with the app (`transpilePackages`), Vitest reads them directly. Plain `node` cannot run them (extensionless relative imports), so any script that imports a package runs through a TypeScript runner.
+- **`@builder/blocks` has no root entry.** Only `./definitions` (no React) and `./components`. Nothing can pull React in by importing the package root.
+- **Workspace links use `"*"`;** every registry dependency is exact. `blocks` declares React as an exact peer (`19.3.1`), so a React upgrade bumps the app and `blocks` together.
+- **Cache Components is off** (Next.js's newer opt-in caching model, which `create-next-app` now offers by default). v0 is a single-user editor that reads project files on every request; the model would add build errors for uncached reads and no benefit.
+- **`agentRules: false`** in `next.config.ts`. Next.js 16.4's `next dev` otherwise writes an `AGENTS.md` into the app. The root `CLAUDE.md` is the only agent instruction file.
+- **`npm run typecheck`** runs `next typegen` before `tsc` in the app, so it passes on a clean clone with no prior build.
+Why: These are what the next tasks stand on; the reviewer confirmed each by running it.
+Revisit when: typescript-eslint supports TypeScript 7; then move the pin.
+
 ## 2026-11-28 · Playwright is pinned to the version the build environment ships
 Decided by: orchestrator
 Choice: `@playwright/test` is pinned to 1.63.0, not the newest release (1.65.1 on this date). M0-T02's task text now says so.

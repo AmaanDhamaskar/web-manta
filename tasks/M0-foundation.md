@@ -7,7 +7,7 @@ Before T01, the orchestrator runs `check-tools` (in a cloud session), confirms N
 ---
 
 ### M0-T01 · Workspace scaffold
-Owns: `package.json`, `package-lock.json`, `.npmrc`, `tsconfig.base.json`, `.node-version`, `apps/builder/**`, `packages/*/package.json`, `packages/*/tsconfig.json`, `packages/*/src/index.ts`
+Owns: `package.json`, `package-lock.json`, `.npmrc`, `tsconfig.base.json`, `.node-version`, `apps/builder/**`, `packages/*/package.json`, `packages/*/tsconfig.json`, `packages/*/src/index.ts`, `packages/blocks/src/definitions.ts`, `packages/blocks/src/components.ts`
 Depends on: none
 Parallel: no
 Read first: `CLAUDE.md`, `docs/architecture.md`
@@ -25,7 +25,7 @@ Accept:
 Not here: lint, tests, styling, any product code.
 
 ### M0-T02 · Tooling and verify
-Owns: `eslint.config.*`, `.prettierrc*`, `.prettierignore`, `vitest.*`, `apps/builder/playwright.config.ts`, `apps/builder/e2e/**`, root `package.json` scripts, `packages/*/src/**/*.test.ts`
+Owns: `eslint.config.*`, `.prettierrc*`, `.prettierignore`, `vitest.*`, `apps/builder/playwright.config.ts`, `apps/builder/e2e/**`, root `package.json` scripts and dev dependencies, `package-lock.json`, workspace `package.json` test scripts and dev dependencies, `packages/*/tsconfig.json`, `packages/*/src/**/*.test.ts`, `scripts/eval.*`, `CLAUDE.md` (commands table), and formatting-only changes anywhere Prettier reaches
 Depends on: M0-T01
 Parallel: no
 Read first: `docs/architecture.md` (Dependency rules, Testing strategy)
@@ -36,6 +36,7 @@ Deliver:
 - Vitest across all workspaces; one real test per package.
 - Playwright in `apps/builder` with one smoke test that loads the home page. Pin `@playwright/test` to the version whose browser build is already installed in the build environment (see `docs/decisions.md`).
 - Scripts: `lint`, `test`, `e2e`, `verify` (lint + typecheck + test + build), `eval` (a stub that exits 0 with "no suites yet").
+- Packages that must stay free of Node and the browser say so in their `tsconfig.json`: `site-model` loads no ambient types (`"types": []`), so `process`, `Buffer` and `require` do not typecheck there; the other packages list only the ambient types they need.
 - Update the commands table in `CLAUDE.md`.
 Accept:
 - `npm run verify` passes.
