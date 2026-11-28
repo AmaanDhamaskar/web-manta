@@ -4,6 +4,7 @@
 
 > **Carried forward from M0** (see `docs/decisions.md`):
 > - The architecture lets `exporter` import model checks only, but `@builder/checks` has one entry point, so lint cannot tell model checks from rendered checks. Give `checks` a `./model` entry (pure) beside the rendered one and add the row to the boundary table in `eslint.config.mjs`, with fixtures.
+> - CI (`.github/workflows/ci.yml`, M0-T03) runs `verify` and `e2e`. The task that adds the slow export tests extends that workflow and, while there, makes three small fixes the M0-T03 review left: add `--no` to the `npm exec … playwright install` step so a missing binary fails instead of downloading the newest Playwright; give the browser-test step its own `timeout-minutes` so a hang still uploads the report; check every `with:` input against the action's `action.yml` by hand, because the workflow checker does not.
 > - A source folder may be named `build`, `out` or `dist`; ignore lists are anchored to real output locations and a tooling test keeps them so.
 
 ---

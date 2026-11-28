@@ -14,6 +14,18 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-28 · Live checks are a separate command, never part of `verify`
+Decided by: orchestrator (raised in the M0-T03 review)
+Choice: `npm run test`, `npm run verify` and `npm run e2e` never call a live model, even when `LIVE=1` and keys are present. Live tests sit in their own files, outside the default test run, and are started only by an explicit command (`npm run test:live`, `npm run eval -- --provider anthropic|openai`), which still requires `LIVE=1`.
+Why: The build environment exports `LIVE=1` and both live keys so the session can verify against the real services at the milestones that ask for it. If `LIVE=1` alone switched live tests on, every `verify` by every implementer and reviewer would spend the person's money and fail on a rate limit. `docs/architecture.md` already says live tests are "never in the default test run"; this makes that hold in a shell where `LIVE=1` is set.
+Rules out: a test that checks `process.env.LIVE` inside the default run.
+
+## 2026-11-28 · Continuous integration (M0-T03)
+Decided by: orchestrator, on the implementer's and reviewer's reports
+Choice: One workflow, `.github/workflows/ci.yml`, on pull requests and pushes to `main`: `npm ci`, `npm run verify`, install the Playwright browser from the app workspace's pinned version, `npm run e2e`; the browser-test report is uploaded when those tests fail. Actions are pinned by commit (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0, `actions/upload-artifact` v7.0.2). Read-only permissions, no secrets, no live calls.
+Not yet proven: the workflow has not run on GitHub; it runs for the first time when the draft pull request opens at the M0 gate.
+Left for later (written into the M6 task file): `--no` on the `npm exec` step, a step timeout on the browser tests, and a note that nothing updates the pinned commits.
+
 ## 2026-11-28 · M0-T02 split after three review rounds
 Decided by: orchestrator
 Choice: M0-T02 (tooling and verify) went through three review rounds without an approval. Its three acceptance items (`npm run verify` passes, a test proves the boundaries, `npm run e2e` passes) were verified by all three reviewers. The finding that held up the third round was against a requirement the orchestrator added during round 2: a test that fails when a boundary rule is switched off by a comment. Two comment forms ESLint honours get past that test. The task is split: M0-T02 keeps its original contract and the rulings that were verified; the comment guard's gap and the third review's minor findings become **M0-T06 · Boundary guard hardening**, which runs through the normal loop.

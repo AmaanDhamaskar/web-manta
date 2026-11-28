@@ -11,6 +11,7 @@ Read `docs/harness.md` before any task here. Two rules decide most reviews in th
 > - `packages/harness` has Node types and may not import React, Next.js or `@builder/blocks/components`.
 > - Workspace packages are TypeScript source with extensionless imports; plain `node` cannot run them. The eval runner (M3-T07) runs through a TypeScript runner and replaces the stub `scripts/eval.mjs`.
 > - Next.js loads env files only from `apps/builder`; M3-T06 loads the repository-root `.env.local` explicitly ("Keys file lives at the repository root").
+> - **The build sessions export `LIVE=1` and both `LIVE_*_API_KEY` values.** `npm run test` and `npm run verify` must never reach a live model, whatever the environment holds: live tests live in their own files, excluded from the default Vitest run, and are started only by an explicit command (`npm run test:live`, or `npm run eval -- --provider anthropic|openai`), which also requires `LIVE=1`. See `docs/decisions.md`, "Live checks are a separate command".
 
 ---
 
