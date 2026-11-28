@@ -14,6 +14,20 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-28 · Boundary guard conventions added by M0-T06
+Decided by: orchestrator, on the implementer's and two reviewers' reports
+Choice:
+- **Shared test helpers live under `src/testing/**`** in a package and get the same import allowance as test files (`vitest`, the package's own `devDependencies`). In `blocks`, a `.ts` helper stays React-free and a `.tsx` helper may use React.
+- **React libraries are recognised by name** (`react`, `react-dom`, `lucide-react`, `motion/react`, `@radix-ui/react-*`, `@testing-library/react` and the like) wherever React is banned. Known misses: React libraries whose names do not say so (`framer-motion`, `styled-components`, `@dnd-kit/*`). Review covers those.
+- **React-free files in `blocks` import only `@builder/site-model`, `zod` and their own React-free files.**
+- **Playwright is imported only by `apps/builder/playwright.config.ts` and `apps/builder/e2e/test.ts`.**
+- **No lint rule about boundaries may be switched off by a comment.** A test lints every file through ESLint and fails on any suppressed `boundaries/*` report, any disable comment with no rule list, and any inline `eslint` configuration comment. Copied third-party code is held to this too.
+- **No code file under a source folder may be ESLint-ignored;** a test fails on an ignore entry that covers one.
+- **Scripts in `scripts/` may be TypeScript;** they are linted and typechecked through `tooling/tsconfig.json`.
+- **Root scripts pass extra arguments through** to the workspace command.
+Why: These close the gaps the third review of M0-T02 left. `docs/architecture.md`'s dependency table and testing strategy were brought into line with the lint table in the same commit.
+Left as they are (minor, from the last review): the guard test names `vitest.config.mts` and `vitest.dom-setup.ts`, so renaming either needs that test updated; the git ignore check still reads a clone's own `.git/info/exclude`; the guard rejects any linted folder named `fixtures`, which M1-T01 narrows before it adds one.
+
 ## 2026-11-28 · Live checks are a separate command, never part of `verify`
 Decided by: orchestrator (raised in the M0-T03 review)
 Choice: `npm run test`, `npm run verify` and `npm run e2e` never call a live model, even when `LIVE=1` and keys are present. Live tests sit in their own files, outside the default test run, and are started only by an explicit command (`npm run test:live`, `npm run eval -- --provider anthropic|openai`), which still requires `LIVE=1`.

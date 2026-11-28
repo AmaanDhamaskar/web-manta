@@ -6,11 +6,12 @@
 > - `packages/site-model` loads no ambient types and may import only `zod`. There is no `crypto.randomUUID`, `structuredClone`, `setTimeout` or `process` there, by typecheck and by lint. Ids and clocks are computed purely or passed in.
 > - Test files may import `vitest` and anything in the package's own `devDependencies` (add a property-testing library there). Shared test helpers go under `src/testing/**`, which gets the same allowance.
 > - Tests run in Node and import Vitest's functions explicitly. `*.test.ts` and `*.test.tsx` are both collected.
+> - **Before adding `packages/site-model/src/fixtures/`:** `tooling/boundaries/no-rule-switches.test.ts` (around line 161) fails for any linted file inside a folder named `fixtures`, which was meant only to keep the lint fixtures under `tooling/boundaries/fixtures/` out of the guard. M1-T01 narrows that assertion to paths starting with `tooling/boundaries/fixtures/` and shows the guard still fails if a boundary fixture is linted.
 
 ---
 
 ### M1-T01 · Schemas, ids, registry interface
-Owns: `packages/site-model/src/schema/**`, `packages/site-model/src/ids.ts`, `packages/site-model/src/registry.ts`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts`
+Owns: `packages/site-model/src/schema/**`, `packages/site-model/src/ids.ts`, `packages/site-model/src/registry.ts`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts`, `tooling/boundaries/no-rule-switches.test.ts` (one assertion, see the note above)
 Depends on: M0
 Parallel: no
 Read first: `docs/site-model.md` in full

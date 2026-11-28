@@ -54,12 +54,18 @@ Enforced by lint (import restrictions) from M0, and checked in review.
 
 | Package | May import | Must not import |
 | --- | --- | --- |
-| `site-model` | `zod` | React, Next.js, any other package here |
-| `blocks` | `site-model`, React | Next.js, `harness`, the app |
-| `harness` | `site-model`, block **definitions** from `blocks`, the AI SDK (only under `src/providers/`) | React, Next.js, the app |
-| `checks` | `site-model`, `blocks` | `harness`, the app |
-| `exporter` | `site-model`, `blocks`, `checks` (model checks only) | `harness`, the app |
-| `apps/builder` | all packages | provider SDKs directly |
+| `site-model` | `zod` and nothing else | React, Next.js, Node built-ins, any other package here |
+| `blocks` | `site-model`, `zod`; React and React libraries, only in `.tsx` files and `src/components.ts` | Next.js, Node built-ins, `harness`, `checks`, `exporter`, the app |
+| `harness` | `site-model`, block **definitions** from `blocks`, the AI SDK (only under `src/providers/`) | React and React libraries, Next.js, block components, `checks`, `exporter`, the app |
+| `checks` | `site-model`, `blocks` | `harness`, Next.js, the app |
+| `exporter` | `site-model`, `blocks`, `checks` (model checks only) | `harness`, Next.js, the app |
+| `apps/builder` | all packages | provider SDKs and the AI SDK directly; Playwright, outside `playwright.config.ts` and `e2e/test.ts` |
+
+The lint table in `eslint.config.mjs` mirrors this one; change them together. Workspaces import one another by package name and public entry point only, never by relative path or past a package's `exports`.
+
+In `blocks`, every `.ts` file other than `src/components.ts` is React-free: it may not import React, a React library, or a `.tsx` file. JSX counts as importing React.
+
+Test files (`*.test.ts(x)`) and shared test helpers under `src/testing/**` may also import `vitest` and their own package's `devDependencies`. That allowance never extends to another workspace, to a provider SDK, or to Playwright.
 
 Only `packages/harness/src/providers/**` imports a provider SDK or contains a provider's name.
 
@@ -148,5 +154,5 @@ Versions are pinned at install time in M0; where this table names a major versio
 | `harness` | The run loop, validation and repair, the locality guard, cancellation, key handling, error mapping | Unit tests on the mock provider; recorded provider replies as fixtures; the eval suite |
 | `checks` | Each check finds its seeded fault and passes a clean site | Unit tests on fixture sites |
 | `exporter` | Output matches snapshots; the React export installs and builds; the HTML export serves and matches the preview | Unit tests, plus slow integration tests tagged `@export` |
-| App | The acceptance scenarios in `docs/v0-scope.md` | Playwright on the mock provider |
+| App | The acceptance scenarios in `docs/v0-scope.md` | Playwright on the mock provider. Only `playwright.config.ts` and `e2e/test.ts` import Playwright; every spec takes `test` and `expect` from `e2e/test.ts`, which fails a test on any console or page error |
 | Live | S1 to S4 and the eval suite on each provider | Only with `LIVE=1` and keys; never in the default test run |

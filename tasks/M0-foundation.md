@@ -57,7 +57,7 @@ Accept:
 Not here: deployment, release automation.
 
 ### M0-T04 · Agent skills: Stageshow and AI SDK
-Owns: `.claude/skills/**`, `apps/builder/src/stageshow/**`, `apps/builder/src/app/dev/stageshow/**`, `docs/decisions.md` (one entry)
+Owns: `.claude/skills/**`, any lock or manifest file the skills installer writes at the repository root, `apps/builder/src/stageshow/**`, `apps/builder/src/app/dev/stageshow/**`, `apps/builder/e2e/stageshow.spec.ts`, `apps/builder/package.json` (dependencies the kit needs), `package-lock.json`, `docs/decisions.md` (one entry)
 Depends on: M0-T01
 Parallel: yes
 Read first: `docs/ui-guidelines.md`, https://benji.org/stageshow

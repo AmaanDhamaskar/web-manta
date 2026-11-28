@@ -45,7 +45,7 @@ Run from the repository root. Keep this table current.
 | `npm run format` | Rewrite files in Prettier's format. Left alone: `docs/`, `tasks/`, `README.md` and `CLAUDE.md` at the root, `.claude/`, `apps/builder/src/stageshow/`, the lockfile |
 | `npm run typecheck` | `tsc` in every workspace, and over `tooling/`, `scripts/` and the root config files |
 | `npm run test` | Unit and integration tests in every workspace, once (Vitest). One project: `npm run test -- --project site-model` |
-| `npm run e2e` | Browser tests against the mock provider (Playwright) |
+| `npm run e2e` | Browser tests against the mock provider (Playwright). Extra arguments pass through: `npm run e2e -- --trace on` |
 | `npm run eval -- --provider mock` | Harness evaluation suite (no suites yet); `anthropic` and `openai` need `LIVE=1` and keys |
 
 ## Conventions
