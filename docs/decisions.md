@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-28 · M0-T02's owned paths widened to what tooling really touches
+Decided by: orchestrator
+Choice: M0-T02 also owns dev dependencies and test scripts in every `package.json`, the lockfile, `packages/*/tsconfig.json` (to keep Node and browser types out of the pure packages, a gap the M0-T01 review found), `scripts/eval.*`, the commands table in `CLAUDE.md`, and formatting-only changes Prettier makes. M0-T01's line now lists the two `blocks` entry-point files it had to create.
+Why: The original lines named the config files but not the manifests and lockfile that installing a tool changes. The acceptance items are unchanged.
+Rules out: nothing.
+
 ## 2026-11-28 · Keys file lives at the repository root; the app loads it explicitly
 Decided by: orchestrator (found in M0-T01 review)
 Choice: `.env.local` stays at the repository root, as `.env.example`, `docs/kickoff.md` and `docs/harness.md` say. Next.js loads env files only from the app folder (`apps/builder`), so the app will load the root files itself in `next.config.ts` with `@next/env`'s `loadEnvConfig`. This is written into M3-T06, the first task that reads a key in the app.
