@@ -4,6 +4,17 @@
 
 Every task here is UI. Read `docs/ui-guidelines.md` in full and the installed Stageshow `references/craft.md` before starting; take and look at screenshots at 1440 and 390 before reporting. All browser tests run on the mock provider.
 
+> **Carried forward from M0** (see `docs/decisions.md`: "The overlays, the workspace shell and how they behave", "Conventions in `src/ui`", "Left from the M0-T07 reviews"):
+> - **Use `WorkspaceShell` from `@/ui`.** Regions are props (`topBar`, `chat`, `canvas`, `details`); `showDetails` says whether something is selected. From 1280px the columns sit beside the site, which keeps 62% of the width; below that they are layers over it, one at a time, and the site is inert while a layer is open.
+> - **Decide these in M4, with the real editor:** column state is internal to the shell (add `open`/`onOpenChange` if the editor must hold it); the chat layer starts open on a phone and comes back as a layer when a window is narrowed; the details layer reopens when something is selected again below 1280px; Tab order at docked widths follows the DOM; a press outside a popover opened from a layer shuts both.
+> - **Each region contains its content.** A region is its own stacking context and paint container, and the containing block for `position: fixed` content inside it, which is clipped to the region; in the site area such content scrolls away with the site, in a column it stays put. Anything the site area portals to `<body>`, or puts in the browser's top layer, is outside that and must manage its own stacking over the layers. Keep room for a focus ring on controls at a region's edge.
+> - **Messages.** `useToast()` shows one message at a time and must never be the only way to do something. The provider is mounted by the shell, so screens outside it (home, settings) have none: move the one `ToastProvider` up to the builder's layout in M4-T01 and take it out of the shell, with tests.
+> - **`Dialog`** closes when its main action runs and cannot say where focus goes if its opener is removed: a dialog holding a form that must check input before closing needs `open`/`onOpenChange` held by the caller, and an addition to the component if focus must go somewhere specific.
+> - **Every new control is named in the server-rendered HTML** (a `useId` label id plus `aria-labelledby`, or a static `aria-label`) and gets a naming test; the no-script scan must stay clean. State and focus indicators are measured pairs in `contrast.test.ts`.
+> - **Browser tests** take `test` and `expect` from `e2e/test.ts`; before a key is pressed inside a popup, wait for focus to be on the item. Use `localhost`, check port 3100 is free first, and check no server is left afterwards.
+> - **Small things left from M0-T07's last review, to fix when M4 first touches the shell:** pin with a browser test that fixed content inside an open details layer stays inside it below 1280px; derive the docked stacking test's probe positions from the sample elements instead of copying them; move the two "pinned" sample elements on `/dev/ui/shell` so they cover no sample control; the workspace sample embedded in the `/dev/ui` gallery sizes its columns from the window, not its card, and looks squeezed (replace it with the link to the full page).
+> - The preview must not load the builder's global styles (see the note in `tasks/M2-blocks.md`).
+
 ---
 
 ### M4-T01 · Editor store, API client, home

@@ -14,6 +14,16 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · Gate M0 passed; notes from the gate and from M0-T07's reviews
+Decided by: orchestrator
+Choice: Milestone M0 is done. The gate run from a fresh clone passed (`npm ci`, `npm run verify`, `npm run e2e`), the orchestrator read the key files and looked at `/dev/ui`, `/dev/ui/shell` and `/dev/stageshow` at 1440 and 390 wide, and the report is `docs/reports/M0.md`.
+- **The AI SDK is not installed yet.** The M0 gate asks for its pinned version; no M0 task uses it, and a dependency is added only when a task needs it. On this date the current versions are `ai` 7.0.184, `@ai-sdk/anthropic` 4.0.111 and `@ai-sdk/openai` 4.0.125 (major 7; the installed agent skill is the one for this SDK). M3-T01 installs and pins them and records the versions here.
+- **Left from M0-T07's reviews**, written into `tasks/M4-shell.md` for the task that first uses the shell: a browser test that fixed content inside an open details layer stays inside it below 1280px; the docked stacking test deriving its probe positions from the sample; the two "pinned" sample elements on the shell page moved off sample controls; the workspace sample embedded in the gallery, which sizes its columns from the window. Also recorded there for M4 to decide: where the one message provider is mounted, column state held by the editor, how the layers behave on narrow windows, and what the regions' containment means for fixed and portalled content.
+- **How fixed content scrolls in a region** (missing from the M0-T07 entry below): in the site area the region is both the containing block and the scroller, so fixed content scrolls away with the site; in a column the outer element is the containing block and an inner element scrolls, so fixed content stays put.
+- **Library timing limits, accepted:** in Base UI 1.9.0, a second Tab pressed within one frame inside a dialog can land on the library's invisible focus guard, and an arrow key pressed within about 16 ms of the key that opens a list starts from the top. Neither is reachable at human speed; recheck on a Base UI upgrade.
+- **Label centring uses the CSS `text-box` property.** Browsers without it show a label a fraction lower, not broken.
+Why: `tasks/M0-foundation.md`, Gate M0.
+
 ## 2026-11-29 · The person raised the round limit to five; only reviewed work is pushed
 Decided by: person
 Choice: Asked how to proceed with M0-T07 after three review rounds without approval, the person answered: "I'm hereby increasing the cap for implementation & review rounds from 3 to 5. If anything still persists beyond that, create a new task, but do not skip any crucial steps." Asked whether unreviewed work in progress should also be pushed as a safety net after a container restart, the person answered: "Only reviewed work is pushed".
