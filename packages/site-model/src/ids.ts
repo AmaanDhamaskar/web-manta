@@ -10,6 +10,7 @@ import * as z from "zod";
 
 import type { Path } from "./schema/path";
 import { fail, ok, type Result } from "./schema/result";
+import { copyPlain } from "./schema/same-value";
 
 /** The kinds of id, and the prefix each one starts with. */
 export const idPrefixes = {
@@ -174,11 +175,22 @@ const looksLikeRef = /^ref:/u;
  */
 export const maxResolveDepth = 64;
 
-export type RefErrorCode = "duplicate-ref" | "unknown-ref" | "malformed-ref" | "too-deep";
+export type RefErrorCode =
+  | "duplicate-ref"
+  | "unknown-ref"
+  | "malformed-ref"
+  | "too-deep"
+  /**
+   * Something that is not plain data (a class instance, a date, a map, a function,
+   * a sparse array, an own "__proto__" key): an operation is JSON.
+   */
+  | "not-plain"
+  /** Reading the value threw (a getter or a proxy). */
+  | "reading-failed";
 
 export interface RefError {
   code: RefErrorCode;
-  /** The reference as written ("" for `too-deep`). */
+  /** The reference as written ("" for `too-deep`, `not-plain` and `reading-failed`). */
   ref: string;
   /** Where it was found inside the value given to `resolve`; empty for `define`. */
   path: Path;
@@ -199,8 +211,10 @@ export interface RefMapper {
   idFor(ref: string): AnyId | undefined;
   /**
    * A copy of `value` with every reference replaced by its id. Fails on the first
-   * reference that is unknown or malformed, naming where it was, and on a value
-   * nested more than `maxResolveDepth` levels deep.
+   * reference that is unknown or malformed, naming where it was, on a value nested
+   * more than `maxResolveDepth` levels deep, on anything that is not plain data
+   * (`not-plain`, with its path) and on a value that throws when read
+   * (`reading-failed`). Never throws.
    */
   resolve(value: unknown): Result<unknown, RefError>;
   /** Every reference defined so far, in the order defined. */
@@ -223,15 +237,17 @@ export function createRefMapper(random: RandomSource, taken: TakenIds): RefMappe
     message: `"${ref}" is not a valid reference. Write "ref:" followed by lowercase letters, digits and hyphens, such as "ref:about-page".`,
   });
 
+  const tooDeep = (path: Path): RefError => ({
+    code: "too-deep",
+    ref: "",
+    path: path.slice(0, maxResolveDepth),
+    message: `This change nests lists and groups more than ${maxResolveDepth} levels deep. Write it with less nesting.`,
+  });
+
+  // Walks a private copy made by `copyPlain`: plain objects, plain arrays and
+  // primitives only, none of whose reads can throw or answer differently.
   const resolveAt = (value: unknown, path: Path): Result<unknown, RefError> => {
-    if (path.length > maxResolveDepth) {
-      return fail({
-        code: "too-deep",
-        ref: "",
-        path: path.slice(0, maxResolveDepth),
-        message: `This change nests lists and groups more than ${maxResolveDepth} levels deep. Write it with less nesting.`,
-      });
-    }
+    if (path.length > maxResolveDepth) return fail(tooDeep(path));
     if (typeof value === "string") {
       if (!looksLikeRef.test(value)) return ok(value);
       if (!isTempRef(value)) return fail(malformed(value, path));
@@ -289,7 +305,37 @@ export function createRefMapper(random: RandomSource, taken: TakenIds): RefMappe
       return ok(id);
     },
     idFor: (ref) => (isTempRef(ref) ? ids.get(ref) : undefined),
-    resolve: (value) => resolveAt(value, []),
+    resolve(value) {
+      // The value is read once, guarded, into a private copy (the readers' own
+      // copier), and the copy is what is walked: a getter or proxy that throws, and
+      // anything that is not plain data, give a plain error instead of an exception.
+      let copy: ReturnType<typeof copyPlain>;
+      try {
+        copy = copyPlain(value);
+      } catch {
+        return fail({
+          code: "reading-failed",
+          ref: "",
+          path: [],
+          message:
+            "Part of this change couldn't be read. Write it again as plain data: text, numbers, true or false, lists and groups.",
+        });
+      }
+      if (!copy.ok) {
+        const { kind, path } = copy.error;
+        if (kind === "too-deep") return fail(tooDeep(path));
+        return fail({
+          code: "not-plain",
+          ref: "",
+          path,
+          message:
+            kind === "proto-key"
+              ? 'Part of this change is named "__proto__", which can\'t be used. Give it another name.'
+              : "Part of this change isn't plain data. Write it again using only text, numbers, true or false, lists and groups.",
+        });
+      }
+      return resolveAt(copy.value, []);
+    },
     entries: () => [...ids.entries()],
   };
 }

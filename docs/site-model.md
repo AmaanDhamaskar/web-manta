@@ -92,7 +92,8 @@ What each exported function may throw, exactly:
 - `createRegistry` throws on a faulty block definition: that is its job, at start-up.
 - `choice` throws on a mistake in the choice it is given (below), when the block file is loaded.
 - The field readers (`findFieldProblems`, `describeFields`, `describeFieldAt`, `labelAlong`, `startingValueAt`, `readFieldMeta`, `toLabelledJsonSchema`), `field`, `describeTweak` and `layoutOf` read a block author's schema or definition and do not guard against it: a schema whose getter or method throws makes them throw, as a mistake in a definition should, when the blocks are loaded. `createRegistry` reads every layout with `findFieldProblems`, and its starting content and starting values with the same read `validateSection` uses, so a schema that throws when read is refused when the registry is made, not met later. Inside `parseWith` and `validateSection` the readers run within the guard. A starting value is read guarded by `field`, `describeFields`, `describeFieldAt`, `startingValueAt` and `readFieldMeta`, which contain a value that throws when copied (they keep it as given, or report no starting value). `toLabelledJsonSchema` does not: for a schema holding a starting value that cannot be written as JSON (a getter that throws, a value that contains itself) it throws ("Error converting schema to JSON"). `createRegistry` refuses such a block, so this only happens for a schema that was never registered.
-- `newId` and a ref mapper's `define` throw for a random source that breaks its contract (a number outside [0, 1), or the same id fifty times). A ref mapper's `resolve` walks an operation from the AI before any schema reads it, unguarded: it expects JSON data, and a getter or proxy that throws throws out of it (operations are M1-T02's).
+- `newId` and a ref mapper's `define` throw for a random source that breaks its contract (a number outside [0, 1), or the same id fifty times). A ref mapper's `resolve`, which walks an operation from the AI before any schema reads it, never throws: it reads the value once, guarded, into a private copy with the readers' own copier, and walks the copy, so a getter or proxy that throws gives `reading-failed` and anything that is not plain data `not-plain` (see "Ids").
+- `applyOp` and `touches` never throw, whatever the operation, the site or the registry does (see "Operations").
 - `isSafeLinkAddress` never throws, whatever it is given: anything that is not text (an object, a proxy, an object whose text says an address) is refused, `false`, before it is read. `isMissingDescription` never throws either: it answers `true` only for a picture it can read (an object whose `alt` is text), and `false` for anything else (`null`, a number, an object without a text `alt`, a getter or proxy that throws).
 - The id guards (`isPageId`, `kindOfId`…) only ask Zod whether a value is text of a pattern, which runs none of the value's code. `pathsEqual` and `pathStartsWith` compare paths, `assetFileName` formats an asset the caller has already validated, and `seededRandom`, `systemRandom`, `ok` and `fail` take no value to read; none of them is guarded. The fixtures' functions take no input.
 
@@ -160,12 +161,12 @@ Every id is a prefix naming its kind, an underscore and a short part of lowercas
 - **Branded types.** `SiteId`, `PageId`, `SectionId`, `AssetId`, `FactId`, `TransactionId` and `VersionId` are branded strings inferred from their schemas, used the same way everywhere, `Link` included: a `SectionId` cannot be passed where a `PageId` is wanted, and plain text becomes an id only by parsing. `isPageId`, `kindOfId` and the other guards tell the kinds apart by prefix.
 - **The random part** is ten characters from `[a-z0-9]`, drawn from a `RandomSource` (a function returning a number in [0, 1), like `Math.random`) that the caller passes in: `newId(kind, random, taken?)`. Nothing in the package reaches for randomness on its own. The app passes `systemRandom` at the outermost call; tests and replays pass `seededRandom(seed)`, which gives the same ids in Node and the browser. Ids written by hand, as in the fixtures (`pg_menu`), are valid too: the part after the prefix may be 1–32 characters.
 - **Collisions.** 36¹⁰ random parts make two ids in a site of ten thousand nodes coincide with a chance near one in a hundred million. `newId` also skips any id in `taken` (the site's ids, when the caller has them), and the invariants reject a duplicate whatever its cause.
-- **Pure operations.** An operation that creates a node carries the node's new id (`addPage`, `addSection`, `duplicateSection`, `addAsset`, `flagUnconfirmed`). Applying an operation never makes an id, so the browser's working copy and the server get the same result, and a stored transaction applies again identically.
+- **Pure operations.** An operation that creates a node carries the node's new id (`addPage`, `addSection`, `duplicateSection`, which also carries the new ids of the copied details to check, `replaceShared`, `addAsset`, `flagUnconfirmed`). Applying an operation never makes an id, so the browser's working copy and the server get the same result, and a stored transaction applies again identically.
 
 When the AI adds a node it writes a **temporary reference** where the id would go: `ref:` and a short name of lowercase letters, digits and hyphens (`ref:about-page`). An id never contains a colon, so a reference can never be mistaken for one. The harness keeps one `RefMapper` per run (`createRefMapper(random, taken)`):
 
 - `define(ref, kind)` gives the reference a new id of that kind when an operation creates the node. Defining the same reference twice fails with `duplicate-ref`.
-- `resolve(value)` returns a copy of an operation with every reference replaced by its id, however deeply nested (a `Link` target inside a section's properties). Any string that starts with `ref:` is read as a reference: if it is badly written (`ref: a`, `ref:About`, a space or a line break inside) it fails with `malformed-ref`, and if the run has not defined it with `unknown-ref`, each naming the path where it was found. Real ids and all other text pass through untouched. A value nested more than 64 levels deep fails with `too-deep` instead of exhausting the stack, since `resolve` runs before any schema has bounded its input.
+- `resolve(value)` returns a copy of an operation with every reference replaced by its id, however deeply nested (a `Link` target inside a section's properties). Any string that starts with `ref:` is read as a reference: if it is badly written (`ref: a`, `ref:About`, a space or a line break inside) it fails with `malformed-ref`, and if the run has not defined it with `unknown-ref`, each naming the path where it was found. Real ids and all other text pass through untouched. A value nested more than 64 levels deep fails with `too-deep` instead of exhausting the stack, since `resolve` runs before any schema has bounded its input. `resolve` never throws: the value is read once, guarded, into a private copy (`copyPlain`, the readers' copier), and the copy is what is walked, so each getter is read once. A value that throws when read (a getter, a proxy) fails with `reading-failed`; anything that is not plain data (a class instance, a date, a map, a function, a sparse array, an own `__proto__` key) with `not-plain`, naming where it is. An operation is JSON, so neither happens to one a model wrote.
 - Each error carries a message for the AI's repair loop. A reference resolved to the wrong kind of id (a section where a page is wanted) is caught by the operation's own schema, since ids carry their kind.
 
 ### Paths
@@ -252,46 +253,143 @@ A brief alone cannot make a valid site, so the caller passes the rest. The resul
 
 ## Operations
 
+Every change to a site is an operation: the owner's edits and the AI's alike. `packages/site-model/src/ops` holds them. Seventeen are built (M1-T02); the five that change what is inside a section are M1-T09's and are **not yet built**.
+
 ```ts
 type Op =
-  // site and brand
+  // the site's own settings
   | { type: "setSiteName"; name: string }
-  | { type: "setBrief"; patch: Partial<Brief> }
-  | { type: "setBrand"; patch: DeepPartial<Brand> }
+  | { type: "setBrief"; patch: BriefPatch }          // keys of the brief; null removes an optional one
+  | { type: "setBrand"; patch: BrandPatch }          // keys of the look at any depth; nothing removable
   // pages
-  | { type: "addPage"; page: Page; index: number }
+  | { type: "addPage"; page: Page; index: number }   // with any sections it holds
   | { type: "removePage"; pageId: PageId }
   | { type: "movePage"; pageId: PageId; index: number }
-  | { type: "updatePage"; pageId: PageId; patch: Partial<Pick<Page, "slug" | "title" | "description">> }
-  // sections ("where" is a page id or "header" | "footer")
-  | { type: "addSection"; where: PageId; section: Section; index: number }
+  | { type: "updatePage"; pageId: PageId; patch: { slug?: string; title?: string; description?: string } }
+  // sections of pages, and the shared header and footer
+  | { type: "addSection"; pageId: PageId; section: Section; index: number }
   | { type: "removeSection"; sectionId: SectionId }
-  | { type: "moveSection"; sectionId: SectionId; toPage: PageId; index: number }
-  | { type: "duplicateSection"; sectionId: SectionId; newSectionId: SectionId }
-  | { type: "setLayout"; sectionId: SectionId; layout: string }
-  | { type: "setHidden"; sectionId: SectionId; hidden: boolean }
-  // properties inside a section
-  | { type: "setProp"; sectionId: SectionId; path: Path; value: unknown }
-  | { type: "insertItem"; sectionId: SectionId; path: Path; index: number; value: unknown }
-  | { type: "removeItem"; sectionId: SectionId; path: Path; index: number }
-  | { type: "moveItem"; sectionId: SectionId; path: Path; from: number; to: number }
-  // assets and facts
+  | { type: "moveSection"; sectionId: SectionId; toPageId: PageId; index: number }
+  | { type: "duplicateSection"; sectionId: SectionId; newSectionId: SectionId; newFactIds: FactId[] }
+  | { type: "setHidden"; sectionId: SectionId; hidden: boolean | null }
+  | { type: "replaceShared"; slot: "header" | "footer"; section: Section }
+  // pictures and details to check
   | { type: "addAsset"; asset: Asset }
   | { type: "removeAsset"; assetId: AssetId }
-  | { type: "flagUnconfirmed"; fact: UnconfirmedFact }
+  | { type: "flagUnconfirmed"; fact: UnconfirmedFact; index?: number }
   | { type: "confirmFact"; factId: FactId };
 
-type Path = (string | number)[];
+// Not yet built (M1-T09): the operations inside a section.
+//  | { type: "setProp"; sectionId: SectionId; path: Path; value: unknown }
+//  | { type: "insertItem"; sectionId: SectionId; path: Path; index: number; value?: unknown }
+//  | { type: "removeItem"; sectionId: SectionId; path: Path; index: number }
+//  | { type: "moveItem"; sectionId: SectionId; path: Path; from: number; to: number }
+//  | { type: "setLayout"; sectionId: SectionId; layout: string }
 ```
+
+`opSchema` is the whole union as one Zod schema (a discriminated union on `type`), for the `Op` type and for the AI's tools: `z.toJSONSchema(opSchema)` gives one `oneOf` entry per operation. `opVariants` holds each operation's own schema by type, and `briefPatchSchema`, `brandPatchSchema` and `pagePatchSchema` the patches. Every object is strict and every optional key exact-optional, as in the site.
+
+Rules every operation follows:
+
+- **An operation that creates a node carries its id.** `addPage` (and the ids of the sections in it), `addSection`, `duplicateSection` (the copy's id and one new id for each detail to check in the section, in the order those details are listed), `replaceShared`, `addAsset` and `flagUnconfirmed`. Applying never makes an id.
+- **Absent means absent.** A key is either there with a value or not there; no operation ever writes `undefined`. A patch names only the keys it changes. **`null` means "leave this key out"**: it removes an optional key of the brief (`{ location: null }`), and `setHidden` with `hidden: null` leaves a section's `hidden` out. A required key's schema does not accept `null`, so a patch cannot make a brief, a look or a page that fails its schema. `null` survives a JSON round trip and a model can write it, which is why it was chosen over a separate list of keys to remove; it is the convention of JSON Merge Patch. A group in a patch (the look's colours, fonts and voice) is patched key by key; a list (the brief's goals, the words to avoid) is replaced whole.
+- **`setHidden` writes what it is given.** `true` and `false` are stored as given and `null` removes the key, so the inverse can put back exactly what was there: `true`, `false`, or no key. The editor should show a section again with `null`, so stored sites keep one form for "shown".
+
+### Applying an operation
 
 ```ts
-applyOp(site, op, registry): Result<{ site: Site; inverse: Op[] }, OpError>
+applyOp(site: Site, op: unknown, registry: BlockRegistry, actor: "owner" | "ai"):
+  Result<{ site: Site; inverse: Op[] }, OpError>
 ```
 
-- Pure and immutable: the input site is never changed.
-- Returns the inverse operations that restore the earlier state exactly.
-- Fails with a typed error (`unknown-node`, `invalid-props`, `duplicate-slug`, `brand-locked`, `unknown-layout`…) that carries a plain-language message and, for property errors, the field path.
-- `setLayout` keeps every property the new layout shares with the old one.
+- **Pure and immutable.** The site given is never changed; the new one shares every part that did not change (only the lists on the way to a changed node are copied). Nothing reads a clock or a random source, so the same operation on equal sites gives strictly equal results, in the browser's working copy and on the server. The new site shares no object with the operation given.
+- **The inverse is a list of operations from the same union.** Applied in order to the new site, it gives back the site before, strictly (`toStrictEqual`: every value, list order and absent key; the order of an object's keys is not kept when a removed key comes back, and nothing compares it). An inverse is valid against the new site, survives a JSON round trip, and is applied like any operation.
+- **The operation is read; the site is trusted.** The operation is read the way everything the package accepts is read: its `type` is looked up (never throwing), then the whole value is read with that operation's own schema through `readExactly` (a private copy, parsed, compared with the original), so a problem is named by that operation's labels ("“Page name” is too long…"). What is applied is that private result. Each section the operation carries is checked against its block and its place with `validateSection`. A `-0` is refused as an ordinary problem by the readers: inside a section's properties by `validateSection`, named by the field's label ("“Price” isn't filled in correctly"); anywhere else (a position, a step of a path) where it is, named by the closest label. It is never changed to `0`. The site was valid when stored and only `applyOp` makes a new one, so it is not read again: the cost follows the size of the operation and the number of pages and sections (finding a node and checking that an id is free walk the lists of ids), never the content of sections the operation does not carry. A test gives every other section content that throws when read and applies each kind of operation. Measured roughly on one machine: 3–30 µs an operation on the bakery fixture, and 1–65 µs on a site of 200 pages of 39 sections each (more pages than a site may hold).
+- **The actor** decides what is the owner's alone: anything but the owner (`"ai"`, or any other value) cannot change a locked look, nor the lock itself (`brand-locked`).
+- **Never throws**, whatever the operation holds (a getter or proxy that throws, a value that answers differently each time, something that is not plain data) and whatever the site or registry does: anything unexpected is a `fault` error.
+
+### What each operation does
+
+| Operation | Does | Inverse |
+| --- | --- | --- |
+| `setSiteName` | Renames the site. | `setSiteName` with the old name. |
+| `setBrief` | Sets the keys it names; `null` removes an optional key (business type, location, audience, tone, starting point). | `setBrief` with the old value of each key, or `null` where it was absent. |
+| `setBrand` | Sets the keys it names, at any depth. | `setBrand` with the old value of each key named. |
+| `addPage` | Adds a page with its sections at `index` in the menu (0 to the number of pages). | `removePage`. |
+| `removePage` | Removes a page, its sections and the details to check in them. | `addPage` at its old place, then `flagUnconfirmed` for each detail at its old place. |
+| `movePage` | Moves a page to `index` (its place once moved). | `movePage` back to its old place. |
+| `updatePage` | Sets the page's address, name or description. | `updatePage` with the old values. |
+| `addSection` | Adds a section to a page at `index` (0 to the number of sections). | `removeSection`. |
+| `removeSection` | Removes a section of a page and the details to check in it. | `addSection` at its old place, then `flagUnconfirmed` for each detail at its old place. |
+| `moveSection` | Moves a section of a page to `index` on `toPageId` (its place there once moved; on the same page, among the others). Its details go with it. | `moveSection` back to its old page and place. |
+| `duplicateSection` | Puts a copy just below the section, under `newSectionId`, with a private copy of its content; copies its details to check under `newFactIds`, to the end of the list. | `removeSection` of the copy (which removes the copied details). |
+| `setHidden` | Writes `hidden` as given, or removes it for `null`; on a page section or a shared one. | `setHidden` with the old value, or `null` where there was none. |
+| `replaceShared` | Puts a new section, made from a block for that place, in the header or footer slot; removes the details to check in the old one. | `replaceShared` with the old section, then `flagUnconfirmed` for each removed detail. |
+| `addAsset` | Adds a picture under its own id. | `removeAsset`. |
+| `removeAsset` | Removes a picture. | `addAsset`. |
+| `flagUnconfirmed` | Adds a detail to check at `index` (the end when left out). | `confirmFact`. |
+| `confirmFact` | Clears a detail to check. | `flagUnconfirmed` at the place it had. |
+
+Moving a page or a section to where it already is changes nothing, and its inverse is the same move. Details removed with a page, a section or a shared section come back each at its old place: the inverse lists them lowest place first, so each one finds the places before it as they were.
+
+**The shared header and footer.** A site always has exactly one of each, shown on every page. `addSection` takes a page id only. `replaceShared` replaces one, with a section whose block's placement is that slot (`validateSection` with that placement) and a new id. Removing, moving or copying a shared section is refused (`shared-section`) with a message that says what can be done instead. **A shared section may be hidden** (`setHidden`): hidden on every page, kept in the site, and shown again the same way. A page with no header is a choice an owner can reasonably make (a single landing page), and hiding keeps the slot filled, so the site's shape and the placement invariant stay as they are.
+
+**Details to check stay true.** Removing a section (with `removeSection`, `removePage` or `replaceShared`) removes the details that point into it, and the inverse puts them back; copying a section copies its details under the new ids the operation carries; `flagUnconfirmed` and `confirmFact` are each other's inverse, and a confirmed detail comes back at its place in the list. `flagUnconfirmed` requires the section to exist (on a page or shared) and the path to lead to a value in its content. Moving a section keeps its details, which name it by id.
+
+### What `applyOp` refuses, and what it leaves to the invariants
+
+`applyOp` refuses whatever would make its own result or its inverse ill-defined, and whatever would leave a value that is not shaped like a site: **its result always passes `parseSite`** when the site given did. It refuses:
+
+- an operation that is not shaped like one (`invalid-op`), including new ids for details that do not match the details in the section being copied;
+- a page, section, picture or detail the site does not have, and a detail whose path leads nowhere in its section (`unknown-node`);
+- a new id already used by a node of its kind anywhere in the site (a section on another page, the shared header or footer, a detail), or given twice in one operation (`id-taken`);
+- a position outside its list (`out-of-range`);
+- an address another page has, the empty one included: a second page without an address would be a second home page (`slug-taken`);
+- a list over its limit (30 pages, 40 sections on a page, 500 pictures, 500 details to check) and removing the only page (`limit-reached`);
+- removing, moving or copying a shared section (`shared-section`);
+- a section that does not fit its block: an unknown block or layout, content its layout's schema refuses (with the field's path), or a block not made for the place it goes (`invalid-section`);
+- an AI change to a locked look, or to the lock (`brand-locked`).
+
+Left to the invariants (M1-T03), which run after a whole transaction, because a later operation in the same transaction may restore them:
+
+- **exactly one home page.** Removing the home page, or giving it an address, is applied; the same transaction can give another page the empty address (`slug-taken` keeps it to one at a time, so a swap goes through an address of its own);
+- **links** to a page or section that no longer exists (removing a linked page or section);
+- **pictures in use**: removing a picture a section shows;
+- **fonts** the registry does not offer, set with `setBrand`;
+- every section valid for its block and placement across the whole site (`applyOp` checks the sections an operation carries, not the rest);
+- details to check that point at a value no longer there after M1-T09's operations (M1-T09 keeps them true; the invariant is the backstop).
+
+### Errors
+
+```ts
+type OpError = {
+  code: OpErrorCode;
+  message: string;      // the first problem, for the owner: what happened, then what to do
+  path: Path;           // where in the operation: ["section", "props", "items", 0, "title"]; [] for the whole
+  field?: Path;         // for a mistake in a section's content: the path inside its properties, ["items", 0, "title"]
+  problems: Problem[];  // every problem found, each with its path from the root of the operation
+  node?: { kind: "page" | "section" | "asset" | "fact"; id: string };  // for the AI's repair loop, never shown
+};
+```
+
+| Code | When |
+| --- | --- |
+| `invalid-op` | The operation is not shaped like one: an unknown `type`, a missing, extra or wrong value (a name too long, a colour written another way, `-0`), new ids for details that do not match. |
+| `unknown-node` | It names a page, section, picture or detail the site does not have, or a part of a section that is not there. |
+| `id-taken` | A new id it carries is already in use, or given twice. |
+| `out-of-range` | A position outside its list. |
+| `slug-taken` | Another page has that address (the home page has the empty one). |
+| `limit-reached` | A list would go over its limit, or the only page would be removed. |
+| `shared-section` | The header or footer would be removed, moved or copied. |
+| `invalid-section` | A section it carries does not fit its block, layout or place; `field` is set for a problem in the content. |
+| `brand-locked` | The AI tried to change a locked look, or the lock. |
+| `fault` | Reading the operation threw or changed it, or something else unexpected happened: a fault in the builder, not the owner's doing ("This change couldn't be saved because of a fault in the builder, not anything you did. Nothing was changed. Try again."). |
+
+Messages name things the way the interface does ("the page “About us”", "the section at the top of every page", "“Main colour”"), never an id, a property name or a code, and use only the words of `docs/ui-guidelines.md` section 9. Problems in an operation's values reuse the readers' wording; a message for a mistake the owner cannot make by hand (an id that clashes) says nothing was changed and to try again.
+
+### Adding an operation (M1-T09)
+
+An operation is added by adding its schema to `opVariants` and to `opSchema`'s list (`ops/schema.ts`), a handler to `handlers` (`ops/apply.ts`, whose type makes a missing handler a type error), and a case to `touches` (`ops/touches.ts`). The shared pieces are there to reuse: `findSection` (a section wherever it lives, with its page and place), `replaceSection` (the same place, copying only the path to it), `placementOf` (the placement to pass `validateSection`), `removeFactsWhere` and `restoreFacts` (details under a section or a path, and the operations that put them back at their places), `sectionContentError` (an `OpError` with the field's path from a `SectionError`), `refuse`, `unknownNode` and the naming helpers (`pageName`, `sectionName`, `slotName`). Nothing exported from the package changes a site except by returning a new one from `applyOp`.
 
 ### Transactions and history
 
@@ -325,7 +423,24 @@ Checked after every transaction; a transaction that breaks one is rejected whole
 
 ## Scope and locality
 
-Each operation reports the nodes it touches: `touches(op): NodeRef[]`. An AI edit run carries a **scope** (a section, a page, or the whole site), and the harness rejects any operation that touches a node outside it. This is how "an edit changes only what was selected" is guaranteed rather than hoped for. The brand counts as outside every section and page scope.
+Each operation reports the nodes it changes: `touches(op, site): Result<NodeRef[], OpError>`. An AI edit run carries a **scope** (a section, a page, or the whole site), and the harness rejects any operation that touches a node outside it (`isWithinScope`, M1-T03). This is how "an edit changes only what was selected" is guaranteed rather than hoped for.
+
+```ts
+type SectionPlace = PageId | "header" | "footer";
+type NodeRef =
+  | { kind: "site" }                                  // the name, and the list of pages (which, and their order)
+  | { kind: "brief" }
+  | { kind: "brand" }
+  | { kind: "page"; pageId: PageId }                   // its address, name, description or list of sections
+  | { kind: "section"; sectionId: SectionId; place: SectionPlace }
+  | { kind: "asset"; assetId: AssetId }
+  | { kind: "fact"; factId: FactId; sectionId: SectionId; place: SectionPlace };
+```
+
+- A node reference says where the node lives, so a scope can be checked without knowing the operation: a section and a detail carry their section's place (a page, or a shared slot); a page is itself.
+- **The site, the brief, the look and the pictures** are outside every section and page scope. Adding, removing or moving a page changes the site's list of pages, so it touches `site` as well as the page. The pictures belong to no page.
+- **What each touches.** `setSiteName` the site; `setBrief` the brief; `setBrand` the brand; `addPage` the site, the page and its sections; `removePage` the site, the page, its sections and the details in them; `movePage` the site and the page; `updatePage` the page; `addSection` the page and the new section; `removeSection` its page, the section and its details; `moveSection` on one page that page and the section, **between pages both pages and the section in both places**; `duplicateSection` the page, the copy and the copied details (not the original, which does not change); `setHidden` the section; `replaceShared` the old section, the new one and the old one's details; `addAsset` and `removeAsset` the picture; `flagUnconfirmed` and `confirmFact` the detail. Every node is listed once, in a fixed order.
+- **An operation naming a node the site does not have** gives the error applying it would give (`unknown-node`, with the node); a malformed operation gives `invalid-op`, and one that cannot be read `fault`. `touches` reads the operation exactly as `applyOp` does and never throws. It does not check what only applying checks (a section's content, positions, limits, ids in use); a scope check runs `touches` and then `applyOp`.
 
 ## Unconfirmed facts
 

@@ -113,6 +113,52 @@ export {
 } from "./schema/fields";
 export type { FieldDescription, FieldKind, FieldProblem } from "./schema/fields";
 
+// Operations: the only way to change a site. `applyOp` returns a new site and the
+// operations that undo it; `touches` says which nodes an operation changes.
+export { applyOp } from "./ops/apply";
+export { touches } from "./ops/touches";
+export type { NodeRef } from "./ops/touches";
+export type { SectionPlace } from "./ops/locate";
+export type { Applied } from "./ops/types";
+export type { OpError, OpErrorCode, OpErrorNode } from "./ops/errors";
+export {
+  actorSchema,
+  addAssetOpSchema,
+  addPageOpSchema,
+  addSectionOpSchema,
+  brandPatchSchema,
+  briefPatchSchema,
+  confirmFactOpSchema,
+  duplicateSectionOpSchema,
+  flagUnconfirmedOpSchema,
+  movePageOpSchema,
+  moveSectionOpSchema,
+  opSchema,
+  opTypes,
+  opVariants,
+  pagePatchSchema,
+  removeAssetOpSchema,
+  removePageOpSchema,
+  removeSectionOpSchema,
+  replaceSharedOpSchema,
+  setBrandOpSchema,
+  setBriefOpSchema,
+  setHiddenOpSchema,
+  setSiteNameOpSchema,
+  sharedSlotSchema,
+  updatePageOpSchema,
+} from "./ops/schema";
+export type {
+  Actor,
+  BrandPatch,
+  BriefPatch,
+  Op,
+  OpOf,
+  OpType,
+  PagePatch,
+  SharedSlot,
+} from "./ops/schema";
+
 // Blocks and the registry
 export {
   createRegistry,

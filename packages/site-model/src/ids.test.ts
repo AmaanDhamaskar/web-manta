@@ -12,10 +12,12 @@ import {
   isSiteId,
   isTempRef,
   kindOfId,
+  maxResolveDepth,
   newId,
   seededRandom,
   systemRandom,
   type IdKind,
+  type RefMapper,
 } from "./ids";
 
 const kinds = Object.keys(idPrefixes) as IdKind[];
@@ -272,29 +274,107 @@ describe("createRefMapper", () => {
     expect(b.value).not.toBe(a.value);
   });
 
-  it("passes class instances through as they are, without copying them", () => {
+  it("refuses class instances and other values that aren't plain data, naming where they are", () => {
     class Holder {
       inner = "ref:x";
     }
-    const holder = new Holder();
-    const when = new Date(0);
-    const result = setup().resolve({ holder, when });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const value = result.value as { holder: unknown; when: unknown };
-    expect(value.holder).toBe(holder);
-    expect(value.when).toBe(when);
+    for (const [value, path] of [
+      [{ holder: new Holder() }, ["holder"]],
+      [{ when: new Date(0) }, ["when"]],
+      [{ list: [1, new Map()] }, ["list", 1]],
+      // eslint-disable-next-line no-sparse-arrays -- a sparse array is the input under test
+      [{ gaps: [1, , 3] }, ["gaps"]],
+      [{ run: () => "ref:x" }, ["run"]],
+    ] as const) {
+      const result = setup().resolve(value);
+      expect(result).toMatchObject({ ok: false, error: { code: "not-plain", ref: "", path } });
+      if (!result.ok)
+        expect(result.error.message).toMatch(/^Part of this change isn't plain data\./u);
+    }
   });
 
-  it("keeps a key named __proto__ as data, not as a prototype", () => {
+  it("refuses a key named __proto__, which a change can't hold, without touching any prototype", () => {
     const value = JSON.parse('{"__proto__": {"polluted": "ref:x"}}') as unknown;
     const mapper = setup();
     mapper.define("ref:x", "section");
     const result = mapper.resolve(value);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(Object.getPrototypeOf(result.value)).toBe(Object.prototype);
-    expect(Object.hasOwn(result.value as object, "__proto__")).toBe(true);
+    expect(result).toMatchObject({ ok: false, error: { code: "not-plain", path: ["__proto__"] } });
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("gives a plain error, never an exception, for a value that throws when read", () => {
+    const getter = {};
+    Object.defineProperty(getter, "pageId", {
+      enumerable: true,
+      get() {
+        throw new Error("boom");
+      },
+    });
+    const proxy = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error("boom");
+        },
+      },
+    );
+    const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+    revoke();
+    for (const value of [getter, { nested: [getter] }, proxy, revoked]) {
+      let result: ReturnType<RefMapper["resolve"]> | undefined;
+      expect(() => {
+        result = setup().resolve(value);
+      }).not.toThrow();
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "reading-failed", ref: "", path: [] },
+      });
+    }
+  });
+
+  it("reads a getter once, and resolves what it gave", () => {
+    const mapper = setup();
+    const page = mapper.define("ref:about", "page");
+    if (!page.ok) throw new Error("define failed");
+    let reads = 0;
+    const value = {};
+    Object.defineProperty(value, "pageId", {
+      enumerable: true,
+      get() {
+        reads += 1;
+        return reads === 1 ? "ref:about" : "ref:nowhere";
+      },
+    });
+    expect(mapper.resolve(value)).toEqual({ ok: true, value: { pageId: page.value } });
+    expect(reads).toBe(1);
+  });
+
+  /** A value nested `depth` lists deep. */
+  const nested = (depth: number): unknown => {
+    let value: unknown = "end";
+    for (let level = 0; level < depth; level += 1) value = [value];
+    return value;
+  };
+
+  it("refuses a value nested more than 64 levels deep, however deep, with a path of 64 steps", () => {
+    expect(setup().resolve(nested(64)).ok).toBe(true);
+    for (const depth of [65, 300]) {
+      const result = setup().resolve(nested(depth));
+      expect(result).toMatchObject({ ok: false, error: { code: "too-deep", ref: "" } });
+      if (!result.ok) expect(result.error.path).toHaveLength(maxResolveDepth);
+    }
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    const result = setup().resolve(loop);
+    expect(result).toMatchObject({ ok: false, error: { code: "too-deep" } });
+    if (!result.ok) expect(result.error.path).toHaveLength(maxResolveDepth);
+  });
+
+  it("copies an object with no prototype as an ordinary object", () => {
+    const bare = Object.create(null) as Record<string, unknown>;
+    bare.heading = "Hello";
+    const result = setup().resolve(bare);
+    expect(result).toEqual({ ok: true, value: { heading: "Hello" } });
+    if (result.ok) expect(Object.getPrototypeOf(result.value)).toBe(Object.prototype);
   });
 });
