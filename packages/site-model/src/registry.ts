@@ -5,9 +5,22 @@
 import * as z from "zod";
 
 import { fontIdSchema } from "./schema/brand";
-import { describeFieldAt, findFieldProblems, type FieldProblem } from "./schema/fields";
+import {
+  describeFieldAt,
+  findFieldProblems,
+  startingValuesIn,
+  type FieldProblem,
+  type StartingValue,
+} from "./schema/fields";
 import { pathSchema, type Path } from "./schema/path";
-import { faultMessage, readExactly, type Problem } from "./schema/problems";
+import {
+  faultMessage,
+  readExactly,
+  readExactlyDetailed,
+  type InputFailure,
+  type Problem,
+  type ReadRefusal,
+} from "./schema/problems";
 import { fail, ok, type Result } from "./schema/result";
 import { blockTypeSchema, layoutIdSchema, sectionSchema, type Section } from "./schema/site";
 
@@ -114,60 +127,143 @@ export function describeTweak(
   return { id: tweak.id, label: tweak.label, path: tweak.path, options: target.options };
 }
 
-/** A path as text for a developer: "items.0.title", or "(the whole value)". */
-const pathText = (path: Path): string =>
-  path.length === 0 ? "(the whole value)" : path.map(String).join(".");
+/** How many steps of a path a developer's message shows. */
+const shownSteps = 8;
+
+/**
+ * A path as text for a developer: "items.0.title", or "(the whole value)". A long
+ * path (a value that contains itself gives one of 256 steps) shows its first steps.
+ */
+const pathText = (path: Path): string => {
+  if (path.length === 0) return "(the whole value)";
+  const shown = path.slice(0, shownSteps).map(String).join(".");
+  return path.length > shownSteps ? `${shown}… (${path.length} steps)` : shown;
+};
 
 /** What an error thrown while reading a definition said, for a developer. */
 const thrownText = (error: unknown): string =>
-  error instanceof Error ? error.message : "something that is not an Error";
+  error instanceof Error && error.message.trim() !== ""
+    ? error.message
+    : error instanceof Error
+      ? "an error with no message"
+      : "something that is not an Error";
 
 /**
- * Why a layout's starting content is refused, for a developer: what `readExactly`
- * found when it read `defaults(layout)` exactly as `validateSection` will read a
- * section's properties.
+ * Ends a developer's message as a sentence: as it is if it already ends with a
+ * full stop, a question mark or an exclamation mark (a rule's message, or what a
+ * thrown error said, may), otherwise with one full stop.
  */
-function defaultsRefusal(problems: readonly Problem[]): string {
-  const first = problems[0];
-  if (first?.code === "changed-by-reading") {
-    return `reading its defaults changes them, at ${pathText(first.path)}; a schema or a defaults() value that answers differently each time it is read cannot be stored as written`;
+const sentence = (text: string): string => (/[.!?]$/u.test(text) ? text : `${text}.`);
+
+/** Why a value cannot be stored as written, for a developer, with what to do instead. */
+function inputReason(failure: InputFailure): string {
+  const at = pathText(failure.path);
+  switch (failure.kind) {
+    case "negative-zero":
+      return `${at} is -0, which saving and reloading turns into 0; use 0`;
+    case "proto-key":
+      return `${at} is an own "__proto__" key, which Zod would drop; use another name`;
+    case "too-deep":
+      return `it nests more than 256 levels deep or contains itself, at ${at}; return a value that does not contain itself`;
+    case "not-plain":
+      return `${at} is not plain data (a Map, a Set, a Date, a boxed value, a class instance, a function…); return only what JSON can hold`;
   }
-  if (first?.code === "reading-failed") {
-    return "reading its defaults threw an error (in a rule, a rule's message or a getter in the value); fix the rule or the value defaults() returns";
+}
+
+/** What a developer's message calls the value read: a layout's defaults, or a field's starting value. */
+interface ValueWords {
+  /** "its defaults" */
+  noun: string;
+  /** "are" */
+  are: string;
+  /** "them" */
+  them: string;
+  /** "defaults()" or "field()": where the value comes from. */
+  source: string;
+}
+
+const defaultsWords: ValueWords = {
+  noun: "its defaults",
+  are: "are",
+  them: "them",
+  source: "defaults() returns",
+};
+const startWords: ValueWords = {
+  noun: "its starting value",
+  are: "is",
+  them: "it",
+  source: "field() was given as start",
+};
+
+/**
+ * Why a value is refused, for a developer: what `readExactly` found when it read
+ * it exactly as `validateSection` will read a section's properties. Every reason
+ * is named, each problem with its place: the schema's own problems, then input
+ * that cannot be stored as written, or the fault.
+ */
+function refusalText(words: ValueWords, refusal: ReadRefusal): string {
+  if (refusal.fault?.code === "changed-by-reading") {
+    return `reading ${words.noun} changes ${words.them}, at ${pathText(refusal.fault.path)}; a schema or a value that answers differently each time it is read cannot be stored as written`;
   }
-  return `its defaults are refused by its own schema: ${problems
-    .map((problem) => `${pathText(problem.path)} (${problem.code}): ${problem.message}`)
-    .join("; ")}`;
+  if (refusal.fault) {
+    return `reading ${words.noun} threw an error (in a rule, a rule's message or a getter in the value); fix the rule or the value ${words.source}`;
+  }
+  const parts: string[] = [];
+  if (refusal.schema.length > 0) {
+    parts.push(
+      `${words.noun} ${words.are} refused by its own schema: ${refusal.schema
+        .map((problem) => `${pathText(problem.path)} (${problem.code}): ${problem.message}`)
+        .join("; ")}`,
+    );
+  }
+  for (const { failure } of refusal.input) {
+    parts.push(`${words.noun} cannot be stored as written: ${inputReason(failure)}`);
+  }
+  return parts.join("; ");
 }
 
 /** Checks one layout of a block, and throws with the block, the layout and the field named. */
 function checkLayout(name: string, definition: BlockDefinition, layout: BlockLayout): void {
   const where = `${name}, layout "${layout.id}"`;
   let fieldProblems: FieldProblem[];
+  let starts: StartingValue[];
   try {
     fieldProblems = findFieldProblems(layout.schema);
+    starts = startingValuesIn(layout.schema);
   } catch (error) {
-    throw new Error(`${where}: its schema could not be read: ${thrownText(error)}`);
+    throw new Error(sentence(`${where}: its schema could not be read: ${thrownText(error)}`));
   }
   if (fieldProblems.length > 0) {
     throw new Error(
-      `${where}: ${fieldProblems
-        .map(({ where: field, problem }) =>
-          field === "(the whole schema)" ? `the schema ${problem}` : `field "${field}" ${problem}`,
-        )
-        .join("; ")}.`,
+      sentence(
+        `${where}: ${fieldProblems
+          .map(({ where: field, problem }) =>
+            field === "(the whole schema)"
+              ? `the schema ${problem}`
+              : `field "${field}" ${problem}`,
+          )
+          .join("; ")}`,
+      ),
     );
   }
   let starting: unknown;
   try {
     starting = definition.defaults(layout.id);
   } catch (error) {
-    throw new Error(`${where}: defaults() threw: ${thrownText(error)}`);
+    throw new Error(sentence(`${where}: defaults() threw: ${thrownText(error)}`));
   }
   // The same read validateSection gives a section's properties: a private copy,
   // parsed, compared with what defaults() returned.
-  const read = readExactly(layout.schema, starting, "section", "save");
-  if (!read.ok) throw new Error(`${where}: ${defaultsRefusal(read.error)}.`);
+  const read = readExactlyDetailed(layout.schema, starting, "section", "save");
+  if (!read.ok) throw new Error(sentence(`${where}: ${refusalText(defaultsWords, read.error)}`));
+  // Each list's starting item and each optional field's starting value, read the
+  // same way against the field's own schema, so a rule on a list item or an
+  // optional field is met here and not when a person first adds one.
+  const refused = starts.flatMap((entry) => {
+    const start = readExactlyDetailed(entry.schema, entry.start, "section", "save");
+    return start.ok ? [] : [`field "${entry.where}": ${refusalText(startWords, start.error)}`];
+  });
+  if (refused.length > 0) throw new Error(sentence(`${where}: ${refused.join("; ")}`));
 }
 
 /**
@@ -180,7 +276,11 @@ function checkLayout(name: string, definition: BlockDefinition, layout: BlockLay
  *   no label or help, no upper bound, or a construct that can change a value);
  * - a layout whose starting content (`defaults(layout)`) is not accepted when
  *   read exactly as `validateSection` reads a section's properties: refused by
- *   its own schema, changed by being read, or a rule that throws;
+ *   its own schema, not plain data or holding a `-0`, changed by being read, or a
+ *   rule that throws;
+ * - a list's item or an optional field with no starting value (`field(…, { start })`),
+ *   or whose starting value is not accepted when read the same way against that
+ *   field's own schema;
  * - a tweak that is malformed or points at no choice field, and a font listed twice.
  */
 export function createRegistry(options: {
@@ -222,7 +322,15 @@ export function createRegistry(options: {
     }
     byType.set(definition.type, definition);
   }
-  const fonts = options.fonts.map((font) => fontChoiceSchema.parse(font));
+  const fonts = options.fonts.map((font, index) => {
+    const parsed = fontChoiceSchema.safeParse(font);
+    if (!parsed.success) {
+      throw new Error(
+        `Font ${index + 1} is malformed: it needs an id of lowercase words joined by hyphens and a label of 1 to 60 characters, and nothing else.`,
+      );
+    }
+    return parsed.data;
+  });
   if (new Set(fonts.map((font) => font.id)).size !== fonts.length) {
     throw new Error("A font is listed twice.");
   }

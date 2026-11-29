@@ -1,11 +1,15 @@
 // Three toy blocks for tests: a header, a footer and one content block with two
 // layouts. They are test doubles, not product blocks (those live in
 // packages/blocks): every type starts with "test-" and every label with "Test".
-// Between them they use every kind of field the model knows.
+// Between them they use every kind of field the model knows, a starting value on
+// every list's item and every optional field (a list inside a list item and an
+// optional field inside a list item included), a picture that may be decoration,
+// and the bare web and email address values.
 
 import * as z from "zod";
 
 import { createRegistry, type BlockDefinition, type FontChoice } from "../registry";
+import { emailAddressSchema, webAddressSchema } from "../schema/addresses";
 import { choice, field } from "../schema/labels";
 import { imageSchema, linkSchema, richTextSchema } from "../schema/values";
 
@@ -21,6 +25,8 @@ export const testMastheadSchema = z.strictObject({
         field(linkSchema, {
           label: "Menu link",
           help: "A page people can go to from the menu.",
+          // A starting value cannot know the site's pages, so it names none.
+          start: { label: "New link", to: { kind: "url", href: "https://example.com" } },
         }),
       )
       .max(8),
@@ -38,7 +44,11 @@ export const testMastheadBlock: BlockDefinition = {
   tweaks: [],
 };
 
-/** Footer block: formatted text and an optional link. */
+/**
+ * Footer block: formatted text, an optional link, and two optional bare addresses
+ * (where messages go, and a booking page), as a contact form and a booking embed
+ * would hold them.
+ */
 export const testBaseboardSchema = z.strictObject({
   note: field(richTextSchema.max(500), {
     label: "Footer note",
@@ -47,6 +57,17 @@ export const testBaseboardSchema = z.strictObject({
   contact: field(linkSchema, {
     label: "Contact link",
     help: "How people get in touch, such as your phone number.",
+    start: { label: "Call us", to: { kind: "phone", number: "0113 496 0000" } },
+  }).exactOptional(),
+  messagesTo: field(emailAddressSchema, {
+    label: "Email for messages",
+    help: "Where messages people send from your site go.",
+    start: "hello@example.com",
+  }).exactOptional(),
+  bookingPage: field(webAddressSchema, {
+    label: "Booking page",
+    help: "The address of the page where people book, if you use a booking service.",
+    start: "https://example.com",
   }).exactOptional(),
 });
 
@@ -77,6 +98,7 @@ const showcaseShared = {
   action: field(linkSchema, {
     label: "Button",
     help: "Where people go when they press the button. Leave it out for no button.",
+    start: { label: "Find out more", to: { kind: "url", href: "https://example.com" } },
   }).exactOptional(),
   style: field(
     z.strictObject({
@@ -113,9 +135,26 @@ export const testShowcaseStackedSchema = z.strictObject({
             price: field(z.number().min(0).max(10000), {
               label: "Price",
               help: "The price in pounds, such as 3.5 for £3.50. Leave it out if there is none.",
+              start: 0,
             }).exactOptional(),
+            tags: field(
+              z
+                .array(
+                  field(z.string().min(1).max(20), {
+                    label: "Tag",
+                    help: "One word or two about this item.",
+                    start: "New",
+                  }),
+                )
+                .max(4),
+              { label: "Tags", help: "Short words shown beside the item, such as “vegan”." },
+            ),
           }),
-          { label: "Item", help: "One thing in the list." },
+          {
+            label: "Item",
+            help: "One thing in the list.",
+            start: { title: "New item", detail: "", tags: [] },
+          },
         ),
       )
       .max(12),

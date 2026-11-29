@@ -11,6 +11,7 @@ import {
 import { describeFieldAt, describeFields, findFieldProblems, labelAlong } from "./fields";
 import { choice, field } from "./labels";
 import { siteSchema } from "./site";
+import { emailAddressSchema, webAddressSchema } from "./addresses";
 import { imageSchema, linkSchema, richTextSchema } from "./values";
 
 /** A kind of text a future Zod might add: parsed like text, but not a z.ZodString and not a check. */
@@ -130,6 +131,27 @@ describe("describeFields", () => {
         min: 0,
         max: 10000,
         integer: false,
+        start: 0,
+      },
+      {
+        key: "tags",
+        path: ["tags"],
+        kind: "list",
+        optional: false,
+        label: "Tags",
+        help: "Short words shown beside the item, such as “vegan”.",
+        maxItems: 4,
+        item: {
+          key: null,
+          path: [],
+          kind: "text",
+          optional: false,
+          label: "Tag",
+          help: "One word or two about this item.",
+          minLength: 1,
+          maxLength: 20,
+          start: "New",
+        },
       },
     ]);
   });
@@ -236,6 +258,11 @@ describe("findFieldProblems", () => {
         problem: "has no help text; use field() to give it a label and help text",
       },
       { where: "items[]", problem: "has no label; use field() to give it a label and help text" },
+      {
+        where: "items[]",
+        problem:
+          "has no starting value for a new item; use field() with a start to give the value an added item starts with",
+      },
     ]);
   });
 
@@ -255,13 +282,21 @@ describe("findFieldProblems", () => {
   const instead =
     "use text, a number, on/off, a choice, a group, a list, or a shared link, picture or formatted text";
   const formatReason = (format: string) =>
-    `is a format check (${format})${format === "url" ? ", which changes the text as Zod reads it" : ""}; for a web address, email address or phone number use the shared link value (linkSchema), otherwise use .regex()`;
+    `is a format check (${format})${format === "url" ? ", which changes the text as Zod reads it" : ""}; ${
+      format === "url"
+        ? "use the shared web address value (webAddressSchema)"
+        : format === "email"
+          ? "use the shared email address value (emailAddressSchema)"
+          : format === "e164"
+            ? "use the shared link value (linkSchema) for a phone number people can call, otherwise use .regex()"
+            : "use .regex(), or the shared web or email address value (webAddressSchema, emailAddressSchema) for an address"
+    }`;
 
   const refused: [string, z.ZodType, string[]][] = [
     ["no upper limit on text", z.string(), ["has no upper limit on its length; use .max()"]],
     [
       "no upper limit on a list",
-      z.array(field(z.string().max(3), { label: "One", help: "O." })),
+      z.array(field(z.string().max(3), { label: "One", help: "O.", start: "a" })),
       ["has no upper limit on its number of items; use .max()"],
     ],
     [
@@ -454,7 +489,10 @@ describe("findFieldProblems", () => {
     ["a whole number with a step", z.int().min(0).max(100).step(5)],
     ["on/off", z.boolean()],
     ["a labelled choice", choice({ a: "A", b: "B" }, { label: "Pick", help: "P." })],
-    ["an exact optional", z.string().max(3).exactOptional()],
+    [
+      "an exact optional with a starting value",
+      field(z.string().max(3), { label: "X", help: "X.", start: "a" }).exactOptional(),
+    ],
     [
       "a rule with a message",
       z
@@ -472,9 +510,17 @@ describe("findFieldProblems", () => {
           field(z.strictObject({ a: field(z.boolean(), { label: "A", help: "A." }) }), {
             label: "Item",
             help: "I.",
+            start: { a: false },
           }),
         )
         .max(100),
+    ],
+    ["a bare web address", webAddressSchema],
+    ["a bare email address", emailAddressSchema],
+    ["a bare web address with a lower limit", webAddressSchema.max(500)],
+    [
+      "a bare email address with a rule",
+      emailAddressSchema.refine((text) => text !== "a@b.co", "No."),
     ],
   ])("accepts %s", (_name, schema) => {
     expect(problemsFor(schema)).toEqual([]);
@@ -539,7 +585,9 @@ describe("findFieldProblems", () => {
       "is a fixed value",
       "is a record",
       "is a kind of value this package does not accept",
-      "is a custom text format",
+      "is a text format this package cannot check",
+      "has no starting value for a new item",
+      "is optional but has no starting value",
       "is a kind of text this package does not know",
       "is not a group of fields",
       "has a field under a symbol key",
@@ -555,7 +603,7 @@ describe("findFieldProblems", () => {
   it("refuses a custom text format, even one named after .regex()", () => {
     const custom = (check: (text: string) => boolean) => z.stringFormat("regex", check);
     const reason =
-      'is a custom text format (z.stringFormat("regex")), which this package cannot check; use .regex(), or .refine() with a message';
+      'is a text format this package cannot check ("regex"); use .regex(), or .refine() with a message';
     expect(problemsFor(custom((value) => value.length < 3))).toContain(reason);
     expect(
       problemsFor(
@@ -576,6 +624,15 @@ describe("findFieldProblems", () => {
     expect(problemsFor(z.string().max(9).check(fake))).toEqual([formatReason("regex")]);
     // A real .regex() is still accepted.
     expect(problemsFor(z.string().max(9).regex(/^a/u))).toEqual([]);
+  });
+
+  it("words the reason for Zod's own formats built like a custom one without naming z.stringFormat()", () => {
+    expect(problemsFor(z.hex())).toEqual([
+      'is a text format this package cannot check ("hex"); use .regex(), or .refine() with a message',
+    ]);
+    const [hash] = problemsFor(z.hash("sha256"));
+    expect(hash).toMatch(/^is a text format this package cannot check \("sha256_hex"\); use /u);
+    expect(hash).not.toContain("stringFormat");
   });
 
   it("refuses a kind of text it does not know, as it refuses an unknown check", () => {
@@ -640,12 +697,19 @@ describe("findFieldProblems", () => {
   it("reads what Zod reads, not the writable .def beside it", () => {
     const trimmed = field(z.string().max(9).trim(), { label: "X", help: "X." });
     Object.defineProperty(trimmed, "def", { value: z.string().max(9).def });
-    const long = field(z.array(field(z.boolean(), { label: "On", help: "O." })).max(500), {
-      label: "Y",
-      help: "Y.",
-    });
+    const long = field(
+      z.array(field(z.boolean(), { label: "On", help: "O.", start: false })).max(500),
+      {
+        label: "Y",
+        help: "Y.",
+      },
+    );
     Object.defineProperty(long, "def", { value: z.array(z.boolean()).max(5).def });
-    expect(findFieldProblems(z.strictObject({ x: trimmed, y: long }))).toEqual([
+    const coerced = field(z.coerce.number().min(0).max(5), { label: "Z", help: "Z." });
+    Object.defineProperty(coerced, "def", { value: z.number().min(0).max(5).def });
+    // Zod still converts with the definition it parses with.
+    expect(coerced.safeParse("3")).toEqual({ success: true, data: 3 });
+    expect(findFieldProblems(z.strictObject({ x: trimmed, y: long, z: coerced }))).toEqual([
       {
         where: "x",
         problem:
@@ -654,6 +718,11 @@ describe("findFieldProblems", () => {
       {
         where: "y",
         problem: "allows more than 100 items, more than a path can address; use .max(100) or less",
+      },
+      {
+        where: "z",
+        problem:
+          "converts other kinds of value into this one (coercion); use the plain kind, such as z.string() or z.number()",
       },
     ]);
   });
@@ -679,7 +748,7 @@ describe("findFieldProblems", () => {
     ).not.toContain(".regex()");
   });
 
-  it("names a format check and points to the link value rather than calling it an unknown kind", () => {
+  it("names a format check and points to the shared value rather than calling it an unknown kind", () => {
     expect(problemsFor(z.email())).toEqual([formatReason("email")]);
   });
 
@@ -725,7 +794,7 @@ describe("findFieldProblems", () => {
           .refine((text) => text !== "x"),
         { label: "Bare", help: "B." },
       ),
-      outer: field(z.string().max(9), { label: "Outer", help: "O." })
+      outer: field(z.string().max(9), { label: "Outer", help: "O.", start: "a" })
         .exactOptional()
         .refine((text) => text !== "x"),
     });
@@ -744,7 +813,7 @@ describe("findFieldProblems", () => {
   });
 
   it("reports a list longer than a path can address", () => {
-    const item = field(z.string().max(5), { label: "One", help: "O." });
+    const item = field(z.string().max(5), { label: "One", help: "O.", start: "a" });
     const schema = z.strictObject({
       fine: field(z.array(item).max(100), { label: "Fine", help: "F." }),
       long: field(z.array(item).max(101), { label: "Long", help: "L." }),
@@ -758,12 +827,18 @@ describe("findFieldProblems", () => {
   });
 });
 
+/**
+ * The starting value of an optional child in the schemas below: a node with no
+ * children. Their getters are typed as any schema, which hides the node's own type.
+ */
+const leafStart = { name: "a" } as never;
+
 describe("schemas that nest too deeply", () => {
   // A schema that refers to itself, through a getter, as Zod's docs show.
   const node = z.strictObject({
     name: field(z.string().max(5), { label: "Name", help: "N." }),
     get child(): z.ZodType {
-      return field(node, { label: "Child", help: "C." }).exactOptional();
+      return field(node, { label: "Child", help: "C.", start: leafStart }).exactOptional();
     },
   });
 
@@ -828,13 +903,13 @@ describe("schemas that nest too deeply", () => {
     const tree = z.strictObject({
       name: field(z.string().max(5), { label: "Name", help: "N." }),
       get left(): z.ZodType {
-        return field(tree, { label: "Left", help: "L." }).exactOptional();
+        return field(tree, { label: "Left", help: "L.", start: leafStart }).exactOptional();
       },
       get right(): z.ZodType {
-        return field(tree, { label: "Right", help: "R." }).exactOptional();
+        return field(tree, { label: "Right", help: "R.", start: leafStart }).exactOptional();
       },
       get middle(): z.ZodType {
-        return field(tree, { label: "Middle", help: "M." }).exactOptional();
+        return field(tree, { label: "Middle", help: "M.", start: leafStart }).exactOptional();
       },
     });
     const started = Date.now();

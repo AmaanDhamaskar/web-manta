@@ -11,8 +11,10 @@
 
 import * as z from "zod";
 
+import { copyPlain } from "./same-value";
+
 /** The shared value types a block builds its fields from. */
-export type ValueKind = "link" | "image" | "richText";
+export type ValueKind = "link" | "image" | "richText" | "webAddress" | "emailAddress";
 
 /** What a person sees for one field. */
 export interface FieldText {
@@ -25,7 +27,10 @@ export interface FieldText {
 export interface FieldMeta {
   label?: string;
   help?: string;
-  /** Set on the shared value schemas (`linkSchema`, `imageSchema`, `richTextSchema`). */
+  /**
+   * Set on the shared value schemas (`linkSchema`, `imageSchema`, `richTextSchema`,
+   * `webAddressSchema`, `emailAddressSchema`).
+   */
   kind?: ValueKind;
   /** A text field meant for more than one line. */
   multiline?: boolean;
@@ -37,6 +42,43 @@ export interface FieldMeta {
    * number order; `describeFields` lists the choices in this order instead.
    */
   order?: readonly string[];
+  /**
+   * The value a new one of this field starts with: a list's new item, or an
+   * optional field being switched on. Kept as a private copy of what `field()`
+   * was given; everything that reads it hands out a fresh copy.
+   */
+  start?: unknown;
+}
+
+/**
+ * The starting value `field()` keeps: a private copy of what it was given, so
+ * nothing the block author holds can change it after `createRegistry` has checked
+ * it, and nothing outside the package ever receives it (every reader hands out a
+ * copy of it). A value that cannot be copied as plain data (a getter that throws, a
+ * `Map`, a value that contains itself) is kept as given, and `createRegistry`
+ * refuses it with the reason, through the same read it gives starting content.
+ */
+function keptStart(start: unknown): unknown {
+  try {
+    const copy = copyPlain(start);
+    return copy.ok ? copy.value : start;
+  } catch {
+    return start;
+  }
+}
+
+/**
+ * A fresh copy of a starting value kept by `field()`, which the caller may change
+ * freely, or undefined if there is none or it is not plain data.
+ */
+export function freshStart(meta: FieldMeta): { value: unknown } | undefined {
+  if (meta.start === undefined) return undefined;
+  try {
+    const copy = copyPlain(meta.start);
+    return copy.ok ? { value: copy.value } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -47,19 +89,31 @@ export interface FieldMeta {
  */
 export const fieldMeta = z.registry<FieldMeta>();
 
+/** What `field()` records on a schema, beside its label and help text. */
+export interface FieldOptions<T extends z.ZodType> extends FieldText {
+  /** A text field meant for more than one line. */
+  multiline?: boolean;
+  /**
+   * The value a new one of this field starts with. Required on a list's item (what
+   * "Add an item" adds) and on an optional field (what switching it on fills in);
+   * ignored anywhere else. It must pass this field's own schema exactly as written,
+   * which `createRegistry` checks.
+   */
+  start?: z.input<T>;
+}
+
 /**
  * A copy of `schema` carrying a label and help text. Pass `multiline: true` for a
- * text field meant for more than one line. Any other key in `text` is ignored.
+ * text field meant for more than one line, and `start` for the value a new list
+ * item or an optional field being switched on starts with. Any other key is ignored.
  */
-export function field<T extends z.ZodType>(
-  schema: T,
-  text: FieldText & { multiline?: boolean },
-): T {
+export function field<T extends z.ZodType>(schema: T, text: FieldOptions<T>): T {
   const copy = schema.clone();
   // Only these keys: the kind that marks a shared value is set by this package's
   // own shared schemas alone, never through `field`.
   const meta: FieldMeta = { label: text.label, help: text.help };
   if (text.multiline !== undefined) meta.multiline = text.multiline;
+  if (text.start !== undefined) meta.start = keptStart(text.start);
   fieldMeta.add(copy, meta);
   return copy;
 }
@@ -137,14 +191,18 @@ export function readFieldMeta(schema: z.ZodType): FieldMeta {
   const copy: FieldMeta = { ...meta };
   if (meta.options) copy.options = { ...meta.options };
   if (meta.order) copy.order = [...meta.order];
+  const start = freshStart(meta);
+  if (start) copy.start = start.value;
+  else delete copy.start;
   return copy;
 }
 
 /**
  * The JSON Schema of `schema`, with every field's label, help text and kind
  * carried as extra keywords (`label`, `help`, `kind`, `multiline`, `options`,
- * `order`).
- * For the catalogue given to the AI, which needs a schema it can read.
+ * `order`, and `start` where a starting value was given). Zod finishes the output
+ * by writing it out as JSON and reading it back, so it shares no object with the
+ * registry. For the catalogue given to the AI, which needs a schema it can read.
  */
 export const toLabelledJsonSchema = (schema: z.ZodType): z.core.JSONSchema.BaseSchema =>
   z.toJSONSchema(schema, { metadata: fieldMeta });

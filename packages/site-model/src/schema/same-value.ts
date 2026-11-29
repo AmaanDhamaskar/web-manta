@@ -53,28 +53,90 @@ export function firstDifference(a: unknown, b: unknown, path: Path = []): Path |
 /** Whether two JSON-like values are deeply and strictly the same. */
 export const sameValue = (a: unknown, b: unknown): boolean => firstDifference(a, b) === undefined;
 
+/** How many `-0`s are reported at most: enough to fix them all in one round, usually. */
+export const maxNegativeZeros = 20;
+
 /**
- * The path of the first `-0` inside a private copy made by `copyPlain`, or
+ * A tree of steps: where the `-0`s in a value are (`negativeZerosIn`), or the
+ * paths that already have a problem (`pathTree`). Only the steps on the way to a
+ * marked place are kept, so it is never larger than what it was made from.
+ */
+export interface StepTree {
+  /** A marked place: a `-0`, or a path with a problem. */
+  marked: boolean;
+  children: Map<string | number, StepTree>;
+}
+
+const newTree = (): StepTree => ({ marked: false, children: new Map() });
+
+/** The paths that already have a problem, as a tree. */
+export function pathTree(paths: readonly Path[]): StepTree {
+  const root = newTree();
+  for (const path of paths) {
+    let node = root;
+    for (const step of path) {
+      let next = node.children.get(step);
+      if (!next) {
+        next = newTree();
+        node.children.set(step, next);
+      }
+      node = next;
+    }
+    node.marked = true;
+  }
+  return root;
+}
+
+/**
+ * Where the `-0`s are inside a private copy made by `copyPlain`, as a tree, or
  * undefined if there is none. `-0` is kept by the copy (copying must not change a
  * value) but refused by the readers: saving and reloading turns it into `0`
- * (`JSON.stringify(-0)` is `"0"`), so a value holding one would not be stored as it
- * was written. Only for a value `copyPlain` made: plain objects and arrays, nested
- * at most 256 levels.
+ * (`JSON.stringify(-0)` is `"0"`), so a value holding one would not be stored as
+ * it was written. One walk, linear in the size of the value; the tree holds only
+ * the places on the way to a `-0`. Only for a value `copyPlain` made: plain
+ * objects and arrays, nested at most 256 levels.
  */
-export function findNegativeZero(value: unknown, path: Path = []): Path | undefined {
-  if (Object.is(value, -0)) return path;
+export function negativeZerosIn(value: unknown): StepTree | undefined {
+  if (Object.is(value, -0)) return { marked: true, children: new Map() };
+  let node: StepTree | undefined;
+  const add = (step: string | number, inner: unknown) => {
+    const child = negativeZerosIn(inner);
+    if (!child) return;
+    node ??= newTree();
+    node.children.set(step, child);
+  };
   if (Array.isArray(value)) {
-    for (let index = 0; index < value.length; index += 1) {
-      const found = findNegativeZero(value[index], [...path, index]);
-      if (found) return found;
-    }
+    for (let index = 0; index < value.length; index += 1) add(index, value[index]);
   } else if (isPlainObject(value)) {
-    for (const key of Object.keys(value)) {
-      const found = findNegativeZero(value[key], [...path, key]);
-      if (found) return found;
-    }
+    for (const key of Object.keys(value)) add(key, value[key]);
   }
-  return undefined;
+  return node;
+}
+
+/**
+ * The paths of the `-0`s in `zeros`, in the order they appear in the value,
+ * leaving out any at or under a path in `skip` (a place that already has a
+ * problem: a `-0` inside a key that does not belong is one problem, not two), and
+ * at most `maxNegativeZeros` of them. The two trees are walked together once, so
+ * the cost is linear in their size, however many `-0`s or problems there are.
+ */
+export function negativeZeroPaths(zeros: StepTree, skip: StepTree = newTree()): Path[] {
+  const found: Path[] = [];
+  const steps: Path = [];
+  const walk = (zero: StepTree, problem: StepTree | undefined): void => {
+    if (found.length >= maxNegativeZeros || problem?.marked === true) return;
+    if (zero.marked) {
+      found.push([...steps]);
+      return;
+    }
+    for (const [step, child] of zero.children) {
+      steps.push(step);
+      walk(child, problem?.children.get(step));
+      steps.pop();
+    }
+  };
+  walk(zeros, skip);
+  return found;
 }
 
 export type CopyFailure =
@@ -94,7 +156,7 @@ export type CopyFailure =
  *   no prototype is copied as an ordinary object), arrays whose own keys are
  *   exactly their positions, and primitives as they are, `-0` and keys holding
  *   `undefined` included (`readExactly` refuses a `-0` afterwards, with its path:
- *   see `findNegativeZero`).
+ *   see `negativeZerosIn`).
  * - Refused, with the path: array subclasses, sparse arrays, arrays with extra
  *   properties, dates, maps, sets, boxed primitives, class instances, functions
  *   (anything else that is not a plain object or array), an own "__proto__" key,

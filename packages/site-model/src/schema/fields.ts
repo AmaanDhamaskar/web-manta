@@ -5,9 +5,10 @@
 
 import * as z from "zod";
 
-import { fieldMeta, type FieldMeta } from "./labels";
+import { emailAddressSchema, webAddressSchema } from "./addresses";
+import { fieldMeta, freshStart, type FieldMeta } from "./labels";
 import { limits } from "./limits";
-import type { Path, PathSegment } from "./path";
+import type { Path, PathLookup, PathSegment } from "./path";
 import { imageSchema, linkSchema } from "./values";
 
 /**
@@ -27,6 +28,8 @@ export type FieldKind =
   | "number"
   | "link"
   | "image"
+  | "webAddress"
+  | "emailAddress"
   | "group"
   | "list"
   | "unsupported";
@@ -59,6 +62,12 @@ export interface FieldDescription {
   minItems?: number;
   maxItems?: number;
   item?: FieldDescription;
+  /**
+   * A list's item, and an optional field: the value a new one starts with (what
+   * "Add an item" adds, or what switching the field on fills in). A fresh copy for
+   * every description, which the caller may change freely.
+   */
+  start?: unknown;
 }
 
 /**
@@ -165,16 +174,32 @@ function choiceOrder(core: z.ZodEnum, meta: FieldMeta): string[] {
 /** The definition of an object schema, as Zod reads it. */
 const objectDefOf = (object: z.ZodObject): z.core.$ZodObjectDef => object._zod.def;
 
+/** The checks a schema's definition holds, as Zod reads them. */
+const checksOf = (schema: z.core.$ZodType): readonly z.core.$ZodCheck[] =>
+  defOf(schema).checks ?? [];
+
+/**
+ * Whether `core` runs every rule the shared schema runs: the shared schema's own
+ * checks, the identical objects, first and in order. A copy made by `field()`,
+ * `.max()` or `.refine()` keeps them and may add its own after them, which are
+ * judged like any field's.
+ */
+function startsWithChecksOf(core: z.ZodType, shared: z.ZodType): boolean {
+  const own = checksOf(core);
+  return checksOf(shared).every((check, index) => own[index] === check);
+}
+
 /**
  * Whether `core` parses with exactly the shared object schema's own fields: an
  * object with the same keys (every own key, symbols included, since Zod 4.6.7
  * parses symbol keys of a shape too; each enumerable exactly where the shared
  * one's is, since Zod skips a key that is not), each holding the identical schema
  * as a plain value (not a getter, which could answer differently when Zod reads
- * it), and the same handling of unknown keys. A copy made by `field()`,
- * `.refine()` or `.exactOptional()` keeps them; a schema that only claims to come
- * from the shared one (Zod's `clone(…, { parent: true })` with other fields, a
- * custom schema whose parent is set to it) does not.
+ * it), the same handling of unknown keys, and the shared schema's own rules (the
+ * picture's rule about decoration). A copy made by `field()`, `.refine()` or
+ * `.exactOptional()` keeps them; a schema that only claims to come from the shared
+ * one (Zod's `clone(…, { parent: true })` with other fields or without its rules,
+ * a custom schema whose parent is set to it) does not.
  */
 function parsesAs(core: z.ZodType, shared: z.ZodObject): boolean {
   if (!(core instanceof z.ZodObject)) return false;
@@ -184,6 +209,7 @@ function parsesAs(core: z.ZodType, shared: z.ZodObject): boolean {
   const theirShape = theirs.shape as object;
   const keys = Reflect.ownKeys(ownShape);
   return (
+    startsWithChecksOf(core, shared) &&
     own.catchall === theirs.catchall &&
     keys.length === Reflect.ownKeys(theirShape).length &&
     keys.every((key) => {
@@ -201,17 +227,44 @@ function parsesAs(core: z.ZodType, shared: z.ZodObject): boolean {
 }
 
 /**
+ * Whether `core` parses as the shared text schema: a `z.string()` that does not
+ * convert other kinds of value (coercion) and runs the shared schema's own checks
+ * first (the identical objects, read from the definition Zod parses with). Checks
+ * added after them are judged like any text's.
+ */
+const parsesAsText = (core: z.ZodType, shared: z.ZodString): boolean =>
+  core instanceof z.ZodString &&
+  (defOf(core) as { coerce?: boolean }).coerce !== true &&
+  startsWithChecksOf(core, shared);
+
+/** The shared text values whose own checks are not judged, by kind. */
+const sharedText = { webAddress: webAddressSchema, emailAddress: emailAddressSchema } as const;
+
+/**
  * The shared value a schema is, if it truly is one. The registry's mark is only
  * a claim (a schema inherits it from the one it was copied from); a link or a
- * picture must also parse with the shared schema's own fields, and formatted
- * text must be text, whose checks are then judged like any text's.
+ * picture must also parse with the shared schema's own fields and rules, a web or
+ * email address must run the shared schema's own checks, and formatted text must
+ * be text, whose checks are then judged like any text's.
  */
 function sharedKind(core: z.ZodType, meta: FieldMeta): FieldKind | undefined {
   if (meta.kind === "link" && parsesAs(core, linkSchema)) return "link";
   if (meta.kind === "image" && parsesAs(core, imageSchema)) return "image";
+  if (meta.kind === "webAddress" && parsesAsText(core, webAddressSchema)) return "webAddress";
+  if (meta.kind === "emailAddress" && parsesAsText(core, emailAddressSchema)) {
+    return "emailAddress";
+  }
   if (meta.kind === "richText" && core instanceof z.ZodString) return "richText";
   return undefined;
 }
+
+/** Whether a field of this kind holds text, so its lengths and text checks apply. */
+const isTextKind = (kind: FieldKind): boolean =>
+  kind === "text" ||
+  kind === "longText" ||
+  kind === "richText" ||
+  kind === "webAddress" ||
+  kind === "emailAddress";
 
 function kindOf(core: z.ZodType, meta: FieldMeta): FieldKind {
   const shared = sharedKind(core, meta);
@@ -251,12 +304,22 @@ interface Budget {
   left: number;
 }
 
+/**
+ * A fresh copy of the starting value of a field, where a field needs one: a list's
+ * item (`isItem`) or an optional field. Anywhere else a starting value is ignored.
+ */
+function startWhereNeeded(schema: z.ZodType, isItem: boolean): { value: unknown } | undefined {
+  const { optional, meta } = unwrap(schema);
+  return isItem || optional ? freshStart(meta) : undefined;
+}
+
 function describe(
   schema: z.ZodType,
   key: string | null,
   path: Path,
   depth: number,
   budget: Budget,
+  isItem = false,
 ): FieldDescription {
   const { core, optional, meta } = unwrap(schema);
   budget.left -= 1;
@@ -265,11 +328,10 @@ function describe(
   const description: FieldDescription = { key, path, kind, optional };
   if (meta.label !== undefined) description.label = meta.label;
   if (meta.help !== undefined) description.help = meta.help;
+  const start = startWhereNeeded(schema, isItem);
+  if (start) description.start = start.value;
 
-  if (
-    (kind === "text" || kind === "longText" || kind === "richText") &&
-    core instanceof z.ZodString
-  ) {
+  if (isTextKind(kind) && core instanceof z.ZodString) {
     if (core.minLength !== null) description.minLength = core.minLength;
     if (core.maxLength !== null) description.maxLength = core.maxLength;
   } else if (kind === "number" && core instanceof z.ZodNumber) {
@@ -287,7 +349,7 @@ function describe(
     );
   } else if (kind === "list" && core instanceof z.ZodArray) {
     Object.assign(description, itemBounds(core));
-    description.item = describe(core.element as z.ZodType, null, [], depth + 1, budget);
+    description.item = describe(core.element as z.ZodType, null, [], depth + 1, budget, true);
   }
   return description;
 }
@@ -367,9 +429,34 @@ export function describeFieldAt(
   const last = trail[trail.length - 1];
   if (last === undefined) return undefined;
   const key = path[path.length - 1];
-  return describe(last, typeof key === "string" ? key : null, [...path], 0, {
-    left: limits.schemaFields + 1,
-  });
+  return describe(
+    last,
+    typeof key === "string" ? key : null,
+    [...path],
+    0,
+    { left: limits.schemaFields + 1 },
+    typeof key === "number",
+  );
+}
+
+/**
+ * The value a new field at `path` starts with, as a fresh copy the caller may
+ * change freely (no two calls share an object): for a path ending in a list
+ * position, the list's starting item (what "Add an item" or `insertItem` adds
+ * there); for a path ending in a property name, the optional field's starting
+ * value (what switching it on fills in). Not found where the schema has no such
+ * field, or where the field is neither a list's item nor optional. Every list and
+ * optional field of a block that `createRegistry` accepted has one, and it passes
+ * the field's own schema exactly as written.
+ */
+export function startingValueAt(schema: z.ZodType, path: readonly PathSegment[]): PathLookup {
+  const trail = schemasAlong(schema, path);
+  const last = trail[trail.length - 1];
+  if (path.length === 0 || trail.length !== path.length + 1 || last === undefined) {
+    return { found: false };
+  }
+  const start = startWhereNeeded(last, typeof path[path.length - 1] === "number");
+  return start ? { found: true, value: start.value } : { found: false };
 }
 
 /**
@@ -406,11 +493,7 @@ export interface FieldProblem {
 type CheckingKind = "text" | "number" | "list" | "other";
 
 const checkingKind = (kind: FieldKind): CheckingKind =>
-  kind === "text" || kind === "longText" || kind === "richText"
-    ? "text"
-    : kind === "number" || kind === "list"
-      ? kind
-      : "other";
+  isTextKind(kind) ? "text" : kind === "number" || kind === "list" ? kind : "other";
 
 /**
  * The checks a field of each kind may carry, all known to leave a value as it
@@ -430,6 +513,16 @@ const allowedChecks: Record<CheckingKind, ReadonlySet<string>> = {
  */
 const hasTrait = (thing: { _zod: object }, trait: string): boolean =>
   (thing._zod as { traits?: ReadonlySet<string> }).traits?.has(trait) === true;
+
+/** What to use instead of one of Zod's string formats: the shared value for it, where there is one. */
+function formatInstead(format: string | undefined): string {
+  if (format === "url") return "use the shared web address value (webAddressSchema)";
+  if (format === "email") return "use the shared email address value (emailAddressSchema)";
+  if (format === "e164") {
+    return "use the shared link value (linkSchema) for a phone number people can call, otherwise use .regex()";
+  }
+  return "use .regex(), or the shared web or email address value (webAddressSchema, emailAddressSchema) for an address";
+}
 
 /** Why a check stops a field from being stored exactly as written, or from failing in plain words; null if it is allowed. */
 function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
@@ -455,9 +548,10 @@ function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
       : null;
   }
   if (hasTrait(check, "$ZodCustomStringFormat")) {
-    // z.stringFormat(name, check) names its format freely, "regex" included, and
-    // its check may be a function: only a real .regex() is accepted.
-    return `is a custom text format (z.stringFormat("${String(def.format)}")), which this package cannot check; use .regex(), or .refine() with a message`;
+    // Made with z.stringFormat(name, check), which names its format freely, "regex"
+    // included, or by one of Zod's own formats built the same way (z.hex(),
+    // z.hash()): only a real .regex() is accepted.
+    return `is a text format this package cannot check ("${String(def.format)}"); use .regex(), or .refine() with a message`;
   }
   if (
     def.check === "string_format" &&
@@ -466,7 +560,7 @@ function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
     // Of Zod's string formats only the web-address one changes the text it reads;
     // the others only refuse, but are still off the allow-list.
     const changes = def.format === "url" ? ", which changes the text as Zod reads it" : "";
-    return `is a format check (${String(def.format)})${changes}; for a web address, email address or phone number use the shared link value (linkSchema), otherwise use .regex()`;
+    return `is a format check (${String(def.format)})${changes}; ${formatInstead(def.format)}`;
   }
   if ((def.check === "greater_than" || def.check === "less_than") && def.inclusive === false) {
     return "uses a strict bound (such as .positive(), .gt() or .lt()); use .min() or .max()";
@@ -497,18 +591,24 @@ function unsupportedReason(core: z.ZodType): string {
  * - a number with `.min()`, `.max()`, `.int()`, `.step()` / `.multipleOf()`;
  * - on/off: a boolean; a choice made with `choice()` (every value labelled);
  * - a group: a strict object; a list: an array with `.max()` of at most 100;
- * - the shared `linkSchema`, `imageSchema` and `richTextSchema` (with `.max()`);
+ * - the shared `linkSchema`, `imageSchema`, `richTextSchema` (with `.max()`),
+ *   `webAddressSchema` and `emailAddressSchema`;
  * - `.exactOptional()`, and `.refine()` with a message, on any of these;
- * - and every field labelled, with help text (a list's item needs only a label).
+ * - every field labelled, with help text (a list's item needs only a label);
+ * - and a starting value (`field(…, { start })`) on every list's item and every
+ *   optional field. Whether it passes the field's schema is checked by
+ *   `createRegistry`, which reads it as it reads starting content.
  *
  * Everything else is reported with a reason: plain `.optional()`, defaults, null,
  * fallbacks, read-only and required-again wrappers, transforms, rewriting checks
- * (`.trim()`, `.toLowerCase()`…), coercion, string formats (`.url()`, `z.email()`…)
- * and custom ones (`z.stringFormat()`, whatever it is named), any other kind of
+ * (`.trim()`, `.toLowerCase()`…), coercion, string formats (`.url()`, `z.email()`…:
+ * the reason names the shared value to use) and custom ones (`z.stringFormat()`,
+ * whatever it is named, and Zod's formats built the same way), any other kind of
  * text than `z.string()`, strict bounds (`.positive()`, `.lt()`), `.superRefine()`,
  * rules without a message, unions, literals, records, any other kind, any check
  * kind it does not know, a field under a symbol key, a whole schema that is not a
- * group, more than 16 levels, and more than `limits.schemaFields` fields.
+ * group, a list's item or optional field with no starting value, more than 16
+ * levels, and more than `limits.schemaFields` fields.
  * `createRegistry` runs it on every layout and refuses a block it reports
  * anything for; `validateSection` refuses at run time anything that slips through
  * and changes a value.
@@ -543,9 +643,10 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
       });
       return;
     }
-    const { core, unsupported, checks, meta } = unwrap(current);
+    const { core, unsupported, checks, meta, optional } = unwrap(current);
     for (const wrapper of unsupported) problems.push({ where: here, problem: `uses ${wrapper}` });
-    if ((core.def as { coerce?: boolean }).coerce === true) {
+    // Read from the definition Zod parses with, like everything else here.
+    if ((defOf(core) as { coerce?: boolean }).coerce === true) {
       problems.push({
         where: here,
         problem:
@@ -566,6 +667,22 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
         problem: "has no help text; use field() to give it a label and help text",
       });
     }
+    // A new list item, and an optional field being switched on, need a value to
+    // start with: the schema carries no defaults.
+    if (role === "item" && meta.start === undefined) {
+      problems.push({
+        where: here,
+        problem:
+          "has no starting value for a new item; use field() with a start to give the value an added item starts with",
+      });
+    }
+    if (role === "field" && optional && meta.start === undefined) {
+      problems.push({
+        where: here,
+        problem:
+          "is optional but has no starting value for when it is switched on; use field() with a start to give one",
+      });
+    }
     const kind = kindOf(core, meta);
     if (role === "root" && kind !== "group") {
       problems.push({
@@ -578,7 +695,14 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
       problems.push({ where: here, problem: unsupportedReason(core) });
       return;
     }
+    // A shared address's own checks (its format among them) are what make it the
+    // shared value; any added after them are judged like any text's.
+    const own: ReadonlySet<z.core.$ZodCheck> =
+      kind === "webAddress" || kind === "emailAddress"
+        ? new Set(checksOf(sharedText[kind]))
+        : new Set();
     for (const check of checks) {
+      if (own.has(check)) continue;
       const problem = judgeCheck(check, kind);
       if (problem) problems.push({ where: here, problem });
     }
@@ -647,4 +771,44 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
   };
   visit(schema, "", "root", 0);
   return problems;
+}
+
+/** A starting value a block defines, and the schema it must pass. */
+export interface StartingValue {
+  /** Where, as text for a developer: "items[]", "items[].price", "action". */
+  where: string;
+  /** The field's own schema: a list's item schema, or the optional field's schema. */
+  schema: z.ZodType;
+  /** What `field()` kept, as it is (not a copy): for `createRegistry` to read. */
+  start: unknown;
+}
+
+/**
+ * Every starting value a schema defines where one is needed: on each list's item
+ * and each optional field, at any depth (inside groups, list items and optional
+ * groups), with the schema it must pass. Shared values are not looked inside.
+ * Bounded like the other readers: 16 levels and `limits.schemaFields` fields.
+ * For `createRegistry`, which reads each one with `readExactly`.
+ */
+export function startingValuesIn(schema: z.ZodType): StartingValue[] {
+  const found: StartingValue[] = [];
+  const budget: Budget = { left: limits.schemaFields + 1 };
+  const visit = (current: z.ZodType, where: string, isItem: boolean, depth: number) => {
+    budget.left -= 1;
+    if (budget.left < 0 || depth > maxSchemaDepth) return;
+    const { core, meta, optional } = unwrap(current);
+    if ((isItem || optional) && meta.start !== undefined) {
+      found.push({ where, schema: current, start: meta.start });
+    }
+    const kind = kindOf(core, meta);
+    if (kind === "group" && core instanceof z.ZodObject) {
+      for (const [key, child] of shapeEntries(core)) {
+        visit(child, where ? `${where}.${key}` : key, false, depth + 1);
+      }
+    } else if (kind === "list" && core instanceof z.ZodArray) {
+      visit(core.element as z.ZodType, `${where}[]`, true, depth + 1);
+    }
+  };
+  visit(schema, "", false, 0);
+  return found;
 }

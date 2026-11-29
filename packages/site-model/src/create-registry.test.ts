@@ -25,6 +25,16 @@ const faulty = (schema: z.ZodType, defaults: () => unknown = () => ({})): BlockD
 
 const create = (block: BlockDefinition) => () => createRegistry({ blocks: [block], fonts: [] });
 
+/** The message createRegistry throws for `block`. */
+const messageOf = (block: BlockDefinition): string => {
+  try {
+    create(block)();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  throw new Error("createRegistry accepted the block");
+};
+
 describe("createRegistry and the field check", () => {
   it.each([
     [
@@ -61,7 +71,7 @@ describe("createRegistry and the field check", () => {
             .array(
               field(
                 z.strictObject({ title: field(z.string().max(9).toLowerCase(), text("Title")) }),
-                text("Item"),
+                { ...text("Item"), start: { title: "new" } },
               ),
             )
             .max(3),
@@ -183,15 +193,51 @@ describe("createRegistry and each layout's starting content", () => {
     );
   });
 
-  it("refuses starting content holding -0, which saving would turn into 0", () => {
-    expect(create(faulty(priced, () => ({ heading: "Hi", price: -0 })))).toThrow(
-      'Block "test-faulty", layout "plain": its defaults are refused by its own schema: price (not-allowed)',
+  it("refuses starting content holding -0, which saving would turn into 0, saying so", () => {
+    expect(messageOf(faulty(priced, () => ({ heading: "Hi", price: -0 })))).toBe(
+      'Block "test-faulty", layout "plain": its defaults cannot be stored as written: price is -0, which saving and reloading turns into 0; use 0.',
     );
   });
 
-  it("refuses starting content that is not plain data", () => {
-    expect(create(faulty(priced, () => ({ heading: "Hi", price: Object(1) as unknown })))).toThrow(
-      "price (not-allowed)",
+  it("refuses starting content that is not plain data, saying so", () => {
+    for (const odd of [Object(1) as unknown, new Map(), new Date(0)]) {
+      expect(messageOf(faulty(priced, () => ({ heading: "Hi", price: odd })))).toBe(
+        'Block "test-faulty", layout "plain": its defaults cannot be stored as written: price is not plain data (a Map, a Set, a Date, a boxed value, a class instance, a function…); return only what JSON can hold.',
+      );
+    }
+    expect(
+      messageOf(faulty(priced, () => JSON.parse('{"heading":"Hi","price":1,"__proto__":{}}'))),
+    ).toBe(
+      'Block "test-faulty", layout "plain": its defaults cannot be stored as written: __proto__ is an own "__proto__" key, which Zod would drop; use another name.',
+    );
+  });
+
+  it("refuses starting content that contains itself with a short path, saying so", () => {
+    const start = () => {
+      const loop: Record<string, unknown> = { heading: "Hi", price: 1 };
+      loop.self = loop;
+      return loop;
+    };
+    expect(messageOf(faulty(priced, start))).toBe(
+      'Block "test-faulty", layout "plain": its defaults cannot be stored as written: it nests more than 256 levels deep or contains itself, at self.self.self.self.self.self.self.self… (256 steps); return a value that does not contain itself.',
+    );
+  });
+
+  it("ends every message with one full stop", () => {
+    for (const block of [
+      faulty(priced, () => ({ heading: "", price: 20 })),
+      faulty(priced, () => ({ heading: "Hi", price: -0 })),
+      faulty(z.strictObject({ a: z.string().max(3) })),
+    ]) {
+      const message = messageOf(block);
+      expect(message.endsWith("."), message).toBe(true);
+      expect(message.endsWith(".."), message).toBe(false);
+    }
+  });
+
+  it("lists every problem in one message, the schema's and the input's", () => {
+    expect(messageOf(faulty(priced, () => ({ heading: "", price: -0 })))).toBe(
+      'Block "test-faulty", layout "plain": its defaults are refused by its own schema: heading (too-short): “Heading” is empty. Write something in it.; its defaults cannot be stored as written: price is -0, which saving and reloading turns into 0; use 0.',
     );
   });
 
@@ -202,6 +248,80 @@ describe("createRegistry and each layout's starting content", () => {
     expect(create(block)).toThrow(
       'Block "test-faulty", layout "plain": defaults() threw: No defaults here.',
     );
+  });
+});
+
+describe("every message createRegistry throws ends as a sentence", () => {
+  const priced = z.strictObject({ price: field(z.number().min(0).max(9), text("Price")) });
+  const thrower = (message: string) => () => {
+    throw new Error(message);
+  };
+
+  it.each([
+    ["boom", "defaults() threw: boom."],
+    ["Stop!", "defaults() threw: Stop!"],
+    ["Why?", "defaults() threw: Why?"],
+    ["Done.", "defaults() threw: Done."],
+    ["", "defaults() threw: an error with no message."],
+  ])("for a defaults() that throws %j", (thrown, ending) => {
+    expect(messageOf(faulty(priced, thrower(thrown)))).toBe(
+      `Block "test-faulty", layout "plain": ${ending}`,
+    );
+  });
+
+  it("for a schema that throws when it is read", () => {
+    const schema = z.strictObject({
+      get broken(): z.ZodType {
+        throw new Error("No schema here");
+      },
+    });
+    expect(messageOf(faulty(schema))).toBe(
+      'Block "test-faulty", layout "plain": its schema could not be read: No schema here.',
+    );
+  });
+
+  it.each([
+    ["Not bang!", "Not bang!"],
+    ["Is it?", "Is it?"],
+    ["Plain", "Plain."],
+  ])("for a rule whose message is %j", (ruleMessage, ending) => {
+    const ruled = z.strictObject({
+      price: field(
+        z
+          .number()
+          .max(9)
+          .refine((n) => n > 5, ruleMessage),
+        text("Price"),
+      ),
+    });
+    expect(messageOf(faulty(ruled, () => ({ price: 1 })))).toBe(
+      `Block "test-faulty", layout "plain": its defaults are refused by its own schema: price (rule): ${ending}`,
+    );
+  });
+
+  it("for a malformed font", () => {
+    let message = "";
+    try {
+      createRegistry({ blocks: [], fonts: [{ id: "Not A Font", label: "Bad" }] });
+    } catch (error) {
+      message = error instanceof Error ? error.message : "";
+    }
+    expect(message).toBe(
+      "Font 1 is malformed: it needs an id of lowercase words joined by hyphens and a label of 1 to 60 characters, and nothing else.",
+    );
+  });
+});
+
+describe("createRegistry and every problem at once", () => {
+  it("names every faulty field in one message, not only the first", () => {
+    const message = messageOf(
+      faulty(
+        z.strictObject({ first: z.string().max(9), second: field(z.string(), text("Second")) }),
+        () => ({ first: "", second: "" }),
+      ),
+    );
+    expect(message).toContain('field "first" has no label');
+    expect(message).toContain('field "second" has no upper limit on its length');
   });
 });
 

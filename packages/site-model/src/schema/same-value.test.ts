@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { copyPlain, findNegativeZero, firstDifference, sameValue } from "./same-value";
+import {
+  copyPlain,
+  firstDifference,
+  maxNegativeZeros,
+  negativeZeroPaths,
+  negativeZerosIn,
+  pathTree,
+  sameValue,
+} from "./same-value";
 
 describe("firstDifference", () => {
   it.each([
@@ -135,17 +143,47 @@ describe("copyPlain", () => {
   });
 });
 
-describe("findNegativeZero", () => {
+describe("finding every -0", () => {
+  const zerosIn = (value: unknown, skip: (string | number)[][] = []) => {
+    const tree = negativeZerosIn(value);
+    return tree ? negativeZeroPaths(tree, pathTree(skip)) : [];
+  };
+
   it.each([
-    [-0, []],
-    [{ a: [1, { b: -0 }] }, ["a", 1, "b"]],
-    [[0, -0, -0], [1]],
-    [{ first: -0, second: { c: -0 } }, ["first"]],
-  ])("finds the first -0 in %j", (value, path) => {
-    expect(findNegativeZero(value)).toEqual(path);
+    [-0, [[]]],
+    [{ a: [1, { b: -0 }] }, [["a", 1, "b"]]],
+    [
+      [0, -0, -0],
+      [[1], [2]],
+    ],
+    [{ first: -0, second: { c: -0 } }, [["first"], ["second", "c"]]],
+  ])("finds every -0 in %j, in the order they appear", (value, paths) => {
+    expect(zerosIn(value)).toEqual(paths);
   });
 
   it.each([[0], [{ a: [0, "-0", null, false] }], ["text"], [[]]])("finds none in %j", (value) => {
-    expect(findNegativeZero(value)).toBeUndefined();
+    expect(negativeZerosIn(value)).toBeUndefined();
+    expect(zerosIn(value)).toEqual([]);
+  });
+
+  it("leaves out a -0 at or under a path that already has a problem", () => {
+    const value = { extra: { n: -0 }, list: [-0, 1, -0], keep: -0 };
+    expect(zerosIn(value, [["extra"], ["list", 2]])).toEqual([["list", 0], ["keep"]]);
+    expect(zerosIn(value, [[]])).toEqual([]);
+    // A problem path that goes deeper than a -0 does not hide it.
+    expect(zerosIn(value, [["keep", "deeper"]])).toContainEqual(["keep"]);
+  });
+
+  it(`reports at most ${maxNegativeZeros}, promptly, however many there are`, () => {
+    const many = Array.from({ length: 100_000 }, () => -0);
+    const problems = Array.from({ length: 100_000 }, (_, index) => [index * 2]);
+    const started = Date.now();
+    const found = zerosIn(
+      [many, many],
+      problems.map((path) => [0, ...path]),
+    );
+    expect(found).toHaveLength(maxNegativeZeros);
+    expect(found[0]).toEqual([0, 1]);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 });

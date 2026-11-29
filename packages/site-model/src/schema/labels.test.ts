@@ -3,7 +3,7 @@ import * as z from "zod";
 
 import { testShowcaseStackedSchema } from "../fixtures";
 import { describeFields, findFieldProblems } from "./fields";
-import { choice, field, readFieldMeta, toLabelledJsonSchema } from "./labels";
+import { choice, field, readFieldMeta, toLabelledJsonSchema, type FieldText } from "./labels";
 import { imageSchema, linkSchema, richTextSchema } from "./values";
 
 describe("readFieldMeta", () => {
@@ -61,7 +61,7 @@ describe("toLabelledJsonSchema", () => {
 describe("the mark of a shared value", () => {
   it("cannot be copied onto another schema through field() or choice()", () => {
     const disguised = field(z.strictObject({ secret: z.string().max(9).trim() }), {
-      ...readFieldMeta(linkSchema),
+      ...(readFieldMeta(linkSchema) as FieldText),
       label: "Button",
       help: "B.",
     });
@@ -85,7 +85,10 @@ describe("the mark of a shared value", () => {
     for (const derived of [
       linkSchema.extend({ extra: z.string().max(3) }),
       linkSchema.pick({ label: true }),
-      imageSchema.partial(),
+      linkSchema.partial(),
+      // Zod refuses .pick(), .omit() and .partial() on the picture, which has a rule.
+      imageSchema.extend({ extra: z.string().max(3) }),
+      imageSchema.required(),
     ]) {
       expect(readFieldMeta(derived).kind).toBeUndefined();
     }

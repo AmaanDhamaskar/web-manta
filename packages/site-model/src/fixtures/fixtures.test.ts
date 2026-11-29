@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { layoutOf, validateSection, type Placement } from "../registry";
+import { emailAddressSchema, isSafeLinkAddress, webAddressSchema } from "../schema/addresses";
+import { startingValueAt } from "../schema/fields";
 import { getAtPath } from "../schema/path";
 import { siteSchema, type Section, type Site } from "../schema/site";
 import {
@@ -92,6 +94,41 @@ describe.each(sites)("the %s fixture", (_name, site, make) => {
     const fonts = testFonts.map((font) => font.id);
     expect(fonts).toContain(site.brand.type.heading);
     expect(fonts).toContain(site.brand.type.body);
+  });
+
+  it("uses what M1-T06 added: a decorative picture, safe addresses, bare addresses and starting values", () => {
+    const images = collect(site, isImage).map(({ value }) => value);
+    expect(images.some((image) => image.decorative === true && image.alt === "")).toBe(true);
+    // Every address a link leads to, and every address in formatted text, is on the allow-list.
+    const targets = collect(site, (value) => typeof value.kind === "string" && !("to" in value));
+    for (const { path, value } of targets) {
+      if (value.kind === "url") expect(isSafeLinkAddress(value.href), path.join(".")).toBe(true);
+      if (value.kind === "phone") {
+        expect(isSafeLinkAddress(`tel:${String(value.number)}`), path.join(".")).toBe(true);
+      }
+      if (value.kind === "email") {
+        expect(isSafeLinkAddress(`mailto:${String(value.address)}`), path.join(".")).toBe(true);
+      }
+    }
+    for (const [, section] of placedSections(site)) {
+      for (const [, address] of JSON.stringify(section.props).matchAll(/\]\(([^)]*)\)/gu)) {
+        expect(isSafeLinkAddress(address), address).toBe(true);
+      }
+    }
+    const footer = site.shared.footer.props as { messagesTo?: string; bookingPage?: string };
+    expect(emailAddressSchema.safeParse(footer.messagesTo).success).toBe(true);
+    expect(webAddressSchema.safeParse(footer.bookingPage).success).toBe(true);
+    // A new item for the first page's first list, and the section still validates.
+    const copy = make();
+    const section = copy.pages[0]?.sections.find((entry) => entry.layout === "stacked");
+    const schema =
+      section &&
+      testRegistry.get(section.block)?.layouts.find((layout) => layout.id === "stacked")?.schema;
+    if (!section || !schema) throw new Error("No stacked section");
+    const item = startingValueAt(schema, ["items", 0]);
+    expect(item.found).toBe(true);
+    (section.props as { items: unknown[] }).items.unshift(item.found ? item.value : undefined);
+    expect(validateSection(section, testRegistry, { placement: "page" }).ok).toBe(true);
   });
 
   it("gives a fresh copy each time, and keeps the shared value frozen", () => {

@@ -3,8 +3,12 @@
 //
 //   makeBakerySite()   the bakery in Leeds from scenario S1: five pages, links
 //                      between pages and to a section, one picture with a file and
-//                      some without, a hidden section and one unconfirmed fact.
-//   makeMinimalSite()  one page with one section.
+//                      some without, a picture that is only decoration and two
+//                      whose description is still missing, formatted text with a
+//                      link, a footer with a bare email and web address, a hidden
+//                      section and one unconfirmed fact.
+//   makeMinimalSite()  one page with one section, whose picture is decoration,
+//                      and a footer with a bare email and web address.
 //
 // Each `make…` function returns a fresh copy that a test may change freely.
 // `bakerySite` and `minimalSite` are frozen copies for tests that only read.
@@ -81,8 +85,10 @@ function bakeryRaw(): unknown {
         block: "test-baseboard",
         layout: "plain",
         props: {
-          note: "**Kirkstall Crumb**, 12 Abbey Road, Leeds. Open Tuesday to Sunday.",
+          note: "**Kirkstall Crumb**, 12 Abbey Road, Leeds. Open Tuesday to Sunday. [Call us](tel:01134960000) or [book a tasting](https://example.com/book).",
           contact: { label: "Call 0113 496 0000", to: { kind: "phone", number: "0113 496 0000" } },
+          messagesTo: "orders@example.com",
+          bookingPage: "https://example.com/book",
         },
       },
     },
@@ -124,8 +130,8 @@ function bakeryRaw(): unknown {
               action: page("pg_menu", "See the menu"),
               style: style(),
               items: [
-                { title: "Sourdough", detail: "Slow-proved over two days." },
-                { title: "Seeded rye", detail: "Dense and nutty." },
+                { title: "Sourdough", detail: "Slow-proved over two days.", tags: ["Vegan"] },
+                { title: "Seeded rye", detail: "Dense and nutty.", tags: [] },
               ],
             },
           },
@@ -164,9 +170,14 @@ function bakeryRaw(): unknown {
               },
               style: style(),
               items: [
-                { title: "Sourdough loaf", detail: "Our everyday loaf.", price: 4.5 },
-                { title: "Croissant", detail: "Butter, flaky, warm.", price: 2.2 },
-                { title: "Cinnamon bun", detail: "A Saturday favourite." },
+                { title: "Sourdough loaf", detail: "Our everyday loaf.", price: 4.5, tags: [] },
+                {
+                  title: "Croissant",
+                  detail: "Butter, flaky, warm.",
+                  price: 2.2,
+                  tags: ["Fresh", "Warm"],
+                },
+                { title: "Cinnamon bun", detail: "A Saturday favourite.", tags: ["Saturday"] },
               ],
             },
           },
@@ -189,8 +200,8 @@ function bakeryRaw(): unknown {
               action: { label: "Call to order", to: { kind: "phone", number: "0113 496 0000" } },
               style: style("normal", true),
               items: [
-                { title: "Birthday cakes", detail: "Any flavour, any size." },
-                { title: "Wedding cakes", detail: "Come in for a tasting first." },
+                { title: "Birthday cakes", detail: "Any flavour, any size.", tags: [] },
+                { title: "Wedding cakes", detail: "Come in for a tasting first.", tags: [] },
               ],
             },
           },
@@ -233,15 +244,16 @@ function bakeryRaw(): unknown {
             props: {
               heading: "Come and see us",
               body: "12 Abbey Road, Kirkstall, Leeds.",
-              picture: { alt: "", wanted: "The street outside the shop" },
+              // Only decoration: the text beside it already says where the shop is.
+              picture: { alt: "", decorative: true, wanted: "The street outside the shop" },
               action: {
                 label: "Email us",
                 to: { kind: "email", address: "hello@example.com" },
               },
               style: style(),
               items: [
-                { title: "Tuesday to Friday", detail: "7am to 4pm" },
-                { title: "Saturday and Sunday", detail: "8am to 2pm" },
+                { title: "Tuesday to Friday", detail: "7am to 4pm", tags: [] },
+                { title: "Saturday and Sunday", detail: "8am to 2pm", tags: [] },
               ],
             },
           },
@@ -290,7 +302,11 @@ function minimalRaw(): unknown {
         id: "sec_bottom",
         block: "test-baseboard",
         layout: "plain",
-        props: { note: "Piano lessons in Leeds." },
+        props: {
+          note: "Piano lessons in Leeds.",
+          messagesTo: "lessons@example.com",
+          bookingPage: "https://example.com/lessons",
+        },
       },
     },
     pages: [
@@ -307,7 +323,7 @@ function minimalRaw(): unknown {
             props: {
               heading: "Piano lessons for all ages",
               body: "",
-              picture: { alt: "" },
+              picture: { alt: "", decorative: true },
               style: { spacing: "normal", highlight: false },
               items: [],
             },

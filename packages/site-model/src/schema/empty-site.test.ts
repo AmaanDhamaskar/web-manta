@@ -303,6 +303,31 @@ describe("createEmptySite reads what it is given once", () => {
     },
   );
 
+  it("checks the fonts of the brand as first read, when it reads differently or throws the second time", () => {
+    for (const after of [
+      { heading: "not-offered", body: "not-offered", scale: "default" },
+      () => {
+        throw new Error("A brand that answers once went wrong the second time.");
+      },
+    ]) {
+      const brand = makeTestBrand();
+      const first = brand.type;
+      let reads = 0;
+      Object.defineProperty(brand, "type", {
+        enumerable: true,
+        get() {
+          reads += 1;
+          if (reads === 1) return first;
+          return typeof after === "function" ? after() : after;
+        },
+      });
+      const result = createEmptySite(makeBakeryBrief(), options({ brand }));
+      expect(result).toMatchObject({ ok: true });
+      if (result.ok) expect(result.value.brand.type).toEqual(first);
+      expect(reads).toBe(1);
+    }
+  });
+
   it("gives a brand with no fonts its ordinary problem, not a fault", () => {
     const { type: _type, ...brand } = makeTestBrand();
     expect(

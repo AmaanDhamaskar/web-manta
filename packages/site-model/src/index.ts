@@ -82,7 +82,9 @@ export { brandColorsSchema, brandSchema, colorSchema, fontIdSchema } from "./sch
 export type { Brand, BrandColors, Color, FontId } from "./schema/brand";
 export { assetFileName, assetSchema, assetTypeSchema, assetTypes } from "./schema/asset";
 export type { Asset, AssetType } from "./schema/asset";
-export { imageSchema, linkSchema, richTextSchema } from "./schema/values";
+export { imageSchema, isMissingDescription, linkSchema, richTextSchema } from "./schema/values";
+export { emailAddressSchema, isSafeLinkAddress, webAddressSchema } from "./schema/addresses";
+export type { EmailAddress, WebAddress } from "./schema/addresses";
 export type { Image, Link, LinkTarget, RichText } from "./schema/values";
 export {
   getAtPath,
@@ -98,8 +100,14 @@ export type { EmptySiteError, EmptySiteErrorCode, EmptySiteOptions } from "./sch
 
 // Labels and help text on fields
 export { choice, field, readFieldMeta, toLabelledJsonSchema } from "./schema/labels";
-export type { ChoicePairs, FieldMeta, FieldText, ValueKind } from "./schema/labels";
-export { describeFieldAt, describeFields, findFieldProblems, labelAlong } from "./schema/fields";
+export type { ChoicePairs, FieldMeta, FieldOptions, FieldText, ValueKind } from "./schema/labels";
+export {
+  describeFieldAt,
+  describeFields,
+  findFieldProblems,
+  labelAlong,
+  startingValueAt,
+} from "./schema/fields";
 export type { FieldDescription, FieldKind, FieldProblem } from "./schema/fields";
 
 // Blocks and the registry

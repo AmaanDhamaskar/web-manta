@@ -343,3 +343,24 @@ describe("the paths of problems", () => {
     if (!result.ok) expect(plainPaths(result.error)).toBe(true);
   });
 });
+
+describe("a symbol in a path", () => {
+  it("ends the path before it, since no path can name it and its text could be taken for a key", () => {
+    const hidden = Symbol("hidden");
+    const schema = z.strictObject({
+      group: field(z.strictObject({ [hidden]: z.string().max(1) }), { label: "Group", help: "G." }),
+    });
+    const result = parseWith(schema, { group: {} }, "section");
+    expect(result).toEqual({
+      ok: false,
+      error: [
+        {
+          code: "not-allowed",
+          path: ["group"],
+          field: "Group",
+          message: "“Group” isn't filled in correctly. Change it and try again.",
+        },
+      ],
+    });
+  });
+});

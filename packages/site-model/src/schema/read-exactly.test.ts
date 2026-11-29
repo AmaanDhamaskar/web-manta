@@ -349,3 +349,93 @@ describe("validateSection and a registry or options that throw", () => {
     );
   });
 });
+
+describe("parseWith and parseSite read the caller's value only to copy and compare it", () => {
+  /** Defines `key` on `target` as a getter that answers `value` twice, then throws. */
+  const answersTwice = <T extends object>(target: T, key: string, value: unknown) => {
+    const reads = { count: 0 };
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      get() {
+        reads.count += 1;
+        if (reads.count > 2)
+          throw new Error("A getter that answers twice went wrong the third time.");
+        return value;
+      },
+    });
+    return reads;
+  };
+
+  it("accepts a value whose getter throws on a third read, through parseWith", () => {
+    const given = {};
+    const reads = answersTwice(given, "h", "a");
+    const schema = z.strictObject({
+      h: field(z.number().max(9).or(z.string().max(9)), { label: "H", help: "H." }),
+    });
+    expect(parseWith(schema, given, "section")).toEqual({ ok: true, value: given });
+    expect(reads.count).toBe(2);
+  });
+
+  it("accepts a site whose getter throws on a third read, through parseSite", () => {
+    const site = makeBakerySite() as unknown as Record<string, unknown>;
+    const reads = answersTwice(site, "name", "Kirkstall Crumb");
+    const parsed = parseSite(site);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.value).toBe(site);
+    expect(reads.count).toBe(2);
+  });
+});
+
+describe("every -0, in one round", () => {
+  const numbers = z.strictObject({
+    a: field(z.number().max(9), { label: "First", help: "F." }),
+    b: field(z.number().max(9), { label: "Second", help: "S." }),
+    list: field(
+      z.array(field(z.number().max(9), { label: "Count", help: "C.", start: 0 })).max(30),
+      {
+        label: "Counts",
+        help: "C.",
+      },
+    ),
+  });
+
+  it("reports every -0 that a value holds, not only the first", () => {
+    expect(parseWith(numbers, { a: -0, b: -0, list: [1, -0] }, "section")).toMatchObject({
+      ok: false,
+      error: [
+        { code: "not-allowed", path: ["a"], field: "First" },
+        { code: "not-allowed", path: ["b"], field: "Second" },
+        { code: "not-allowed", path: ["list", 1], field: "Count" },
+      ],
+    });
+  });
+
+  it("reports a -0 inside a key that does not belong once, as the key", () => {
+    const result = parseWith(numbers, { a: 0, b: 0, list: [], extra: { n: -0 } }, "section");
+    expect(result).toMatchObject({ ok: false, error: [{ code: "extra", path: ["extra"] }] });
+    if (!result.ok) expect(result.error).toHaveLength(1);
+  });
+
+  it("reports a -0 beside the schema's problems, after them, and none under them", () => {
+    const result = parseWith(numbers, { a: -0, b: 10, list: [-0, 99] }, "section");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.map((problem) => [problem.code, problem.path])).toEqual([
+        ["too-high", ["b"]],
+        ["too-high", ["list", 1]],
+        ["not-allowed", ["a"]],
+        ["not-allowed", ["list", 0]],
+      ]);
+    }
+  });
+
+  it("reports at most 20 of them", () => {
+    const result = parseWith(
+      numbers,
+      { a: 0, b: 0, list: Array.from({ length: 30 }, () => -0) },
+      "section",
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toHaveLength(20);
+  });
+});

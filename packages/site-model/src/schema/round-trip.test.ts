@@ -27,7 +27,15 @@ const images = [
   { alt: "" },
   { alt: " The shop front ", assetId: "ast_shopfront" },
   { alt: "Loaves", wanted: "Loaves cooling on a rack" },
+  { alt: "", decorative: true },
+  { alt: "", assetId: "ast_border", decorative: true, wanted: "A pattern of wheat" },
 ];
+const webAddresses = [
+  "https://example.com",
+  "HTTPS://Example.com/Book?When=Friday#Times",
+  "http://bücher.de/Menü",
+];
+const emailAddresses = ["hello@example.com", "First.Last+orders@Example.co.uk"];
 const characters = ["a", "B", "z", " ", "é", "-", "Ω", "\n", "7", "."];
 
 function valueFor(field: FieldDescription, random: RandomSource): unknown {
@@ -61,6 +69,10 @@ function valueFor(field: FieldDescription, random: RandomSource): unknown {
       return structuredCopy(pick(links));
     case "image":
       return structuredCopy(pick(images));
+    case "webAddress":
+      return pick(webAddresses);
+    case "emailAddress":
+      return pick(emailAddresses);
     case "group":
       return objectFor(field.fields ?? [], random);
     case "list": {
