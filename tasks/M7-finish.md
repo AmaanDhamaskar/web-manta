@@ -10,6 +10,7 @@
 > - The skill's gold examples log `[stageshow]` warnings in development ("selection drift", "loop seam") even unmodified. The shared browser-test fixture fails on console errors only, so "no console warnings" needs its own check.
 > - `stage.tsx`'s script and playback path, `Follow`, `Count` and `Swap`'s ref were changed to pass lint and have no test here; the first animated scene is their first real use. Compare against `.claude/skills/stageshow/kit/` if anything moves wrongly.
 > - Decide whether `/dev/*` pages stay reachable in a production build.
+> - **For M7-T03 (accessibility and language pass), left from the M0-T05 reviews** (`docs/decisions.md`, "Left from the M0-T05 reviews"): how a loading button's new label is announced; one rule for whether off controls stay in the tab order; a reason for every off control, not only the two buttons (guidelines section 10); reasons on touch screens, where the library turns tooltips off; the focus ring covering the red edge on a field with an error; the invisible "Working on it" label rendered inside every button; `--ui-warning-soft` not derived from `--ui-warning`; the tab focus ring 2px from the selection line; the Progress track at 0%. Test hardening from the same reviews: hydrate the server markup in the Switch and Select naming tests; short timeouts on the option-focus waits; tests beside `FieldFrame` and the two hooks; `contrast.test.ts` reading every definition of a token once a dark look exists.
 
 ---
 

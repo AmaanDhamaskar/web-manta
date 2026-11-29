@@ -42,9 +42,9 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M0-T02 Tooling and verify | done | 13483a4 |
 | M0-T03 Continuous integration | done | f710908 |
 | M0-T04 Agent skills: Stageshow and AI SDK | done | 9c989c8 |
-| M0-T05 UI tokens, Tailwind and form controls | in progress | |
+| M0-T05 UI tokens, Tailwind and form controls | done | b7cde3d |
 | M0-T06 Boundary guard hardening (split from M0-T02) | done | 7a52bbe |
-| M0-T07 Overlays and the workspace shell (split from M0-T05) | todo | |
+| M0-T07 Overlays and the workspace shell (split from M0-T05) | in progress | |
 | **Gate M0** | todo | |
 
 ### M1 · Site model

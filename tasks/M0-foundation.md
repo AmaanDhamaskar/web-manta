@@ -99,19 +99,24 @@ Not here: `Panel`, `Dialog`, `Menu`, `Popover`, `Toast` and the workspace shell 
 Owns: `apps/builder/src/ui/**`, `apps/builder/src/app/dev/ui/**`, `apps/builder/package.json` (dependencies), `package-lock.json`, `apps/builder/e2e/ui.spec.ts`, `apps/builder/e2e/shell.spec.ts`, `docs/decisions.md` (entries)
 Depends on: M0-T05
 Parallel: no
-Read first: `docs/ui-guidelines.md` in full (sections 6, 7 and 10 especially); the token file and components M0-T05 built; the `docs/decisions.md` entries M0-T05 added
+Read first: `docs/ui-guidelines.md` in full (sections 6, 7 and 10 especially); `apps/builder/src/ui/` as M0-T05 left it (tokens, `classes.ts`, the components and their tests); the five `docs/decisions.md` entries M0-T05 added, above all "Conventions in `src/ui`"
 Goal: The layered components and the empty three-panel workspace, on the foundation M0-T05 laid.
 Deliver:
-- Components: `Panel`, `Dialog`, `Menu`, `Popover`, `Toast`. Each with focus styles and reduced-motion behaviour, built on the headless library and tokens M0-T05 chose. Dialogs trap focus and return it.
+- Components: `Panel`, `Dialog`, `Menu`, `Popover`, `Toast`. Each with focus styles and reduced-motion behaviour, built on Base UI and the tokens, following the conventions M0-T05 recorded (shared class strings from `classes.ts`, including `highlightedItem` for the item the keyboard points at in a `Menu`). Dialogs trap focus and return it.
 - `WorkspaceShell`: top bar, chat column, canvas area, inspector column, with placeholder content, collapsing panels. The canvas never drops below 60% of the width on a laptop.
 - `/dev/ui` completed: every component from both tasks in every state, and the shell.
+- Two faults M0-T05's reviews left in shared code, fixed here because this task would otherwise trip over them: `tailwind-classes.test.ts` treats any hyphenated word in any string (a caption saying "to-do", the value "border-box") as a class name and fails, and it breaks with an unhelpful message if `globals.css` gains a `@plugin` line; and the tab panel's focus ring is drawn outside its box, so a scrolling container (the inspector) clips it.
 Accept:
 - Screenshots of `/dev/ui` and of the shell at 1440 and 390 wide, in the report, reviewed against sections 2 to 7 of the guidelines.
-- An automated accessibility scan of `/dev/ui`, with each overlay open in turn, reports no violations; every component is operable by keyboard (a Playwright test tabs through the gallery and activates each, and checks that a dialog traps focus and returns it to the control that opened it).
-- No component file contains a hex colour, an `rgb(` value or a pixel radius outside the token file (the test from M0-T05 covers the new files).
+- The accessibility scans of `/dev/ui` report no violations: the hydrated page with each overlay open in turn, and the page before any script runs (the test M0-T05 added). Every new control is named in the server-rendered HTML.
+- Every component is operable by keyboard (a Playwright test tabs through the gallery and activates each, checks that a dialog traps focus and returns it to the control that opened it, that a menu and a popover close on Escape and return focus, and that a toast is announced and can be dismissed).
+- Every state and focus indicator the new components draw (the item pointed at in a menu, an open or selected state, focus rings on overlays) is a measured pair in `contrast.test.ts` at 3:1 or more; text pairs at 4.5:1. An automated scan does not cover these.
+- No component file contains a hex colour, an `rgb(` value or a pixel radius outside the token file (the tests from M0-T05 cover the new files).
 - With reduced motion emulated, no element animates position.
 - At 1440 wide with both side panels open, the canvas area is at least 60% of the window's width; at 390 wide nothing overflows sideways and every panel can be reached.
-Not here: the editor, the canvas, any data; changes to M0-T05's components beyond fixes this task needs, each stated in the report.
+- The browser tests are stable: `ui.spec.ts` and `shell.spec.ts` pass 20 repeated runs with one worker and 20 with two, with no failure in any test. Before a key is pressed inside a popup, a test waits for focus to be on the item, not for an attribute or visibility.
+- A caption containing the word "to-do" in the gallery does not fail `tailwind-classes.test.ts`; a focused tab panel inside a short scrolling container shows its whole focus ring.
+Not here: the editor, the canvas, any data; changes to M0-T05's components beyond the two faults above and fixes this task needs, each stated in the report. The other points M0-T05's reviews raised are listed in `docs/decisions.md` ("Left from the M0-T05 reviews") and belong to M7-T03.
 
 ### M0-T06 · Boundary guard hardening
 Owns: `eslint.config.*`, `tooling/**`, `vitest.*`, root `package.json` scripts, root and workspace `package.json` dev dependencies, `package-lock.json`, `docs/architecture.md` (Repository layout only)

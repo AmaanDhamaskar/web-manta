@@ -134,10 +134,10 @@ Versions are pinned at install time in M0; where this table names a major versio
 | Workspace | npm workspaces | npm is preinstalled in the build environment and has the fewest proxy problems |
 | Validation | Zod | Schemas are the single source for types, the block catalogue shown to the model, and the properties panel |
 | AI | Vercel AI SDK with `@ai-sdk/anthropic` and `@ai-sdk/openai`, behind `packages/harness` | Create providers with an explicit API key. Do not pass bare `provider/model` strings to the SDK: those route through Vercel's gateway, which v0 does not use |
-| Builder styling | Tailwind CSS bound to the UI tokens in `docs/ui-guidelines.md` | The builder's chrome only |
+| Builder styling | Tailwind CSS 4, configured in CSS and bound to the UI tokens in `docs/ui-guidelines.md`; its default colours, radii and shadows are removed | The builder's chrome only. Tokens in `apps/builder/src/ui/tokens.css` |
 | Site block styling | Plain CSS, classes prefixed `sb-`, values only from `--site-*` variables | No Tailwind in blocks, so exports carry no build-time styling dependency |
-| Accessible primitives | One headless library for dialogs, menus, popovers and tooltips | Choose in M0, record it |
-| Motion | `motion` for layout and presence animation, CSS for the rest | Rules in `docs/ui-guidelines.md` |
+| Accessible primitives | Base UI (`@base-ui/react`), the one headless library for dialogs, menus, popovers, tooltips, selects, switches, tabs and toasts | Chosen in M0-T05; reasons in `docs/decisions.md` |
+| Motion | CSS transitions on the token curves; `motion` only when a component needs layout or presence animation CSS cannot do (none does yet) | Rules in `docs/ui-guidelines.md` |
 | Editor state | Zustand | The working copy, selection, panels |
 | Drag and drop | `@dnd-kit` | Layers list and section reorder |
 | Icons | Lucide, one size and stroke throughout | Chosen on purpose: the Stageshow kit uses it, so demos and app share one family |

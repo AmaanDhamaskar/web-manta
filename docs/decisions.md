@@ -14,6 +14,16 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · Left from the M0-T05 reviews
+Decided by: orchestrator
+Choice: M0-T05 was approved in its third review round. Three reviewers raised points that are real but outside what the task asked for; they are assigned, not dropped.
+- **Fixed in M0-T07** (it would trip over them): the `tailwind-classes.test.ts` scanner reading ordinary hyphenated words as class names and breaking on a `@plugin` line; the tab panel's outside focus ring being clipped inside a scrolling container.
+- **For M7-T03, the accessibility and language pass** (listed in `tasks/M7-finish.md`): the announcement of a loading button's new label; one rule for off controls and the tab order; a reason for every off control (guidelines section 10), and reasons on touch screens, where Base UI turns tooltips off; the focus ring over a field's red error edge; the hidden "Working on it" label inside every button; `--ui-warning-soft` derived from a different amber than `--ui-warning`; the tab ring 2px from the selection line; and four pieces of test hardening.
+- **Accepted as they are:** `--ui-line-strong` is `#7d7d82` everywhere, a little darker than first drawn, so the chosen option of a segmented control is marked at 3:1 or more. The Select's label is tied to its trigger through Base UI's convention that the label's id is the select's id plus `-label`; this is not documented, the library version is pinned exactly, and a unit test fails if an upgrade changes it. An arrow key sent in the same instant as the key that opens a list (under about 16 ms, faster than a person types) starts from the top of the list; this is the library's behaviour, and browser tests wait for the item's focus.
+- **Not yet done:** `@axe-core/playwright` is not in the lint group that keeps Playwright imports to two files, so a spec could import the scanner directly instead of using the helper in `e2e/test.ts`. Review covers it until a tooling task next touches `eslint.config.mjs`.
+Why: `docs/process.md` asks for a decision when a review asks for more than the task requires. After M0-T02, such points go to a named later task, not into the round in progress.
+A note on the process: M0-T05 used all three of its review rounds and was approved in the third, so the loop ended inside its limit. The orchestrator reads "exhausted three review rounds" in `docs/process.md` as three rounds without an approval, which has happened once in M0 (M0-T02). This reading is stated in the M0 report for the person to correct if they meant otherwise.
+
 ## 2026-11-29 · Interface tokens, Tailwind CSS 4 bound to them, and how the builder's styles stay out of the preview
 Decided by: M0-T05
 Choice:
