@@ -158,7 +158,11 @@ describe("no comment switches the boundary rules off", () => {
       const files = results.map((result) => path.relative(repoRoot, result.filePath));
       const relative = files.map((file) => file.split(path.sep).join("/"));
       expect(files.length).toBeGreaterThan(20);
-      expect(files.some((file) => file.split(path.sep).includes("fixtures"))).toBe(false);
+      // The boundary lint fixtures are meant to fail and are linted by their own test;
+      // other folders named "fixtures" (test data in a package) are linted as usual.
+      expect(relative.filter((file) => file.startsWith("tooling/boundaries/fixtures/"))).toEqual(
+        [],
+      );
       // Found from the repository root, not from a list of folders: the root files
       // are in, and the files are exactly those `eslint .` lints.
       for (const location of [

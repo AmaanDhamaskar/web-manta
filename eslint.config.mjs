@@ -127,7 +127,7 @@ const boundaryTable = [
   {
     scope: "a React-free file in blocks",
     files: ["packages/blocks"],
-    mayImport: ["@builder/site-model"],
+    mayImport: ["@builder/site-model", "@builder/site-model/fixtures"],
     mustNotImport: [modules.react, modules.next, modules.nodeBuiltins],
     allowOnly: {
       label: "@builder/site-model, zod and its own React-free files",
@@ -144,21 +144,30 @@ const boundaryTable = [
   {
     scope: "blocks",
     files: ["packages/blocks/**/*.{tsx,jsx}", "packages/blocks/src/components.ts"],
-    mayImport: ["@builder/site-model"],
+    mayImport: ["@builder/site-model", "@builder/site-model/fixtures"],
     mustNotImport: [modules.next, modules.nodeBuiltins],
     rule: "blocks imports only site-model and React, so the same components render in the preview, in a static render and in exports: no Next.js, no Node.js built-ins, no harness, checks, exporter or app (docs/architecture.md, Dependency rules).",
   },
   {
     scope: "harness",
     files: ["packages/harness"],
-    mayImport: ["@builder/site-model", "@builder/blocks/definitions"],
+    mayImport: [
+      "@builder/site-model",
+      "@builder/site-model/fixtures",
+      "@builder/blocks/definitions",
+    ],
     mustNotImport: [modules.react, modules.next],
     rule: "harness imports only site-model and the block definitions: no React, no Next.js, no block components, checks, exporter or app (docs/architecture.md, Dependency rules).",
   },
   {
     scope: "checks",
     files: ["packages/checks"],
-    mayImport: ["@builder/site-model", "@builder/blocks/definitions", "@builder/blocks/components"],
+    mayImport: [
+      "@builder/site-model",
+      "@builder/site-model/fixtures",
+      "@builder/blocks/definitions",
+      "@builder/blocks/components",
+    ],
     mustNotImport: [modules.next],
     rule: "checks imports only site-model and blocks: no harness, no Next.js, no app (docs/architecture.md, Dependency rules).",
   },
@@ -167,6 +176,7 @@ const boundaryTable = [
     files: ["packages/exporter"],
     mayImport: [
       "@builder/site-model",
+      "@builder/site-model/fixtures",
       "@builder/blocks/definitions",
       "@builder/blocks/components",
       "@builder/checks",

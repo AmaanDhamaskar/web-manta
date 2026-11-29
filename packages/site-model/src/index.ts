@@ -6,3 +6,118 @@ export const siteModelPlaceholder = {
   name: "@builder/site-model",
   uses: [],
 } as const;
+
+// Ids and temporary references
+export {
+  assetIdSchema,
+  createRefMapper,
+  factIdSchema,
+  generatedIdLength,
+  idPrefixes,
+  idSchemas,
+  isAssetId,
+  isFactId,
+  isIdOf,
+  isPageId,
+  isSectionId,
+  isSiteId,
+  isTempRef,
+  kindOfId,
+  newId,
+  pageIdSchema,
+  sectionIdSchema,
+  seededRandom,
+  siteIdSchema,
+  systemRandom,
+  tempRefSchema,
+  transactionIdSchema,
+  versionIdSchema,
+} from "./ids";
+export type {
+  AnyId,
+  AssetId,
+  FactId,
+  IdKind,
+  IdOf,
+  PageId,
+  RandomSource,
+  RefError,
+  RefErrorCode,
+  RefMapper,
+  SectionId,
+  SiteId,
+  TakenIds,
+  TempRef,
+  TransactionId,
+  VersionId,
+} from "./ids";
+
+// Results and plain-language problems
+export { fail, ok } from "./schema/result";
+export type { Result } from "./schema/result";
+export { explainIssues, parseWith } from "./schema/problems";
+export { firstDifference } from "./schema/same-value";
+export type { Problem, ProblemCode, Purpose, Subject } from "./schema/problems";
+
+// The site
+export { limits } from "./schema/limits";
+export {
+  blockTypeSchema,
+  languageSchema,
+  layoutIdSchema,
+  pageSchema,
+  sectionSchema,
+  siteSchema,
+  slugSchema,
+  unconfirmedFactSchema,
+} from "./schema/site";
+export type { Page, Section, Site, UnconfirmedFact } from "./schema/site";
+export { parseSite } from "./schema/parse-site";
+export { briefSchema } from "./schema/brief";
+export type { Brief } from "./schema/brief";
+export { brandColorsSchema, brandSchema, colorSchema, fontIdSchema } from "./schema/brand";
+export type { Brand, BrandColors, Color, FontId } from "./schema/brand";
+export { assetFileName, assetSchema, assetTypeSchema, assetTypes } from "./schema/asset";
+export type { Asset, AssetType } from "./schema/asset";
+export { imageSchema, linkSchema, richTextSchema } from "./schema/values";
+export type { Image, Link, LinkTarget, RichText } from "./schema/values";
+export {
+  getAtPath,
+  hasPath,
+  pathSchema,
+  pathSegmentSchema,
+  pathStartsWith,
+  pathsEqual,
+} from "./schema/path";
+export type { Path, PathLookup, PathSegment } from "./schema/path";
+export { createEmptySite } from "./schema/empty-site";
+export type { EmptySiteError, EmptySiteErrorCode, EmptySiteOptions } from "./schema/empty-site";
+
+// Labels and help text on fields
+export { choice, field, readFieldMeta, toLabelledJsonSchema } from "./schema/labels";
+export type { FieldMeta, FieldText, ValueKind } from "./schema/labels";
+export { describeFieldAt, describeFields, findFieldProblems, labelAlong } from "./schema/fields";
+export type { FieldDescription, FieldKind, FieldProblem } from "./schema/fields";
+
+// Blocks and the registry
+export {
+  createRegistry,
+  describeTweak,
+  fontChoiceSchema,
+  layoutOf,
+  placementSchema,
+  tweakSchema,
+  validateSection,
+} from "./registry";
+export type {
+  BlockDefinition,
+  BlockLayout,
+  BlockRegistry,
+  FontChoice,
+  Placement,
+  PropsSchema,
+  SectionError,
+  SectionErrorCode,
+  Tweak,
+  TweakControl,
+} from "./registry";
