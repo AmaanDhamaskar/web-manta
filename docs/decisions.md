@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M1-T01 amended: fixtures get their own entry point, and the open shapes are named
+Decided by: orchestrator
+Choice: M1-T01 also adds a second entry point, `@builder/site-model/fixtures`, for the two fixture sites and the toy test registry, and the boundary table allows it wherever it allows `@builder/site-model`. Its owned paths now include what that needs (the package manifest, the lockfile, the boundary rows and a lint fixture) and `docs/site-model.md`. Its acceptance now says the fixtures must be valid against the test registry, and names the shapes the document left open that the task must settle and write down.
+Why: Blocks, the harness, checks and the exporter are all tested "on fixture sites" (`docs/architecture.md`, Testing strategy). Exporting test data from the main entry would put it within reach of product bundles; leaving it unexported would make each package invent its own. The open shapes (`Asset`, `Tweak`, font and colour formats, where ids get their randomness, how an empty site gets a header, footer and home page) are things every later milestone depends on, so they are settled in the first task, not discovered in the fourth.
+Rules out: nothing. The original acceptance items stand.
+
 ## 2026-11-29 · Gate M0 passed; notes from the gate and from M0-T07's reviews
 Decided by: orchestrator
 Choice: Milestone M0 is done. The gate run from a fresh clone passed (`npm ci`, `npm run verify`, `npm run e2e`), the orchestrator read the key files and looked at `/dev/ui`, `/dev/ui/shell` and `/dev/stageshow` at 1440 and 390 wide, and the report is `docs/reports/M0.md`.

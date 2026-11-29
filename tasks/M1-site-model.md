@@ -11,7 +11,7 @@
 ---
 
 ### M1-T01 · Schemas, ids, registry interface
-Owns: `packages/site-model/src/schema/**`, `packages/site-model/src/ids.ts`, `packages/site-model/src/registry.ts`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts`, `tooling/boundaries/no-rule-switches.test.ts` (one assertion, see the note above)
+Owns: `packages/site-model/src/schema/**`, `packages/site-model/src/ids.ts`, `packages/site-model/src/registry.ts`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts`, `packages/site-model/package.json` (the `zod` dependency and the `./fixtures` entry point), `package-lock.json`, `eslint.config.mjs` (the `./fixtures` entry in the boundary rows), `tooling/boundaries/fixtures/**` (fixtures for that entry), `tooling/boundaries/no-rule-switches.test.ts` (one assertion, see the note above), `docs/site-model.md`, `docs/decisions.md` (entries)
 Depends on: M0
 Parallel: no
 Read first: `docs/site-model.md` in full
@@ -20,13 +20,14 @@ Deliver:
 - Schemas and inferred types for `Site`, `Brief`, `Page`, `Section`, `Brand`, `Asset`, `UnconfirmedFact`, and the shared value types `Link`, `Image`, `RichText`.
 - Id generation with the prefixes in the doc; a `tempRef → id` mapper for AI-supplied references.
 - `BlockDefinition`, `Tweak` and `BlockRegistry` interfaces. A helper for attaching a plain-language label and help text to every schema field, and a function that reads them back (the inspector and the catalogue will both use it).
-- A small test registry (three toy blocks) and two fixture sites: a five-page bakery and a one-page minimal site.
+- A small test registry (three toy blocks) and two fixture sites: a five-page bakery and a one-page minimal site. They are exported from a second entry point, `@builder/site-model/fixtures`, so the tests of every package can use them and no product bundle carries them; the boundary table allows that entry wherever it allows `@builder/site-model`.
 - `createEmptySite(brief)`.
 Accept:
 - Both fixtures parse; a table of at least fifteen malformed sites each fails with the expected error path.
 - Types are inferred from schemas (no hand-written duplicate types).
 - The package imports only `zod`.
-- `docs/site-model.md` matches the code where they differ.
+- Every section of both fixture sites names a block and layout in the test registry and its props pass that block's schema (a test, not yet a product function).
+- `docs/site-model.md` matches the code where they differ, including every shape the document left open (the `Asset`, `Tweak` and font and colour formats, how ids get their random part, how `createEmptySite` gets its header, footer and home page).
 Not here: operations, validation across nodes, storage.
 
 ### M1-T02 · Operations and inverses
