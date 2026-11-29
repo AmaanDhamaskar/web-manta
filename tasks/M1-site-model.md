@@ -186,6 +186,26 @@ Accept:
 - A request body or a project file over the size limit is refused with a clear message before it is parsed.
 Not here: any UI; AI runs.
 
+### M1-T08 · Site-model clean-up before the gate
+Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, the test files beside them (including `packages/site-model/src/create-registry.test.ts`), `docs/site-model.md`, `docs/decisions.md`
+Depends on: M1-T04
+Parallel: no
+Read first: the `docs/decisions.md` entries marked M1-T07; `packages/site-model/src/schema/fields.ts` (the `when` rule)
+Goal: One pass over the small points reviews leave in the site model's schema files after M1-T07, so they are closed before the gate and no task after M1 has to edit these files for them. The orchestrator adds to this list as M1-T02 to M1-T04 are reviewed and from the gate's own reading.
+Deliver (the reviewer's words, shortened; each code change needs a test that fails without it):
+1. `docs/decisions.md` (the M1-T07 entry), `schema/fields.ts` (the comment above `zodsOwnWhen`), `schema/fields.test.ts` (the comment over the pattern row): they say Zod's length `when` copied onto another kind of check "switches it off". That is true only where the value has no length (numbers, on/off, groups, pictures, links); on text and lists the check still runs, and the `when` is refused only because it is not Zod's own for that kind. Say that.
+2. `docs/decisions.md`, `docs/site-model.md`, `schema/fields.ts`: a falsy `when` on a list's length check is said to be refused "where Zod calls it". Zod calls it only on a leading `.max()` or `.length()`; the code refuses it on every list length check. Say so.
+3. `schema/fields.ts`: a size check on an accepted kind (`z.string().max(9).check(z.maxSize(3))`, a list's `z.maxSize(2)`) now gets the `when` reason, which is false and tells the author to do something impossible; before M1-T07 it got "uses a check this package does not accept (max_size)…". Judge the kind of check before its `when`, or teach `zodsOwnWhen` the size checks; add a row.
+4. `schema/fields.test.ts`: the falsy-`when` rows for a list cover only `.max()`; narrowing the rule to `max_length` passes every test yet would let `z.array(x).max(5).length(2, { when: false })` through, and reading a 3-item list then throws. Add rows for a list's `.length()` and `.min()`.
+5. `create-registry.test.ts`, "createRegistry and a borrowed when": its `validateSection` assertion cannot fail (the registry is built without the block). Drop it or say what it shows.
+6. `schema/fields.ts`: the rewrapped comment on `startingValueAt` has a ragged line.
+7. `schema/fields.ts`, `findFieldProblems` (noted in M1-T07's first review, there since M1-T01): a text or list limit of `Infinity`, or a number too large to be a limit, passes as "an upper limit". Refuse a limit that is not a finite whole number, with a reason that ends with what to use instead; say in the report whether anything accepted before is refused after.
+Accept:
+- Each item is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
+- Nothing accepted before this task is refused after it, except what item 7 names; the toy blocks and both fixture sites still pass.
+- `npm run verify` passes.
+Not here: anything new for a block author; operations, history and the store.
+
 ---
 
 ## Gate M1

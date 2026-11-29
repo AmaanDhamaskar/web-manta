@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M1-T07 approved in its second round; small review points collect in M1-T08, before the gate
+Decided by: orchestrator
+Choice: M1-T07 (what M1-T06's review left) was approved in review round two and committed as `53060cc`. Round one found one major fault in the new rule about a check's `when` option (Zod's own condition for length checks, copied onto another kind of check, switched that check off); round two found no blocker and nothing major, and six minor points (wording in comments and documents, one misleading reason, two test gaps). Those six go into **M1-T08 · Site-model clean-up before the gate**, which runs after M1-T04; the orchestrator adds to its list whatever small points the reviews of M1-T02 to M1-T04 and the gate's own reading leave in the schema files. It also takes one older gap: a text or list limit of `Infinity` passing as an upper limit.
+Why: Each of the last three tasks ended approved with a handful of minor points in files the next task does not own, and each time that made a follow-up task. One clean-up task at the end of the milestone stops that chain without leaving the points unrecorded or letting a task edit outside its paths. None of the six changes what a site or a block may contain.
+Rules out: nothing. M1-T08 goes through the same loop, and the gate does not pass with it open.
+
 ## 2026-11-29 · What M1-T06's review left: a check's own `when`, list positions, exact documents
 Decided by: M1-T07
 Choice:
