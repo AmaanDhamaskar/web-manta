@@ -30,9 +30,30 @@ Accept:
 - `docs/site-model.md` matches the code where they differ, including every shape the document left open (the `Asset`, `Tweak` and font and colour formats, how ids get their random part, how `createEmptySite` gets its header, footer and home page).
 Not here: operations, validation across nodes, storage.
 
-### M1-T02 · Operations and inverses
-Owns: `packages/site-model/src/ops/**`
+### M1-T05 · Block definition additions
+Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Shared value types, Blocks and the registry, Labels and help text), `docs/decisions.md` (entries)
 Depends on: M1-T01
+Parallel: no
+Read first: `docs/site-model.md` in full; `packages/site-model/src/registry.ts` and `src/schema/` as M1-T01 left them; the `docs/decisions.md` entries M1-T01 added
+Goal: Finish the interface blocks will implement, with the four things M1-T01's review found it lacks, before operations and blocks are written against it.
+Deliver:
+- **A starting value for a new list item and for an optional field being switched on.** "Add an item" in the inspector (M5) and the AI's `insertItem` (M3) both need one, and block schemas carry no defaults. Decide where it lives (on the block definition, or beside the field's label) and have `createRegistry` check that every list and every optional field has one that passes its schema.
+- **A way to say a picture is decorative.** `Image.alt` may be empty only for a decorative picture, and the missing-description check (M6, scenario S5) must tell "decorative" from "forgotten". Decide how a block or a value says so, and what the model keeps.
+- **No registry with a faulty definition can exist.** `createRegistry` runs `findFieldProblems` on every layout and refuses a block with an unlabelled, unbounded or value-changing field, with a message that names the block, the layout and the field.
+- **One allow-list for link addresses.** A pure function that says whether an address is safe to put in a link (web, phone and email addresses; never script), used by the `Link` schema, and exported for the renderer of formatted text (M2), the checks and the exports, so formatted text cannot carry an address a `Link` would refuse.
+- The toy blocks and both fixture sites updated to use all four.
+Accept:
+- A registry whose block lacks a starting value for a list, or whose starting value fails the schema, is refused; so is one with each kind of field problem. Each has a test.
+- The field reader reports each list's starting item and each optional field's starting value; a test builds a new item from it and validates the section.
+- A decorative picture with an empty description validates; a non-decorative one with an empty description is reported by a function the checks can call. Both tested.
+- The address allow-list has accept and reject tables, including script and data addresses in mixed case and with leading whitespace or control characters.
+- Both fixture sites still parse and satisfy the document's invariants; `npm run verify` passes.
+- `docs/site-model.md` describes all four.
+Not here: operations, invariants across nodes, a renderer for formatted text, product blocks.
+
+### M1-T02 · Operations and inverses
+Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality), `docs/decisions.md` (entries)
+Depends on: M1-T01, M1-T05
 Parallel: no
 Read first: `docs/site-model.md` (Operations, Scope and locality)
 Goal: Every change to a site as a pure, validated, invertible operation.
@@ -41,15 +62,23 @@ Deliver:
 - `touches(op, site)` returning the nodes an operation affects.
 - `setLayout` preserving shared properties; `setProp` and the item operations validating the result against the block's schema.
 - `brand-locked` rejection for AI-originated `setBrand` (the actor is a parameter).
+- **Deterministic.** The same operation on the same site gives the same result in the browser's working copy and on the server. Nothing in `applyOp` reaches a random source or a clock: an operation that creates a node carries its new ids (`duplicateSection` carries the new section id and the new fact ids).
+- **The shared header and footer.** `addSection` takes a page id only. A separate operation replaces the header or the footer, validated with the block's placement. Removing, moving or duplicating a shared section is rejected with a plain message; decide and document whether one may be hidden.
+- **What `setLayout` keeps.** A property is shared when its key exists in both layouts' shapes and its value passes the new layout's field; every other property takes the new layout's starting value. The inverse restores the earlier content exactly.
+- **Unconfirmed facts stay true.** Item operations shift the facts that point into the list; removing a value (an item, a section, a property a new layout lacks) removes the facts under it; every inverse restores them. An owner's edit at or above a fact's path clears the fact, as `docs/site-model.md` says; an AI edit does not.
+- **Absent means absent.** Optional keys are deleted, never written as `undefined` (the schemas use exact optional properties), so an undo is strictly equal to the original.
 Accept:
 - For every operation type: a test that applies it, applies the inverse, and gets a site deeply equal to the original.
 - For every error kind: a test that triggers it and checks the message is a sentence a non-technical person could act on.
 - The input site is never mutated (tests freeze it deeply).
 - `touches` is tested for every operation type.
+- Round-trip tests compare with strict equality (`toStrictEqual`), which a key holding `undefined` fails; one test proves that a result with such a key would fail.
+- Applying the same operation twice to equal sites gives strictly equal results (no id, time or order differs).
+- For each rule above about shared sections, layouts and facts: a test, including the inverse.
 Not here: grouping operations, invariants across the whole site, persistence.
 
 ### M1-T03 · Transactions, history, invariants
-Owns: `packages/site-model/src/history/**`, `packages/site-model/src/invariants.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/color.ts`
+Owns: `packages/site-model/src/history/**`, `packages/site-model/src/invariants.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/color.ts`, `packages/site-model/src/walk.ts`, `packages/site-model/src/index.ts` (exports), `packages/site-model/package.json` (a property-testing dev dependency), `package-lock.json`, `docs/site-model.md` (Transactions and history, Invariants, Scope and locality), `docs/decisions.md` (entries)
 Depends on: M1-T02
 Parallel: no
 Read first: `docs/site-model.md` (Transactions and history, Invariants, Scope and locality)
@@ -59,6 +88,9 @@ Deliver:
 - `checkInvariants(site, registry)` and its use after every transaction.
 - `Scope` type and `isWithinScope(op, scope, site)`.
 - `contrastRatio(a, b)` and `passesAA(...)` for colours (pure; the harness and the checks both use it).
+- Transaction ids, version ids and the time are passed in; nothing here reads a clock or a random source.
+- Two invariants the document's list lacked: placement (the header slot holds a header block, the footer slot a footer block, pages hold page blocks) and fonts (the brand's fonts are in the registry's list). Decide and document whether a link may point at the shared header or footer.
+- One schema-directed walker, exported for the checks (M6) and the harness (M3): every link, picture and piece of formatted text in a section's props, each with its path. The invariants use it; nothing else should rediscover those values by guessing at shapes.
 Accept:
 - A property-based test (fast-check): from a fixture, apply at least 200 random valid transactions, undo them all, and reach the original site; 1,000 runs pass.
 - A transaction whose third operation fails leaves the site unchanged.
@@ -68,7 +100,7 @@ Accept:
 Not here: disk, HTTP, the editor.
 
 ### M1-T04 · Project store and API
-Owns: `packages/site-model/src/store.ts` (the interface only), `apps/builder/src/server/store/**`, `apps/builder/src/app/api/projects/**`, `apps/builder/src/server/origin.ts`
+Owns: `packages/site-model/src/store.ts` (the interface only), `apps/builder/src/server/store/**`, `apps/builder/src/app/api/projects/**`, `apps/builder/src/server/origin.ts`, `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (dependencies, if one is needed), `package-lock.json`, `docs/site-model.md` (Versioning), `docs/architecture.md` (State and persistence), `docs/decisions.md` (entries)
 Depends on: M1-T03
 Parallel: no
 Read first: `docs/architecture.md` (State and persistence)
@@ -78,6 +110,7 @@ Deliver:
 - Route handlers: list, create, read and delete projects; post a transaction; undo; redo; list, create and restore versions; upload and serve an asset (images only, size-limited, type-checked by content).
 - Every route validates its input with Zod, returns plain-language errors, and refuses requests from another origin.
 - A per-project lock so two writes cannot interleave.
+- An uploaded picture's hash and dimensions are computed in the app's store, not in `site-model`: a small reader of image headers, or a pinned dependency there. A file is stored once per hash and is not deleted while any asset still uses it.
 Accept:
 - Integration tests cover each route's success and failure cases against a temporary data directory.
 - A test kills a write half-way (simulated) and the project still loads in its earlier state.

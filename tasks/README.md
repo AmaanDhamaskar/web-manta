@@ -51,6 +51,7 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | Task | Status | Commit |
 | --- | --- | --- |
 | M1-T01 Schemas, ids, registry interface | in progress | |
+| M1-T05 Block definition additions (added after M1-T01's review; runs before M1-T02) | todo | |
 | M1-T02 Operations and inverses | todo | |
 | M1-T03 Transactions, history, invariants | todo | |
 | M1-T04 Project store and API | todo | |
