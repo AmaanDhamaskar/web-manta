@@ -34,6 +34,7 @@
   --color-chrome: var(--ui-chrome);
   --color-well: var(--ui-well);
   --color-raised: var(--ui-raised);
+  --color-scrim: var(--ui-scrim);
 
   /* Lines */
   --color-line: var(--ui-line);

@@ -20,6 +20,12 @@ describe("UiGallery", () => {
       "Tabs",
       "Labels",
       "Progress",
+      "Titled groups",
+      "Dialogs",
+      "Menus",
+      "Popovers",
+      "Short messages",
+      "Workspace layout",
     ]);
   });
 
@@ -50,5 +56,43 @@ describe("UiGallery", () => {
     );
     expect(screen.getAllByRole("status")).toHaveLength(2);
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("shows the overlays' triggers, a panel in each state and the workspace layout", () => {
+    render(<UiGallery />);
+    expect(screen.getByRole("button", { name: "Layout" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "More settings" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Change page name" })).toHaveAttribute(
+      "aria-haspopup",
+      "dialog",
+    );
+    expect(screen.getByRole("button", { name: "Page options" })).toHaveAttribute(
+      "aria-haspopup",
+      "menu",
+    );
+    expect(screen.getByRole("button", { name: "Add a section" })).toHaveAttribute(
+      "aria-haspopup",
+      "menu",
+    );
+    expect(screen.getByRole("button", { name: "Change link" })).toHaveAttribute(
+      "aria-haspopup",
+      "dialog",
+    );
+    expect(screen.getByRole("button", { name: "Remove opening hours" })).toBeInTheDocument();
+    expect(screen.getByTitle("The workspace layout, with sample content")).toHaveAttribute(
+      "src",
+      "/dev/ui/shell",
+    );
+    expect(
+      screen.getByRole("link", { name: "Open the workspace layout on its own page" }),
+    ).toHaveAttribute("href", "/dev/ui/shell");
+  });
+
+  it("has a caption that uses a hyphenated word in ordinary prose", () => {
+    render(<UiGallery />);
+    expect(screen.getByText(/to-do list/u)).toBeInTheDocument();
   });
 });

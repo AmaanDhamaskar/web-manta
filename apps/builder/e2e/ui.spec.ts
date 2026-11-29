@@ -12,7 +12,7 @@ import {
 // console error or page error.
 
 /** Presses Tab until `target` has focus, so the page is crossed in tab order. */
-async function tabTo(page: Page, target: Locator, maxPresses = 120): Promise<void> {
+async function tabTo(page: Page, target: Locator, maxPresses = 250): Promise<void> {
   for (let presses = 0; presses < maxPresses; presses += 1) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
     await page.keyboard.press("Tab");
@@ -48,6 +48,32 @@ async function accessibilityNode(
   }
 }
 
+/** Waits until keyboard focus is on `container` or inside it. */
+async function expectFocusWithin(container: Locator): Promise<void> {
+  await expect
+    .poll(() => container.evaluate((element) => element.contains(document.activeElement)), {
+      message: `focus inside ${container.toString()}`,
+    })
+    .toBe(true);
+}
+
+/**
+ * Presses `key` once for each control in `expected`, inside an open dialog,
+ * and checks that focus lands on that control and so stays inside the dialog.
+ */
+async function tabAround(
+  page: Page,
+  dialog: Locator,
+  expected: readonly Locator[],
+  key = "Tab",
+): Promise<void> {
+  for (const control of expected) {
+    await page.keyboard.press(key);
+    await expect(control).toBeFocused();
+    await expectFocusWithin(dialog);
+  }
+}
+
 /** The gallery section with this heading. */
 function section(page: Page, id: string): Locator {
   return page.locator(`[data-gallery-section="${id}"]`);
@@ -77,6 +103,60 @@ test.describe("the interface parts gallery", () => {
     await expect(page.getByRole("listbox")).toBeVisible();
     await settle(page);
     expect(describeViolations(await scanAccessibility(page))).toEqual([]);
+    await page.getByRole("option", { name: "Home" }).click();
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+
+    // Each overlay open in turn: it opens, the page settles, the scan runs,
+    // then the overlay closes once focus is where Escape acts.
+    const overlays: Array<{
+      name: string;
+      open: () => Promise<void>;
+      popup: Locator;
+      focused: Locator;
+    }> = [
+      {
+        name: "a dialog",
+        open: () => page.getByRole("button", { name: "Change page name" }).click(),
+        popup: page.getByRole("dialog", { name: "Change page name" }),
+        focused: page.getByRole("textbox", { name: "Name in the menu" }),
+      },
+      {
+        name: "a confirming dialog",
+        open: () => page.getByRole("button", { name: "Delete the About us page" }).click(),
+        popup: page.getByRole("alertdialog", { name: "Delete the About us page?" }),
+        focused: page.getByRole("button", { name: "Keep the page" }),
+      },
+      {
+        name: "a menu",
+        open: () => page.getByRole("button", { name: "Page options" }).click(),
+        popup: page.getByRole("menu"),
+        focused: page.getByRole("menu"),
+      },
+      {
+        name: "a popover",
+        open: () => page.getByRole("button", { name: "Change link" }).click(),
+        popup: page.getByRole("dialog", { name: "Link" }),
+        focused: page.getByRole("textbox", { name: "Goes to" }),
+      },
+    ];
+    for (const overlay of overlays) {
+      await overlay.open();
+      await expect(overlay.popup).toBeVisible();
+      await settle(page);
+      expect(describeViolations(await scanAccessibility(page)), overlay.name).toEqual([]);
+      await expectFocusWithin(overlay.focused);
+      await page.keyboard.press("Escape");
+      await expect(overlay.popup).toHaveCount(0);
+    }
+
+    // A message showing, with its action
+    await page.getByRole("button", { name: "Remove opening hours" }).click();
+    const message = page.getByRole("region", { name: "Messages", exact: true }).getByRole("dialog");
+    await expect(message).toHaveText(/Opening hours removed\./u);
+    await settle(page);
+    expect(describeViolations(await scanAccessibility(page)), "a message").toEqual([]);
+    await page.getByRole("button", { name: "Dismiss" }).click();
+    await expect(message).toHaveCount(0);
   });
 
   test("has no accessibility problems before any script runs (the server-rendered page)", async ({
@@ -277,7 +357,10 @@ test.describe("the interface parts gallery", () => {
       "aria-selected",
       "true",
     );
-    await expect(page.getByRole("tabpanel")).toHaveCount(1);
+    // The default Tabs example (the one in the short scrolling box has its own panel).
+    await expect(
+      page.locator("[role=tabpanel]:not([data-testid=tabs-scroll-box] [role=tabpanel])"),
+    ).toHaveCount(1);
     await expect(page.getByRole("tabpanel", { name: "Layout" })).toHaveText(
       "How the section is arranged: pictures beside the words, or above them.",
     );
@@ -298,6 +381,8 @@ test.describe("the interface parts gallery", () => {
       const focused = await page.evaluate(() => {
         const element = document.activeElement;
         if (!(element instanceof HTMLElement) || element === document.body) return null;
+        // Focus inside the workspace layout's frame: that page's own spec checks its rings.
+        if (element instanceof HTMLIFrameElement) return null;
         const style = getComputedStyle(element);
         return {
           name:
@@ -447,6 +532,412 @@ test.describe("the interface parts gallery", () => {
     }
   });
 
+  test("panels, dialogs, menus, popovers and messages can be operated with the keyboard alone", async ({
+    page,
+  }) => {
+    await page.goto("/dev/ui");
+    const log = page.getByTestId("overlays-log");
+
+    // Panels: a fold control opens and shuts its body with Enter and Space, and says so.
+    const layout = page.getByRole("button", { name: "Layout", exact: true });
+    await tabTo(page, layout);
+    await expect(layout).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Enter");
+    await expect(layout).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("radiogroup", { name: "Picture position" })).toBeHidden();
+    await page.keyboard.press("Space");
+    await expect(layout).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("radiogroup", { name: "Picture position" })).toBeVisible();
+
+    const folded = page.getByRole("button", { name: "More settings" });
+    await tabTo(page, folded);
+    await page.keyboard.press("Enter");
+    await expect(folded).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("switch", { name: "Show a button under the words" })).toBeFocused();
+
+    await tabTo(page, page.getByRole("button", { name: "Add a step" }));
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("steps-list").getByRole("listitem")).toHaveCount(3);
+
+    // A dialog: focus moves in, Tab and Shift+Tab stay inside, Escape closes
+    // and focus returns to the button that opened it.
+    const rename = page.getByRole("button", { name: "Change page name" });
+    const renameDialog = page.getByRole("dialog", { name: "Change page name" });
+    const nameField = page.getByRole("textbox", { name: "Name in the menu" });
+    await tabTo(page, rename);
+    await page.keyboard.press("Enter");
+    await expect(nameField).toBeFocused();
+    const cancel = renameDialog.getByRole("button", { name: "Cancel" });
+    const save = renameDialog.getByRole("button", { name: "Save name" });
+    const close = renameDialog.getByRole("button", { name: "Close" });
+    // Past the last control Tab wraps to the first; Shift+Tab wraps back.
+    await tabAround(page, renameDialog, [cancel, save, close, nameField, cancel]);
+    await tabAround(page, renameDialog, [nameField, close, save], "Shift+Tab");
+    await page.keyboard.press("Escape");
+    await expect(renameDialog).toHaveCount(0);
+    await expect(rename).toBeFocused();
+    // Its main action runs, closes it and returns focus too.
+    await page.keyboard.press("Enter");
+    await expect(nameField).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" and team");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Save name" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(renameDialog).toHaveCount(0);
+    await expect(log).toHaveText("Last done: Saved the page name “About us and team”.");
+    await expect(rename).toBeFocused();
+
+    // A confirming dialog: focus starts on the safe choice and stays between the two.
+    const remove = page.getByRole("button", { name: "Delete the About us page" });
+    const confirm = page.getByRole("alertdialog", { name: "Delete the About us page?" });
+    await tabTo(page, remove);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Keep the page" })).toBeFocused();
+    await tabAround(page, confirm, [
+      confirm.getByRole("button", { name: "Delete page" }),
+      confirm.getByRole("button", { name: "Keep the page" }),
+    ]);
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(remove).toBeFocused();
+    await expect(log).toHaveText("Last done: Saved the page name “About us and team”.");
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "Keep the page" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Delete page" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(confirm).toHaveCount(0);
+    await expect(log).toHaveText("Last done: Deleted the About us page.");
+    await expect(remove).toBeFocused();
+
+    // A menu: the arrows move through it (the item that is off is reached and
+    // read, and does nothing), Escape closes it, focus returns to its trigger.
+    const options = page.getByRole("button", { name: "Page options" });
+    const menu = page.getByRole("menu");
+    await tabTo(page, options);
+    await page.keyboard.press("Enter");
+    const copy = page.getByRole("menuitem", { name: "Make a copy" });
+    const moveUp = page.getByRole("menuitem", { name: "Move up It’s already the first page." });
+    const deletePage = page.getByRole("menuitem", { name: "Delete page" });
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(moveUp).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await expect(log).toHaveText("Last done: Deleted the About us page.");
+    await page.keyboard.press("ArrowDown");
+    await expect(deletePage).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(options).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu).toHaveCount(0);
+    await expect(log).toHaveText("Last done: Make a copy.");
+    await expect(options).toBeFocused();
+
+    const add = page.getByRole("button", { name: "Add a section" });
+    await tabTo(page, add);
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("menuitem", { name: "Welcome banner" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Opening hours" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Map" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(log).toHaveText("Last done: Add a section: Map.");
+    await expect(add).toBeFocused();
+
+    // A popover: focus moves to its control; Escape closes it and returns focus.
+    const changeLink = page.getByRole("button", { name: "Change link" });
+    const linkPopover = page.getByRole("dialog", { name: "Link" });
+    const goesTo = page.getByRole("textbox", { name: "Goes to" });
+    await tabTo(page, changeLink);
+    await page.keyboard.press("Enter");
+    await expect(goesTo).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(linkPopover).toHaveCount(0);
+    await expect(changeLink).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(goesTo).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("Menu");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Save link" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(linkPopover).toHaveCount(0);
+    await expect(log).toHaveText("Last done: Saved the link to “Menu”.");
+    await expect(changeLink).toBeFocused();
+
+    // A popover with no control: the popover itself takes focus.
+    const about = page.getByRole("button", { name: "What is a picture description?" });
+    const explanation = page.getByRole("dialog", { name: "Picture descriptions" });
+    await tabTo(page, about);
+    await page.keyboard.press("Enter");
+    await expect(explanation).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(explanation).toHaveCount(0);
+    await expect(about).toBeFocused();
+
+    // Messages: announced in a polite region without taking focus; F6 moves
+    // focus to them; the action runs; Escape and the Dismiss button close them.
+    const messages = page.getByRole("region", { name: "Messages", exact: true });
+    await expect(messages).toHaveAttribute("aria-live", "polite");
+    const removeHours = page.getByRole("button", { name: "Remove opening hours" });
+    await tabTo(page, removeHours);
+    await page.keyboard.press("Enter");
+    const undoMessage = messages.getByRole("dialog", { name: "Opening hours removed." });
+    await expect(undoMessage).toBeVisible();
+    await expect(removeHours).toBeFocused();
+    await page.keyboard.press("F6");
+    await expect(messages).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(undoMessage).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(messages.getByRole("button", { name: "Undo" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(undoMessage).toHaveCount(0);
+    await expect(log).toHaveText("Last done: Undo: the opening hours are back.");
+
+    const duplicate = page.getByRole("button", { name: "Duplicate page" });
+    await duplicate.focus();
+    await page.keyboard.press("Enter");
+    const plain = messages.getByRole("dialog", { name: /Page duplicated/u });
+    await expect(plain).toBeVisible();
+    await expect(duplicate).toBeFocused();
+    await page.keyboard.press("F6");
+    await expect(messages).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(plain).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(plain).toHaveCount(0);
+
+    await duplicate.focus();
+    await page.keyboard.press("Enter");
+    await expect(plain).toBeVisible();
+    await page.keyboard.press("F6");
+    await expect(messages).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(plain).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Dismiss" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(plain).toHaveCount(0);
+  });
+
+  test("a focused tab panel in a short scrolling box shows its whole focus ring", async ({
+    page,
+  }) => {
+    await page.goto("/dev/ui");
+    const box = page.getByTestId("tabs-scroll-box");
+    await tabTo(page, box.getByRole("tab", { name: "Picture" }));
+    await page.keyboard.press("Tab");
+    const panel = box.getByRole("tabpanel");
+    await expect(panel).toBeFocused();
+    const geometry = await panel.evaluate((element) => {
+      const style = getComputedStyle(element);
+      // How far the ring reaches outside the panel's box (negative: inside it).
+      const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const ring = element.getBoundingClientRect();
+      const clip = element.closest("[data-testid=tabs-scroll-box]");
+      if (!(clip instanceof HTMLElement)) throw new Error("No scrolling box");
+      const outer = clip.getBoundingClientRect();
+      return {
+        outline: style.outlineStyle,
+        width: parseFloat(style.outlineWidth),
+        scrolls: clip.scrollHeight > clip.clientHeight,
+        ring: {
+          left: ring.left - Math.max(0, reach),
+          right: ring.right + Math.max(0, reach),
+          top: ring.top - Math.max(0, reach),
+        },
+        clip: {
+          left: outer.left + clip.clientLeft,
+          right: outer.left + clip.clientLeft + clip.clientWidth,
+          top: outer.top + clip.clientTop,
+        },
+        reach,
+      };
+    });
+    expect(geometry.scrolls, "the box is short enough to scroll").toBe(true);
+    expect(geometry.outline).toBe("solid");
+    expect(geometry.width).toBeGreaterThanOrEqual(2);
+    // Drawn inside the panel's box, so the sides the box clips never cut it.
+    expect(geometry.reach).toBeLessThanOrEqual(0);
+    expect(geometry.ring.left).toBeGreaterThanOrEqual(geometry.clip.left);
+    expect(geometry.ring.right).toBeLessThanOrEqual(geometry.clip.right);
+    expect(geometry.ring.top).toBeGreaterThanOrEqual(geometry.clip.top);
+  });
+
+  for (const close of ["Escape", "Dismiss", "Undo"] as const) {
+    test(`a new message replaces the one showing for good, and closing it with ${close} returns focus`, async ({
+      page,
+    }) => {
+      await page.goto("/dev/ui");
+      const messages = page.getByRole("region", { name: "Messages", exact: true });
+      // The second message carries the action only when that is how it is closed.
+      const [first, second] =
+        close === "Undo"
+          ? (["Duplicate page", "Remove opening hours"] as const)
+          : (["Remove opening hours", "Duplicate page"] as const);
+      await page.getByRole("button", { name: first }).click();
+      await expect(messages.getByRole("dialog")).toHaveCount(1);
+      const opener = page.getByRole("button", { name: second });
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      // Only the new message is in the page: the older one is gone, not hidden.
+      await expect(messages.getByRole("dialog")).toHaveCount(1);
+      const shown = messages.getByRole("dialog");
+      await expect(shown).toHaveAccessibleName(
+        second === "Duplicate page" ? /Page duplicated/u : "Opening hours removed.",
+      );
+      await page.keyboard.press("F6");
+      await expect(messages).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(shown).toBeFocused();
+      if (close === "Escape") {
+        await page.keyboard.press("Escape");
+      } else {
+        await page.keyboard.press("Tab");
+        const button = messages.getByRole("button", {
+          name: close === "Undo" ? "Undo" : "Dismiss",
+        });
+        await expect(button).toBeFocused();
+        await page.keyboard.press("Enter");
+      }
+      // Focus goes back to where it was before F6, and no older message comes back.
+      await expect(opener).toBeFocused();
+      // (Before the fix the older message came back here, for the rest of its time.)
+      await expect(messages.getByRole("dialog")).toHaveCount(0);
+    });
+  }
+
+  test("a popover closed by a press outside it returns focus to its trigger", async ({ page }) => {
+    await page.goto("/dev/ui");
+    for (const [trigger, popup] of [
+      ["Change link", page.getByRole("dialog", { name: "Link" })],
+      [
+        "What is a picture description?",
+        page.getByRole("dialog", { name: "Picture descriptions" }),
+      ],
+    ] as const) {
+      const button = page.getByRole("button", { name: trigger });
+      await button.click();
+      await expect(popup).toBeVisible();
+      // A press on plain words outside it, nothing focusable
+      await page.getByRole("heading", { level: 1, name: "Interface parts" }).click();
+      await expect(popup).toHaveCount(0);
+      await expect(button).toBeFocused();
+    }
+  });
+
+  test("every overlay stays inside the window at phone width", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/dev/ui");
+    const inside = async (popup: Locator) => {
+      await expect(popup).toBeVisible();
+      await settle(page);
+      const box = await popup.boundingBox();
+      if (!box) throw new Error(`No box for ${popup.toString()}`);
+      expect(box.x, popup.toString()).toBeGreaterThanOrEqual(0);
+      expect(box.y, popup.toString()).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, popup.toString()).toBeLessThanOrEqual(390);
+      expect(box.y + box.height, popup.toString()).toBeLessThanOrEqual(844);
+    };
+    const cases: Array<[trigger: string, popup: Locator, focused: Locator]> = [
+      [
+        "Change page name",
+        page.getByRole("dialog", { name: "Change page name" }),
+        page.getByRole("textbox", { name: "Name in the menu" }),
+      ],
+      [
+        "Delete the About us page",
+        page.getByRole("alertdialog"),
+        page.getByRole("button", { name: "Keep the page" }),
+      ],
+      ["Page options", page.getByRole("menu"), page.getByRole("menu")],
+      ["Add a section", page.getByRole("menu"), page.getByRole("menu")],
+      [
+        "Change link",
+        page.getByRole("dialog", { name: "Link" }),
+        page.getByRole("textbox", { name: "Goes to" }),
+      ],
+      [
+        "What is a picture description?",
+        page.getByRole("dialog", { name: "Picture descriptions" }),
+        page.getByRole("dialog", { name: "Picture descriptions" }),
+      ],
+    ];
+    for (const [trigger, popup, focused] of cases) {
+      await page.getByRole("button", { name: trigger }).click();
+      await inside(popup);
+      await expectFocusWithin(focused);
+      await page.keyboard.press("Escape");
+      await expect(popup).toHaveCount(0);
+    }
+    await page.getByRole("button", { name: "Remove opening hours" }).click();
+    await inside(page.getByRole("region", { name: "Messages", exact: true }).getByRole("dialog"));
+  });
+
+  test("the item pointed at in a menu stands out at 3:1 or more, its words at 4.5:1", async ({
+    page,
+  }) => {
+    await page.goto("/dev/ui");
+    await tabTo(page, page.getByRole("button", { name: "Page options" }));
+    await page.keyboard.press("Enter");
+    for (const name of ["Make a copy", "Move up", "Delete page"]) {
+      const item = page.getByRole("menuitem", { name: new RegExp(`^${name}`, "u") });
+      if (name !== "Make a copy") await page.keyboard.press("ArrowDown");
+      await expect(item).toBeFocused();
+      await expect(item).toHaveAttribute("data-highlighted");
+      await settle(page);
+      const measured = await item.evaluate((element) => {
+        const parse = (value: string) => {
+          const parts = /rgba?\(([^)]+)\)/u
+            .exec(value)?.[1]
+            ?.split(/[\s,/]+/u)
+            .filter(Boolean)
+            .map(Number);
+          if (!parts) throw new Error(`Cannot read ${value}`);
+          return { r: parts[0] ?? 0, g: parts[1] ?? 0, b: parts[2] ?? 0, a: parts[3] ?? 1 };
+        };
+        const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
+          const channel = (value: number) => {
+            const v = value / 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+        };
+        const ratio = (one: number, two: number) =>
+          (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05);
+        const menu = element.closest("[role=menu]");
+        if (!menu) throw new Error("No menu");
+        const ground = parse(getComputedStyle(menu).backgroundColor);
+        const fill = parse(getComputedStyle(element).backgroundColor);
+        const words = parse(getComputedStyle(element).color);
+        const icon = element.querySelector("svg");
+        const iconColour = icon ? parse(getComputedStyle(icon).color) : words;
+        const reasons = Array.from(element.querySelectorAll("[data-reason]")).map((span) =>
+          parse(getComputedStyle(span).color),
+        );
+        return {
+          fill: ratio(luminance(fill), luminance(ground)),
+          words: ratio(luminance(words), luminance(fill)),
+          icon: ratio(luminance(iconColour), luminance(fill)),
+          reasons: reasons.map((colour) => ratio(luminance(colour), luminance(fill))),
+        };
+      });
+      expect(measured.fill, `${name}: the fill against the menu`).toBeGreaterThanOrEqual(3);
+      expect(measured.words, `${name}: the words`).toBeGreaterThanOrEqual(4.5);
+      expect(measured.icon, `${name}: the icon`).toBeGreaterThanOrEqual(3);
+      for (const reason of measured.reasons) expect(reason).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   test("fits a phone without sideways scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dev/ui");
@@ -517,6 +1008,47 @@ const recordMotion = () => {
 const travelling =
   /^(?:transform|translate|scale|rotate|left|right|top|bottom|inset.*|margin.*|width|height|min-width|max-width|min-height|max-height)$/u;
 
+/** Opens and closes each overlay, folds and unfolds a panel, and shows and dismisses a message. */
+async function operateOverlays(page: Page): Promise<void> {
+  const layout = page.getByRole("button", { name: "Layout", exact: true });
+  await layout.click();
+  await expect(layout).toHaveAttribute("aria-expanded", "false");
+  await settle(page);
+  await layout.click();
+  await expect(layout).toHaveAttribute("aria-expanded", "true");
+
+  const openAndClose = async (trigger: string, popup: Locator, focused: Locator) => {
+    await page.getByRole("button", { name: trigger }).click();
+    await expect(popup).toBeVisible();
+    await settle(page);
+    await expectFocusWithin(focused);
+    await page.keyboard.press("Escape");
+    await expect(popup).toHaveCount(0);
+  };
+  await openAndClose(
+    "Change page name",
+    page.getByRole("dialog", { name: "Change page name" }),
+    page.getByRole("textbox", { name: "Name in the menu" }),
+  );
+  await openAndClose(
+    "Delete the About us page",
+    page.getByRole("alertdialog"),
+    page.getByRole("button", { name: "Keep the page" }),
+  );
+  await openAndClose("Page options", page.getByRole("menu"), page.getByRole("menu"));
+  await openAndClose(
+    "Change link",
+    page.getByRole("dialog", { name: "Link" }),
+    page.getByRole("textbox", { name: "Goes to" }),
+  );
+  await page.getByRole("button", { name: "Remove opening hours" }).click();
+  const message = page.getByRole("region", { name: "Messages", exact: true }).getByRole("dialog");
+  await expect(message).toBeVisible();
+  await settle(page);
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(message).toHaveCount(0);
+}
+
 async function operateMovingParts(page: Page): Promise<void> {
   // The Segmented choice
   await page.getByRole("radio", { name: "Mobile" }).click();
@@ -535,6 +1067,7 @@ async function operateMovingParts(page: Page): Promise<void> {
   await page.getByRole("switch", { name: "Show opening hours" }).click();
   await page.getByRole("tab", { name: "Style" }).click();
   await section(page, "progress").getByRole("button", { name: "Next step" }).click();
+  await operateOverlays(page);
   // Let anything that started finish and report
   await page.waitForTimeout(600);
 }
@@ -575,6 +1108,15 @@ test.describe("without reduced motion", () => {
     // The Segmented thumb and the tab line travel; the button's width eases.
     expect(properties).toContain("translate");
     expect(properties).toContain("width");
+    // The popups scale as they fade, and a panel's body eases its height.
+    const scaled = moved.filter((record) => record.property === "scale").map((r) => r.target);
+    for (const role of ["dialog", "alertdialog", "menu"]) {
+      expect(
+        scaled.some((target) => target.includes(`[role=${role}]`)),
+        role,
+      ).toBe(true);
+    }
+    expect(moved.some((record) => record.property === "height")).toBe(true);
   });
 });
 

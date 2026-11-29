@@ -3,7 +3,7 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { ReactNode } from "react";
 
-import { cx, feedback, focusRing, insetFocusRing, trimToLetters } from "./classes";
+import { cx, feedback, insetFocusRing, trimToLetters } from "./classes";
 
 export interface TabItem<Value extends string> {
   value: Value;
@@ -88,7 +88,10 @@ export function Tabs<Value extends string>({
         <BaseTabs.Panel
           key={tab.value}
           value={tab.value}
-          className={cx("rounded-sm pt-3 text-body text-fg", focusRing)}
+          // The panel takes focus too. Its ring is drawn inside its box, so a
+          // scrolling container (the details column) never clips it; the
+          // padding keeps the ring off the words, which line up with the tabs'.
+          className={cx("rounded-sm px-2 pt-3 pb-2 text-body text-fg", insetFocusRing)}
         >
           {tab.content}
         </BaseTabs.Panel>

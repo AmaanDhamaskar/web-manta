@@ -51,5 +51,15 @@ export const feedback =
  */
 export const trimToLetters = "[text-box:trim-both_cap_alphabetic]";
 
+/**
+ * How a popup (a menu, a popover, a dialog) arrives and leaves: it fades in
+ * place, with a small scale only when motion is allowed. Base UI marks the
+ * first and last frames with `data-starting-style` and `data-ending-style`;
+ * one CSS transition runs both ways and can stop midway. Under reduced motion
+ * only the opacity changes.
+ */
+export const popupMotion =
+  "transition-[opacity,scale] duration-(--ui-duration-fade) ease-arrive motion-reduce:transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:scale-[0.98] motion-safe:data-ending-style:scale-[0.98]";
+
 /** The one icon size, for a Lucide icon inside a control. */
 export const iconSize = "size-icon flex-none";

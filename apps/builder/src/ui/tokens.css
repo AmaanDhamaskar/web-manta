@@ -22,6 +22,7 @@
   --ui-chrome: #fbfaf9; /* the workspace's side columns and top bar */
   --ui-well: #efeeec; /* an inset area: a segmented track, a disabled control */
   --ui-raised: #ffffff; /* popups that float over the rest */
+  --ui-scrim: rgb(31 31 33 / 32%); /* dims the page behind a dialog; nothing else uses it */
 
   /* Lines: translucent black, for separation. `-strong` is opaque and is for
      an edge a person must see to find a control or its state (a field's edge,

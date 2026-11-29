@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { highlightedItem } from "./classes";
+import { highlightedItem, insetFocusRing } from "./classes";
 import { chosenMark } from "./Segmented";
 
 const uiDirectory = import.meta.dirname;
@@ -70,8 +70,9 @@ function contrast(foreground: string, background: string, under = "surface"): nu
 const text = 4.5;
 const nonText = 3;
 
-// [what, foreground token, background token, the minimum]; translucent backgrounds sit on the surface.
-const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
+// [what, foreground token, background token, the minimum, what a translucent
+// background sits on (the surface unless given)].
+const pairs: ReadonlyArray<readonly [string, string, string, number, string?]> = [
   ["strong text on the surface", "text-strong", "surface", text],
   ["strong text on the canvas", "text-strong", "canvas", text],
   ["strong text on the well", "text-strong", "well", text],
@@ -114,11 +115,81 @@ const pairs: ReadonlyArray<readonly [string, string, string, number]> = [
   ["a success mark on the surface", "success", "surface", nonText],
   ["a success mark on the canvas", "success", "canvas", nonText],
   ["a warning mark on the canvas", "warning", "canvas", nonText],
+
+  // M0-T07: the overlays and the workspace shell.
+  // Popups (menus, popovers, dialogs, messages) are raised surfaces.
+  ["a dialog's or popover's title on the popup", "text-strong", "raised", text],
+  ["a dialog's description and a popover's words on the popup", "text", "raised", text],
+  ["a message's words on its surface", "text-strong", "raised", text],
+  ["a menu item's words on the menu", "text-strong", "raised", text],
+  ["a menu item's icon on the menu", "icon", "raised", nonText],
+  ["a danger menu item's words and icon on the menu", "danger-text", "raised", text],
+  [
+    "an off menu item's words, its reason and a group label on the menu",
+    "text-faint",
+    "raised",
+    text,
+  ],
+  [
+    "an off menu item's icon on the menu (decoration: the words say it is off)",
+    "icon-faint",
+    "raised",
+    3,
+  ],
+  // The item the keyboard or pointer is on, in a menu: highlightedItem.
+  ["the item pointed at in a menu, against the menu", "accent", "raised", nonText],
+  ["words, icon and reason in the item pointed at", "on-accent", "accent", text],
+  // Focus rings on overlays: on the popup's own raised surface. A message draws
+  // its ring inside itself (insetFocusRing), so this is its pair too.
+  ["the focus ring on a popup (dialog, menu, popover)", "focus", "raised", nonText],
+  ["the focus ring inside a message, on its raised surface", "focus", "raised", nonText],
+  // The workspace's columns and top bar are the chrome.
+  ["strong words on the chrome (a panel's title, the top bar)", "text-strong", "chrome", text],
+  ["an icon on the chrome (a panel's fold chevron: open or folded)", "icon", "chrome", nonText],
+  [
+    "an icon button on the chrome (a column's button: open or shut)",
+    "icon",
+    "fill",
+    nonText,
+    "chrome",
+  ],
+  ["an icon button under the pointer, on the chrome", "icon", "fill-hover", nonText, "chrome"],
+  [
+    "a panel's fold control under the pointer: its words",
+    "text-strong",
+    "fill-hover",
+    text,
+    "chrome",
+  ],
+  [
+    "a panel's fold control under the pointer: its chevron",
+    "icon",
+    "fill-hover",
+    nonText,
+    "chrome",
+  ],
+  [
+    "the focus ring on the chrome (a column's button, a tab panel in a column)",
+    "focus",
+    "chrome",
+    nonText,
+  ],
+  [
+    "the inset focus ring on a fold control under the pointer, on the chrome",
+    "focus",
+    "fill-hover",
+    nonText,
+    "chrome",
+  ],
 ];
 
 describe("token contrast", () => {
-  it.each(pairs)("%s meets its minimum", (_what, foreground, background, minimum) => {
-    expect(contrast(foreground, background)).toBeGreaterThanOrEqual(minimum);
+  const cases = pairs.map(
+    ([what, foreground, background, minimum, under]) =>
+      [what, foreground, background, minimum, under] as [string, string, string, number, string?],
+  );
+  it.each(cases)("%s meets its minimum", (_what, foreground, background, minimum, under) => {
+    expect(contrast(foreground, background, under)).toBeGreaterThanOrEqual(minimum);
   });
 
   it("measures the known pairs as published (a check on the measuring itself)", () => {
@@ -151,5 +222,32 @@ describe("the components use the measured tokens", () => {
     const select = readFileSync(path.join(uiDirectory, "Select.tsx"), "utf8");
     expect(select).toContain("highlightedItem");
     expect(select).not.toContain("data-highlighted:bg-fill");
+  });
+
+  it("highlights a menu item the same way, and draws no other highlight", () => {
+    const item = readFileSync(path.join(uiDirectory, "MenuItem.tsx"), "utf8");
+    expect(item).toContain("highlightedItem");
+    expect(item).not.toMatch(/data-highlighted:bg-(?!accent)/u);
+    expect(item).toContain("group-data-highlighted:text-on-accent");
+  });
+
+  it("draws the overlays on the raised surface, focus rings in the focus token", () => {
+    for (const file of ["Dialog.tsx", "Menu.tsx", "Popover.tsx", "ToastStack.tsx"]) {
+      const source = readFileSync(path.join(uiDirectory, file), "utf8");
+      expect(source, file).toContain("bg-raised");
+    }
+    const stack = readFileSync(path.join(uiDirectory, "ToastStack.tsx"), "utf8");
+    expect(stack).toContain("insetFocusRing");
+    expect(stack).not.toMatch(/(?<!inset)\bfocusRing\b/u);
+  });
+
+  it("rings a tab panel and a panel's fold control inside their boxes", () => {
+    expect(insetFocusRing).toContain("focus-visible:outline-focus");
+    for (const file of ["Tabs.tsx", "Panel.tsx"]) {
+      const source = readFileSync(path.join(uiDirectory, file), "utf8");
+      expect(source, file).toContain("insetFocusRing");
+    }
+    const tabs = readFileSync(path.join(uiDirectory, "Tabs.tsx"), "utf8");
+    expect(tabs).not.toMatch(/\bfocusRing\b/u);
   });
 });
