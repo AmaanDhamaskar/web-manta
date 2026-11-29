@@ -57,10 +57,11 @@ Accept:
 Not here: anything new on `BlockDefinition` or the shared values (M1-T06); operations; invariants across nodes; a byte limit on raw input (M1-T04); detecting getters or symbol keys in input.
 
 ### M1-T06 · Block definition additions
-Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Shared value types, Blocks and the registry, Labels and help text), `docs/decisions.md` (entries)
+Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Shared value types, Blocks and the registry, Labels and help text, and the sentences the ten findings below name), `docs/decisions.md` (entries and the two sentences finding 5 and 6 name)
 Depends on: M1-T05
 Parallel: no
 Read first: `docs/site-model.md` in full; `packages/site-model/src/registry.ts` and `src/schema/` as M1-T05 left them; the `docs/decisions.md` entries M1-T01 and M1-T05 added
+Note: starting values for list items and optional fields go through the same read `createRegistry` gives starting content (`readExactly`), because rules on optional fields and list items are otherwise first met when a person adds one.
 Goal: Finish the interface blocks will implement, with the four things M1-T01's review found it lacks, before operations and blocks are written against it.
 Deliver:
 - **A starting value for a new list item and for an optional field being switched on.** "Add an item" in the inspector (M5) and the AI's `insertItem` (M3) both need one, and block schemas carry no defaults. Decide where it lives (on the block definition, or beside the field's label) and have `createRegistry` check that every list and every optional field has one, and that each passes its schema through the same check M1-T05 applies to starting content.
@@ -68,6 +69,17 @@ Deliver:
 - **One allow-list for link addresses.** A pure function that says whether an address is safe to put in a link (web, phone and email addresses; never script), used by the `Link` schema, and exported for the renderer of formatted text (M2), the checks and the exports, so formatted text cannot carry an address a `Link` would refuse.
 - **Shared values for a bare web address and a bare email address.** A contact form's destination and the map and booking embeds (M2) each need an address with no label and no choice of kind; `Link` is the wrong shape and a hand-written pattern in each block is easy to get wrong. Export recognised values built on the same allow-list, which the field check accepts as themselves and the field reader describes, so no block writes its own address pattern.
 - The toy blocks and both fixture sites updated to use all four.
+- **Ten minor findings from M1-T05's review** (the reviewer's words, shortened; each code change needs a test that fails without it):
+  1. `registry.ts`, `createRegistry`: starting content refused for a `-0`, for data that is not plain (a `Map`) or for a cycle is reported as "its defaults are refused by its own schema: …", which is not the reason; a cycle prints a 256-step path; the message ends in "..". Name the real reason, keep the path short, drop the extra full stop.
+  2. `create-registry.test.ts`: "every problem in one message" has no test (keeping only the first problem survives). Add a row with two faulty fields and assert both appear.
+  3. `schema/read-exactly.test.ts`: "an accepted value has been read exactly twice" is tested for `validateSection` only; running the `-0` walk over the caller's value in `parseWith` survives. Add a `parseWith` or `parseSite` test with a getter that throws on its third read.
+  4. `schema/empty-site.test.ts`: the font check could go back to reading `options.brand` and every test would pass. Add a brand whose `type` answers differently, or throws, on its second read.
+  5. `schema/problems.ts` (and `docs/site-model.md`, `docs/decisions.md`): the comment and both documents say a symbol in a path "becomes its description", but the code gives `"Symbol(hidden)"`; cutting the path at a symbol survives. Make code and words agree, and add a test.
+  6. `schema/fields.ts`: the coercion check still reads the writable `.def`, so with `.def` overwritten `z.coerce.number()` passes the field check while Zod still coerces. Read the definition Zod parses with, as the rest of the check does.
+  7. `docs/site-model.md`: "In a value that passes its schema [`-0`] can only be in a number field, so it is that field's problem, named by its label" is not true where the schema holds `z.unknown()` (a section's properties read by `parseSite`). Qualify it.
+  8. `schema/problems.ts`: only the first `-0` is reported, so two take two rounds to fix; and a `-0` inside a key that does not belong is reported twice (the extra key, then the `-0` under it). Report every `-0` that is not under a path that already has a problem.
+  9. `schema/fields.ts`: an author who wrote `z.hex()` or `z.hash()` is told it "is a custom text format (z.stringFormat("hex"))". Word the reason without assuming `z.stringFormat` was written.
+  10. `docs/site-model.md`: still says "every message `explainIssues` writes", a name the document now calls internal. Say "every problem message".
 Accept:
 - A registry whose block lacks a starting value for a list or an optional field, or whose starting value fails or is changed by its schema, is refused when created. Each has a test.
 - The field reader reports each list's starting item and each optional field's starting value; a test builds a new item from it and validates the section.
@@ -76,10 +88,11 @@ Accept:
 - A block field using the shared web-address or email-address value passes the field check, is described as an address, and parses to itself; a hand-written format check is still refused, with a reason that names the shared value.
 - Both fixture sites still parse and satisfy the document's invariants; `npm run verify` passes.
 - `docs/site-model.md` describes all four.
+- Each of the ten findings is closed; those that change code have a test that fails without the change.
 Not here: operations, invariants across nodes, a renderer for formatted text, product blocks.
 
 ### M1-T02 · Operations and inverses
-Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality), `docs/decisions.md` (entries)
+Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/ids.ts` (the ref mapper's `resolve`, see below), `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality), `docs/decisions.md` (entries)
 Depends on: M1-T01, M1-T05, M1-T06
 Parallel: no
 Read first: `docs/site-model.md` (Operations, Scope and locality)
@@ -93,6 +106,7 @@ Deliver:
 - **The shared header and footer.** `addSection` takes a page id only. A separate operation replaces the header or the footer, validated with the block's placement. Removing, moving or duplicating a shared section is rejected with a plain message; decide and document whether one may be hidden.
 - **What `setLayout` keeps.** A property is shared when its key exists in both layouts' shapes and its value passes the new layout's field; every other property takes the new layout's starting value. The inverse restores the earlier content exactly.
 - **Unconfirmed facts stay true.** Item operations shift the facts that point into the list; removing a value (an item, a section, a property a new layout lacks) removes the facts under it; every inverse restores them. An owner's edit at or above a fact's path clears the fact, as `docs/site-model.md` says; an AI edit does not.
+- **Reading an operation never throws.** An operation arrives from a model or a request and can hold a whole section. It is read through the package's guarded readers (`parseWith`, `validateSection`), and a ref mapper's `resolve`, which walks an operation before any schema has read it, returns a plain error for input that throws when read (a getter, a proxy) and for input that is not plain data. Paths handed to `describeFieldAt` and `labelAlong` are ones `pathSchema` has accepted. A `-0` in an operation's value is refused by the readers as an ordinary problem; do not convert it here.
 - **Absent means absent.** Optional keys are deleted, never written as `undefined` (the schemas use exact optional properties), so an undo is strictly equal to the original.
 Accept:
 - For every operation type: a test that applies it, applies the inverse, and gets a site deeply equal to the original.
@@ -102,6 +116,7 @@ Accept:
 - Round-trip tests compare with strict equality (`toStrictEqual`), which a key holding `undefined` fails; one test proves that a result with such a key would fail.
 - Applying the same operation twice to equal sites gives strictly equal results (no id, time or order differs).
 - For each rule above about shared sections, layouts and facts: a test, including the inverse.
+- `applyOp`, `touches` and `resolve` return a plain error, never an exception, for an operation whose value throws when read; tested.
 Not here: grouping operations, invariants across the whole site, persistence.
 
 ### M1-T03 · Transactions, history, invariants

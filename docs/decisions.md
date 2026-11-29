@@ -14,6 +14,16 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M1-T05 approved in its first round; answers to its three questions
+Decided by: orchestrator
+Choice: M1-T05 (a registry that refuses faulty definitions) was approved in review round one and committed as `8e8a21a`. The reviewer found no blocker and nothing major, and ten minor points (document sentences that are not exactly true, and documented behaviour no test pins); they are written into M1-T06, the next task, which owns the same files. The implementer asked three things; the answers:
+- **A choice written as `[value, label]` pairs is accepted.** JavaScript sorts an object's whole-number-like keys and Zod's enum sorts them again, so an object cannot carry the written order; `choice()` throws on such a key and points to the pairs form. The alternative was to forbid whole-number values in a choice, which a "columns: 2, 3, 4" choice needs.
+- **Guarding a ref mapper's `resolve` is M1-T02's**, with `ids.ts` added to its owned paths: `resolve` walks an operation before any schema has read it.
+- **Two refusals added beyond the task's list stay**: a placement that is not header, footer or page, and a layout schema that is not a group of fields.
+Notes for later milestones went into their task files: M2 (definitions are checked once, so the catalogue freezes them; block tests validate a full sample), M3 (the written order of a choice is in the `order` keyword; turn a model's `-0` into `0`), M4 (a number editor turns `-0` into `0`).
+Why: Each answer keeps the task's goal (only refusals that were missing) while letting a block say what it needs. The minor points go to the next task that owns the files, not into a second round for a task that passed.
+Rules out: nothing.
+
 ## 2026-11-29 · `createRegistry` refuses a faulty definition: the field check, and starting content read for real
 Decided by: M1-T05
 Choice: `createRegistry` runs `findFieldProblems` on every layout and throws if it reports anything, listing every problem in one message that names the block, the layout and the field (`Block "hero", layout "split": field "items[].title" has no label; …`; a problem with the whole schema reads "the schema …"). It then calls `defaults(layout)` and reads the result with `readExactly`, the same read `validateSection` gives a section's properties, so starting content its own schema rejects (each problem's path and code listed), content that changes when read, a `-0`, input that is not plain data, and a rule or rule's message that throws are refused at start-up. A `defaults()` that throws, or a schema that throws while the field check reads it, is rethrown with the block and layout named. Two refusals that were missing are added on the way: a placement that is not `header`, `footer` or `page`, and a layout schema that is not a group (`findFieldProblems` reports a whole schema that is not a strict object of fields, which a `PropsSchema`-typed `linkSchema` would otherwise pass). `findFieldProblems` also reports a group with a field under a symbol key: Zod 4.6.7 parses symbol keys of a shape, but no panel, path or label reaches them. Tests that need a faulty schema to reach `validateSection` (the run-time backstop) build a registry object by hand and say so.

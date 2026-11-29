@@ -13,6 +13,7 @@ Read `docs/harness.md` before any task here. Two rules decide most reviews in th
 > - Workspace packages are TypeScript source with extensionless imports; plain `node` cannot run them. The eval runner (M3-T07) runs through a TypeScript runner and replaces the stub `scripts/eval.mjs`.
 > - Next.js loads env files only from `apps/builder`; M3-T06 loads the repository-root `.env.local` explicitly ("Keys file lives at the repository root").
 > - **The build sessions export `LIVE=1` and both `LIVE_*_API_KEY` values.** `npm run test` and `npm run verify` must never reach a live model, whatever the environment holds: live tests live in their own files, excluded from the default Vitest run, and are started only by an explicit command (`npm run test:live`, or `npm run eval -- --provider anthropic|openai`), which also requires `LIVE=1`. See `docs/decisions.md`, "Live checks are a separate command".
+> - **From M1-T05's review.** In `toLabelledJsonSchema` a choice's `enum` is in Zod's order (whole-number-like values sorted); the order the block wrote is in the `order` keyword, and the catalogue shown to a model uses that. `-0` is refused by the site model with "isn't filled in correctly": turn a model's `-0` into `0` before building an operation, or the repair loop can circle on it.
 
 ---
 
