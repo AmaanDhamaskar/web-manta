@@ -1,0 +1,125 @@
+/*
+ * Provisional builder tokens for the /dev/stageshow check page only (M0-T04).
+ *
+ * M0-T05 replaces this file with the shared token file and chooses the real
+ * accent. Everything here is scoped under `.dev-stageshow`, the page's root
+ * element, so nothing leaks into the rest of the app.
+ *
+ * Two parts:
+ *   1. `--ui-*` values: the defaults from docs/ui-guidelines.md section 2, with
+ *      a neutral graphite standing in for the accent until it is chosen.
+ *   2. The mapping of `--ui-*` onto the Stageshow kit's `--ss-*` tokens, set on
+ *      every stage inside the page, as the skill's references/looks.md
+ *      describes. The kit's own values live in `@layer stageshow`; these rules
+ *      are unlayered, so they win without `!important`.
+ */
+
+.dev-stageshow {
+  /* Surfaces: warm grays, white surface */
+  --ui-canvas: #f6f5f4;
+  --ui-surface: #ffffff;
+  --ui-chrome: #ffffff;
+  --ui-well: #efeeec;
+  --ui-raised: #ffffff;
+
+  /* Lines: translucent black */
+  --ui-line: rgb(0 0 0 / 7%);
+  --ui-line-faint: rgb(0 0 0 / 4%);
+
+  /* Text: three grays, each at least 4.5:1 on the surface and the canvas */
+  --ui-text-strong: #262628;
+  --ui-text: #636368;
+  --ui-text-faint: #6f6f74;
+
+  /* Icons: opaque grays */
+  --ui-icon: #6b6b70;
+  --ui-icon-faint: #b8b8bc;
+
+  /* Accent: a neutral placeholder. M0-T05 chooses and records the real one. */
+  --ui-accent: #3f3f44;
+  --ui-accent-soft: rgb(63 63 68 / 8%);
+  --ui-accent-text: #3f3f44;
+
+  /* Status: green, red, amber */
+  --ui-success: #22c55e;
+  --ui-success-soft: rgb(34 197 94 / 12%);
+  --ui-success-text: #15803d;
+  --ui-danger: #ef4444;
+  --ui-danger-soft: rgb(239 68 68 / 10%);
+  --ui-danger-text: #b91c1c;
+  --ui-warning: #f59e0b;
+  --ui-warning-soft: rgb(245 158 11 / 14%);
+  --ui-warning-text: #b45309;
+
+  /* Type: the system stack */
+  --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Shape, in px */
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 8px;
+  --ui-radius-lg: 10px;
+  --ui-radius-window: 12px;
+  --ui-radius-pill: 999px;
+
+  /* Density, in px */
+  --ui-control: 34px;
+  --ui-row: 26px;
+
+  /* Shadow: soft and long, never hard */
+  --ui-shadow-card: 0 1px 2px rgb(0 0 0 / 4%);
+  --ui-shadow-float:
+    0 0 0 1px rgb(0 0 0 / 8%), 0 4px 16px rgb(0 0 0 / 12%), 0 12px 32px rgb(0 0 0 / 8%);
+  --ui-shadow-window: 0 0 0 1px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
+}
+
+.dev-stageshow .ss-stage {
+  --ss-canvas: var(--ui-canvas);
+  --ss-surface: var(--ui-surface);
+  --ss-chrome: var(--ui-chrome);
+  --ss-well: var(--ui-well);
+  --ss-raised: var(--ui-raised);
+
+  --ss-line: var(--ui-line);
+  --ss-line-faint: var(--ui-line-faint);
+
+  --ss-text-strong: var(--ui-text-strong);
+  --ss-text: var(--ui-text);
+  --ss-text-faint: var(--ui-text-faint);
+
+  --ss-icon: var(--ui-icon);
+  --ss-icon-faint: var(--ui-icon-faint);
+
+  /* One accent: the gradient's second stop is the accent too, so the kit's
+     default second stop never brings in a second colour */
+  --ss-accent: var(--ui-accent);
+  --ss-accent-2: var(--ui-accent);
+  --ss-accent-soft: var(--ui-accent-soft);
+  --ss-accent-text: var(--ui-accent-text);
+
+  --ss-success: var(--ui-success);
+  --ss-success-soft: var(--ui-success-soft);
+  --ss-success-text: var(--ui-success-text);
+  --ss-danger: var(--ui-danger);
+  --ss-danger-soft: var(--ui-danger-soft);
+  --ss-danger-text: var(--ui-danger-text);
+  --ss-warning: var(--ui-warning);
+  --ss-warning-soft: var(--ui-warning-soft);
+  --ss-warning-text: var(--ui-warning-text);
+
+  --ss-font: var(--ui-font);
+  --ss-mono: var(--ui-mono);
+
+  --ss-radius-sm: var(--ui-radius-sm);
+  --ss-radius-md: var(--ui-radius-md);
+  --ss-radius-lg: var(--ui-radius-lg);
+  --ss-radius-window: var(--ui-radius-window);
+  --ss-radius-pill: var(--ui-radius-pill);
+
+  --ss-control: var(--ui-control);
+  --ss-row: var(--ui-row);
+
+  --ss-shadow-card: var(--ui-shadow-card);
+  --ss-shadow-float: var(--ui-shadow-float);
+  --ss-shadow-window: var(--ui-shadow-window);
+}

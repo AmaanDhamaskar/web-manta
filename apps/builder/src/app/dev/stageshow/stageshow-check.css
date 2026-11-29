@@ -1,0 +1,67 @@
+/*
+ * The check scene: a feature card with the window pinned at the top and bled
+ * off the bottom (the skill's "pinned, bottom bleed" layout, after its
+ * static-card example). Every rule is nested under the Stage's own class.
+ */
+.dev-stageshow-scene {
+  & .ss-stage {
+    --gutter: 32px;
+    overflow: hidden;
+    border-radius: 16px;
+    background: var(--ss-well);
+  }
+
+  & [data-layout="compact"] {
+    --gutter: 20px;
+  }
+
+  /* Inset a gutter at the top and both sides; about a quarter of it runs off the bottom */
+  & .dev-stageshow-window {
+    position: absolute;
+    top: var(--gutter);
+    left: var(--gutter);
+    right: var(--gutter);
+    height: 400px;
+    box-shadow: var(--ss-shadow-hero);
+  }
+
+  & [data-layout="compact"] .dev-stageshow-window {
+    height: 340px;
+  }
+
+  & .dev-stageshow-pages {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 8px;
+  }
+
+  & .dev-stageshow-page {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--ss-text);
+  }
+
+  & .ss-row[data-selected] .dev-stageshow-page {
+    font-weight: 600;
+    color: var(--ss-text-strong);
+  }
+
+  & .dev-stageshow-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 4px;
+  }
+
+  & .dev-stageshow-sections .ss-row[data-selected] {
+    background: var(--ss-accent-soft);
+  }
+
+  & .dev-stageshow-section {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--ss-text-strong);
+  }
+}
