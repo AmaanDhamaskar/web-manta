@@ -27,9 +27,10 @@ const sections: ReadonlyArray<{ name?: string; bar: number; selected?: boolean }
 ];
 
 /**
- * One still Stage with one Window, styled by the page's provisional builder
- * tokens (tokens.css). It checks that the Stageshow kit renders in this app;
- * it is not part of the product.
+ * One still Stage with one Window, styled by the builder's shared tokens
+ * (src/ui/tokens.css, mapped onto the kit by src/ui/stageshow-look.css).
+ * It checks that the Stageshow kit renders in this app; it is not part of the
+ * product.
  */
 export function StageshowCheck() {
   return (

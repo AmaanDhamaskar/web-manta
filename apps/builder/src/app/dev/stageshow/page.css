@@ -1,4 +1,4 @@
-/* The check page's own frame, scoped under its root element. M0-T05 brings the global styles. */
+/* The check page's own frame, scoped under its root element, on the builder's shared tokens. */
 .dev-stageshow {
   box-sizing: border-box;
   max-width: 752px;
@@ -10,19 +10,14 @@
 
 .dev-stageshow-title {
   margin: 0;
-  font-size: 15px;
-  line-height: 20px;
+  font-size: var(--ui-type-large);
+  line-height: var(--ui-type-large-leading);
   font-weight: 600;
 }
 
 .dev-stageshow-lede {
   margin: 4px 0 24px;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--ui-type-body);
+  line-height: var(--ui-type-body-leading);
   color: var(--ui-text);
-}
-
-/* Until M0-T05's global styles exist, drop the browser's body margin on this page only. */
-body:has(> .dev-stageshow) {
-  margin: 0;
 }

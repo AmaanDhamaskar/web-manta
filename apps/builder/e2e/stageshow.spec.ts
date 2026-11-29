@@ -14,10 +14,11 @@ test("the Stageshow check page shows one stage with one window", async ({ page }
   await expect(appWindow).toBeVisible();
   await expect(appWindow.getByText("Welcome banner")).toBeVisible();
 
-  // The page's provisional builder tokens reach the kit: the placeholder accent
-  // (the kit's own default is #3b82f6) and its gradient stop (the kit's is #8b5cf6).
-  await expect(stage).toHaveCSS("--ss-accent", "#3f3f44");
-  await expect(stage).toHaveCSS("--ss-accent-2", "#3f3f44");
+  // The builder's shared tokens reach the kit through src/ui/stageshow-look.css:
+  // the builder's accent (the kit's own default is #3b82f6) and its gradient
+  // stop (the kit's is #8b5cf6).
+  await expect(stage).toHaveCSS("--ss-accent", "#2a5bd7");
+  await expect(stage).toHaveCSS("--ss-accent-2", "#2a5bd7");
 });
 
 test("the Stageshow check page uses the compact design on a phone", async ({ page }) => {

@@ -1,0 +1,36 @@
+/*
+ * The builder's global styles: Tailwind, the interface tokens and the base
+ * rules for the builder's own pages. Imported by the root layout only.
+ *
+ * The owner's site is rendered later in a preview route that must not get any
+ * of this. That route gets its own root layout (a route group with its own
+ * <html> and <body>) that simply does not import this file.
+ */
+
+/* Cascade layer order, declared before anything else loads: Tailwind's layers,
+   then the Stageshow kit's. The kit's rules sit in `@layer stageshow` and its
+   host-CSS guards hand properties back to the layers with `revert-layer`, so
+   the kit must come after `base`, where Tailwind's reset lives; otherwise the
+   reset's margins, padding and borders would win inside a stage. */
+@layer theme, base, components, utilities, stageshow;
+
+@import "tailwindcss";
+
+@import "../ui/tokens.css";
+@import "../ui/theme.css";
+@import "../ui/stageshow-look.css";
+
+@layer base {
+  body {
+    /* Base UI positions some popups against the body (iOS Safari 26 and later) */
+    position: relative;
+    min-height: 100dvh;
+    background-color: var(--ui-canvas);
+    color: var(--ui-text-strong);
+    font-family: var(--ui-font);
+    font-size: var(--ui-type-body);
+    line-height: var(--ui-type-body-leading);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
