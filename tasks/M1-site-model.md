@@ -41,12 +41,17 @@ Deliver:
 - **A way to say a picture is decorative.** `Image.alt` may be empty only for a decorative picture, and the missing-description check (M6, scenario S5) must tell "decorative" from "forgotten". Decide how a block or a value says so, and what the model keeps.
 - **No registry with a faulty definition can exist.** `createRegistry` runs `findFieldProblems` on every layout and refuses a block with an unlabelled, unbounded or value-changing field, with a message that names the block, the layout and the field.
 - **One allow-list for link addresses.** A pure function that says whether an address is safe to put in a link (web, phone and email addresses; never script), used by the `Link` schema, and exported for the renderer of formatted text (M2), the checks and the exports, so formatted text cannot carry an address a `Link` would refuse.
+- **Shared values for a bare web address and a bare email address.** A contact form's destination and the map and booking embeds (M2) each need an address with no label and no choice of kind; `Link` is the wrong shape and a hand-written pattern in each block is easy to get wrong. Export recognised values built on the same allow-list, which the field check accepts as themselves and the field reader describes, so no block writes its own address pattern.
+- **A registry is checked with real values, not only by reading its schemas.** When a registry is created, each layout's starting content and starting items are validated through the same check `validateSection` applies, so a definition that changes or rejects its own starting content, or whose rule throws, is refused at start-up and not when a person first adds the section.
+- **Small holes the M1-T01 reviews left in the field check:** a number field refuses `-0` (saving and reloading turns it into `0`); a string-like kind the check does not recognise is refused, as unknown checks are; a choice whose values look like whole numbers keeps the order it was written in.
 - The toy blocks and both fixture sites updated to use all four.
 Accept:
 - A registry whose block lacks a starting value for a list, or whose starting value fails the schema, is refused; so is one with each kind of field problem. Each has a test.
 - The field reader reports each list's starting item and each optional field's starting value; a test builds a new item from it and validates the section.
 - A decorative picture with an empty description validates; a non-decorative one with an empty description is reported by a function the checks can call. Both tested.
 - The address allow-list has accept and reject tables, including script and data addresses in mixed case and with leading whitespace or control characters.
+- A block field using the shared web-address or email-address value passes the field check, is described as an address, and parses to itself; a hand-written format check is still refused, with a reason that names the shared value.
+- A registry whose starting content changes when read, or whose rule throws, is refused when created. `-0`, an unknown string-like kind and the order of number-like choices each have a test.
 - Both fixture sites still parse and satisfy the document's invariants; `npm run verify` passes.
 - `docs/site-model.md` describes all four.
 Not here: operations, invariants across nodes, a renderer for formatted text, product blocks.
