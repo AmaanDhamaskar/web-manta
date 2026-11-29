@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · An accepted operation does the same thing whoever sends it
+Decided by: orchestrator
+Choice: The actor passed to `applyOp` decides only what is **refused** (an AI's change to a locked look, an AI confirming a fact). It never changes what an accepted operation does. So "an owner's edit clears the flag on the text it edits" is not done inside `applyOp` by looking at the actor: M1-T09 exports a pure function that returns the `confirmFact` operations for the facts an edit covers, and M1-T03's `applyTransaction` adds them to an owner's transaction as operations of their own.
+Why: Undo and redo replay operations as the owner (decided with M1-T02). If an edit cleared facts only when the owner sent it, undoing an AI's edit would replay its inverse as the owner and clear a flag the AI's edit had left, and the site after undo would not be the site before the edit. With the clearing written into the transaction as operations, every replay is exact, the history shows what happened, and the browser's working copy and the server cannot disagree.
+Rules out: any other effect that depends on the actor inside `applyOp`. Revisit if a later rule needs one; it would have to be made explicit in the same way.
+
 ## 2026-11-29 · M1-T02 approved in its first round; answers to its five questions
 Decided by: orchestrator
 Choice: M1-T02 (operations on the site, its pages and its sections) was approved in review round one and committed as `7aab7a8`. The reviewer ran about 4,600 random sequences of operations and undid each exactly, and found no blocker and nothing major; its six minor points are written into M1-T09, which owns the same files. The implementer's questions, answered:
