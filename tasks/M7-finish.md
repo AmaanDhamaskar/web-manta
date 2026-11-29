@@ -2,6 +2,15 @@
 
 **Outcome:** the v0 harness passes every acceptance scenario, holds up when things go wrong, speaks plainly throughout, and is handed over with a report and a list of what comes next.
 
+> **Carried forward from M0** (see `docs/decisions.md`, "Agent skills installed" and "Notes from the M0-T04 review"):
+> - The kit lives in `apps/builder/src/stageshow/kit/` and must be used from a `"use client"` component. Scenes are built in the app, never inside `.claude/skills/stageshow/`, and nothing is installed there. Where the skill and this project's rules disagree, the rules win.
+> - No other company's marks or interfaces: `kit/brands` is not in the copy, and `BrandMark` takes only this product's own artwork.
+> - **Filming needs a decision before M7-T01 starts.** `film.mjs --gate` needs `playwright-core` and a Chrome, and writes `shots/` under the current directory. Lint allows Playwright only in two files, so the filming scripts cannot be copied beside the kit. Likely answer: run them from a scratch install outside the repository with `CHROME_PATH` at the pre-installed Chromium and `--out` outside the repository; settle it in the M7-T01 brief and record it.
+> - An illustrative stage is decorative or labelled: hide it from assistive technology or give it `role="img"` with a label. The kit's `Button` is a non-focusable `role="button"`.
+> - The skill's gold examples log `[stageshow]` warnings in development ("selection drift", "loop seam") even unmodified. The shared browser-test fixture fails on console errors only, so "no console warnings" needs its own check.
+> - `stage.tsx`'s script and playback path, `Follow`, `Count` and `Swap`'s ref were changed to pass lint and have no test here; the first animated scene is their first real use. Compare against `.claude/skills/stageshow/kit/` if anything moves wrongly.
+> - Decide whether `/dev/*` pages stay reachable in a production build.
+
 ---
 
 ### M7-T01 · Home demo, empty states, pack cards

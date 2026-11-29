@@ -74,24 +74,44 @@ Accept:
 - `npm run verify` passes with the kit included (fix type or lint problems in the copied kit forward; it is MIT-licensed and meant to be copied).
 Not here: building the home-screen demo (that is M7-T01).
 
-### M0-T05 · UI tokens, base components, shell
-Owns: `apps/builder/src/ui/**`, `apps/builder/src/app/globals.css`, `apps/builder/src/app/layout.tsx`, `apps/builder/src/app/dev/ui/**`, Tailwind configuration, `docs/decisions.md` (entries)
-Depends on: M0-T02, M0-T04
+### M0-T05 · UI tokens, Tailwind and form controls
+Owns: `apps/builder/src/ui/**`, `apps/builder/src/app/globals.css`, `apps/builder/src/app/layout.tsx`, `apps/builder/src/app/dev/ui/**`, `apps/builder/src/app/dev/stageshow/**` (moving it onto the shared tokens), Tailwind and PostCSS configuration, `apps/builder/package.json` (dependencies), `package-lock.json`, `apps/builder/e2e/ui.spec.ts`, `apps/builder/e2e/test.ts` (an accessibility-scan helper only), `docs/decisions.md` (entries)
+Depends on: M0-T02, M0-T04, M0-T06
 Parallel: no
-Read first: `docs/ui-guidelines.md` in full; the installed Stageshow `references/craft.md` and `references/looks.md`
-Goal: The builder's visual foundation: tokens, base components, and the empty three-panel workspace.
+Read first: `docs/ui-guidelines.md` in full; the installed Stageshow `references/craft.md` and `references/looks.md`; `apps/builder/src/stageshow/README.md`; the `docs/decisions.md` entry "Agent skills installed"
+Goal: The builder's visual foundation: the tokens, Tailwind bound to them, and the controls every screen uses.
 Deliver:
-- The `--ui-*` tokens from the guidelines as CSS variables, light theme, with the mapping to `--ss-*` in one file. Tailwind bound to those variables (no raw colour or radius values in components).
+- The `--ui-*` tokens from the guidelines as CSS variables, light theme, with the mapping to `--ss-*` in one file. Tailwind bound to those variables (no raw colour or radius values in components). `/dev/stageshow` uses the shared tokens; its provisional `tokens.css` and the page's `body:has()` rule are gone.
 - Choose one headless primitives library and one accent colour; record both, with reasons, in `docs/decisions.md`.
-- Components: `Button` (primary, quiet, danger; with icon; loading), `IconButton` (with tooltip), `Field`, `TextArea`, `Select`, `Switch`, `Segmented`, `Tabs`, `Panel`, `Dialog`, `Menu`, `Popover`, `Tooltip`, `Toast`, `Badge`, and `Progress` (a line of words that changes with the work; there is no bare spinner). Each with focus styles and reduced-motion behaviour.
-- `WorkspaceShell`: top bar, chat column, canvas area, inspector column, with placeholder content, collapsing panels.
-- `/dev/ui`: a gallery of every component in every state, and the shell.
+- Components: `Button` (primary, quiet, danger; with icon; loading), `IconButton` (with tooltip), `Tooltip`, `Field`, `TextArea`, `Select`, `Switch`, `Segmented`, `Tabs`, `Badge`, and `Progress` (a line of words that changes with the work; there is no bare spinner). Each with focus styles and reduced-motion behaviour.
+- `/dev/ui`: a gallery of every component in this task, in every state.
+- An accessibility-scan helper for browser tests, exported from `apps/builder/e2e/test.ts`, so specs can scan a page without importing Playwright or the scanner themselves.
 Accept:
 - Screenshots of `/dev/ui` at 1440 and 390 wide, in the report, reviewed against sections 2 to 6 of the guidelines.
 - An automated accessibility scan of `/dev/ui` reports no violations; every component is operable by keyboard (a Playwright test tabs through the gallery and activates each).
-- No component file contains a hex colour, an `rgb(` value or a pixel radius outside the token file (a test greps for them).
+- No component file contains a hex colour, an `rgb(` value or a pixel radius outside the token file (a test greps for them; the copied Stageshow kit is outside its scope).
 - With reduced motion emulated, no element animates position.
-Not here: the editor, the canvas, any data.
+- Every text and control colour meets WCAG AA against its real background (the scan covers it; the report lists the token pairs and their ratios).
+- `/dev/stageshow` still renders with no console errors or warnings, on the shared tokens.
+Not here: `Panel`, `Dialog`, `Menu`, `Popover`, `Toast` and the workspace shell (M0-T07); the editor, the canvas, any data.
+
+### M0-T07 · Overlays and the workspace shell
+Owns: `apps/builder/src/ui/**`, `apps/builder/src/app/dev/ui/**`, `apps/builder/package.json` (dependencies), `package-lock.json`, `apps/builder/e2e/ui.spec.ts`, `apps/builder/e2e/shell.spec.ts`, `docs/decisions.md` (entries)
+Depends on: M0-T05
+Parallel: no
+Read first: `docs/ui-guidelines.md` in full (sections 6, 7 and 10 especially); the token file and components M0-T05 built; the `docs/decisions.md` entries M0-T05 added
+Goal: The layered components and the empty three-panel workspace, on the foundation M0-T05 laid.
+Deliver:
+- Components: `Panel`, `Dialog`, `Menu`, `Popover`, `Toast`. Each with focus styles and reduced-motion behaviour, built on the headless library and tokens M0-T05 chose. Dialogs trap focus and return it.
+- `WorkspaceShell`: top bar, chat column, canvas area, inspector column, with placeholder content, collapsing panels. The canvas never drops below 60% of the width on a laptop.
+- `/dev/ui` completed: every component from both tasks in every state, and the shell.
+Accept:
+- Screenshots of `/dev/ui` and of the shell at 1440 and 390 wide, in the report, reviewed against sections 2 to 7 of the guidelines.
+- An automated accessibility scan of `/dev/ui`, with each overlay open in turn, reports no violations; every component is operable by keyboard (a Playwright test tabs through the gallery and activates each, and checks that a dialog traps focus and returns it to the control that opened it).
+- No component file contains a hex colour, an `rgb(` value or a pixel radius outside the token file (the test from M0-T05 covers the new files).
+- With reduced motion emulated, no element animates position.
+- At 1440 wide with both side panels open, the canvas area is at least 60% of the window's width; at 390 wide nothing overflows sideways and every panel can be reached.
+Not here: the editor, the canvas, any data; changes to M0-T05's components beyond fixes this task needs, each stated in the report.
 
 ### M0-T06 · Boundary guard hardening
 Owns: `eslint.config.*`, `tooling/**`, `vitest.*`, root `package.json` scripts, root and workspace `package.json` dev dependencies, `package-lock.json`, `docs/architecture.md` (Repository layout only)

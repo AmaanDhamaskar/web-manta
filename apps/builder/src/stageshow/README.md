@@ -70,8 +70,11 @@ Values the kit read from or wrote to refs during render now do one of two things
 `Button`, `Popover`, `Collapse`, `Fly`, `Bubble`, `Roll` and `Swap` (16 tests). The same
 tests were run against the unmodified kit and pass there too. It does not cover the changes
 in `stage.tsx` (latest-value refs, the placing reset), `motion/Follow.tsx` or
-`motion/Count.tsx`, nor `Swap`'s `swapping` ref; those were checked only through the
-`/dev/stageshow` page and its browser test.
+`motion/Count.tsx`, nor `Swap`'s `swapping` ref. Of those, only the `stage.tsx` changes run
+on the `/dev/stageshow` page, and its browser test never switches between the wide and
+compact layouts; `Follow`, `Count` and `Swap`'s ref are not checked by anything in this
+repository. A review compared all of them with the original kit frame by frame on nine of
+the skill's examples (see `docs/decisions.md`); repeat that comparison when updating the kit.
 
 **Lint disables left in place, each with its reason in the comment:**
 

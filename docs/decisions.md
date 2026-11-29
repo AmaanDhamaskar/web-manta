@@ -14,12 +14,28 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M0-T05 split into two tasks before it starts
+Decided by: orchestrator
+Choice: The last M0 task (tokens, Tailwind, sixteen components, the workspace shell and a gallery) is now two: **M0-T05 · UI tokens, Tailwind and form controls** and **M0-T07 · Overlays and the workspace shell**. Nothing is dropped; every Deliver and Accept item of the original is in one of the two.
+Why: M0-T02 used all three review rounds. `docs/process.md` stops the build if a second task in the same milestone does the same. One review of sixteen components plus a shell is the likeliest place for that to happen; two smaller reviews each get their own rounds, and the token file and control conventions are settled and reviewed before the overlays are built on them.
+Rules out: nothing. Costs one more implementer and reviewer cycle.
+
+## 2026-11-29 · Notes from the M0-T04 review
+Decided by: orchestrator
+Choice:
+- **The copied Stageshow kit is exempt from "one component per file".** It is third-party code kept close to its source so it can be updated (`apps/builder/src/stageshow/README.md`). The rule applies to this project's own components.
+- **Third-party artwork inside the installed skill.** `.claude/skills/stageshow/` is committed exactly as installed, as the task asks, and it contains other companies' app icons and brand marks (`assets/app-icons.ts`, `kit/brands/`), which the skill's own `NOTICE.md` says are not covered by its MIT licence. None of it is under `apps/` or in anything the product ships. The repository is private today. **If the repository is ever made public, decide first whether to keep those files in it.** This is flagged for the person in the M0 report.
+- **`/dev/*` pages are part of the production build** (static routes). Accepted for v0, which runs on the owner's machine; M7 decides whether they stay reachable in a production build.
+- **Use `localhost`, not `127.0.0.1`, for the dev server.** Next.js 16 blocks its dev assets for other origins, so a page opened at `127.0.0.1:3000` fails to hydrate.
+- **`docs/harness.md` no longer says to install the AI SDK skill;** it points to the installed copy and to the rule that the project's rules win.
+- **After any browser-test run, check no Next.js server is left** (`pgrep -af next-server`). Outside CI, Playwright reuses a server already on port 3100, so a leftover one makes the tests run against an old build.
+
 ## 2026-11-28 · Agent skills installed; Stageshow kit copied into the app (M0-T04)
 Decided by: M0-T04
 Choice:
 - **Installer:** `skills` 1.9.1 (the newest on this date), run from the repository root with `DISABLE_TELEMETRY=1 DO_NOT_TRACK=1`: `npx --yes skills@1.9.1 add benjitaylor/skills --skill stageshow --agent claude-code --copy -y` and `npx --yes skills@1.9.1 add vercel/ai --skill ai-sdk --agent claude-code --copy -y`. Only `stageshow` and `ai-sdk` are installed (`vercel/ai` offers 13 skills; the migration skill and the rest are not needed).
 - **Where they landed:** `.claude/skills/stageshow/` (372 files, identical to the source folder) and `.claude/skills/ai-sdk/SKILL.md`, as copies, plus `skills-lock.json` at the root. Nothing else was written. Source commits, from the lock file: `benjitaylor/skills` `299140fafd08df55a9c234e610c3f64af3f45531` (Stageshow 1.1.1), `vercel/ai` `3435be9d27ae7f7f48b896151d0cf9a7f9e53b55`. The installed files are left exactly as installed (ESLint and Prettier ignore `.claude/`).
-- **The kit** is copied to `apps/builder/src/stageshow/kit/` without `kit/brands/` (and nothing imports `assets/app-icons.ts`), with the skill's `LICENSE` and `NOTICE.md` beside it. It is held to the app's TypeScript and lint rules; the changes, the 10 lint disables added (each with its reason) and how to repeat the copy are in `apps/builder/src/stageshow/README.md`. `BrandMark` keeps only caller-supplied artwork. Parts that wrote refs during render now hold the value in state or write the ref after commit; `apps/builder/src/stageshow/kit-changes.test.tsx` pins their behaviour and passes against the unmodified kit too.
+- **The kit** is copied to `apps/builder/src/stageshow/kit/` without `kit/brands/` (and nothing imports `assets/app-icons.ts`), with the skill's `LICENSE` and `NOTICE.md` beside it. It is held to the app's TypeScript and lint rules; the changes, the 10 lint disables added (each with its reason) and how to repeat the copy are in `apps/builder/src/stageshow/README.md`. `BrandMark` keeps only caller-supplied artwork. Parts that wrote refs during render now hold the value in state or write the ref after commit; `apps/builder/src/stageshow/kit-changes.test.tsx` pins the behaviour of the parts that hold the value in state (it passes against the unmodified kit too). The parts that now write a ref after commit (`stage.tsx`, `Follow`, `Count`, `Swap`'s ref) have no test in this repository; a reviewer compared them with the original kit frame by frame on nine of the skill's examples and found no difference beyond run-to-run noise.
 - **Dependency:** `lucide-react` 1.83.0 (the skill's own playground pins 0.468.0; every icon the kit imports exists in 1.x, peer range includes React 19, no install warnings). The kit needs no motion library.
 - **Provisional tokens:** `apps/builder/src/app/dev/stageshow/tokens.css` defines `--ui-*` values from `docs/ui-guidelines.md` section 2 and maps them onto the kit's `--ss-*`, scoped under the check page's root class. The accent is a neutral graphite placeholder; `--ss-accent-2` maps to the accent so the kit's default purple second stop never shows. M0-T05 replaces this file with the shared token file and chooses the accent.
 Why: The task asks for both skills at project scope, committed, and for the kit to run in this app under its rules.
@@ -30,7 +46,7 @@ Watch for: the installed skills give agents instructions that clash with this pr
   - Client-side use with `useChat` and `@ai-sdk/react`. Lint blocks every `@ai-sdk/*` import in the app; the app reaches a model only through `@builder/harness` and its API routes.
   - AI SDK DevTools, which records requests, responses, tool calls and token usage. Here runs are recorded only by the harness (`runs.jsonl`, `docs/harness.md`), and keys and raw provider text are never logged unscrubbed (CLAUDE.md rule 6).
   - The Vercel AI Gateway with `provider/model` strings and an `AI_GATEWAY_API_KEY`. Ruled out: providers are created with explicit keys and gateway-style strings are not used ("The AI SDK, behind our own interface").
-  - Fetch the model list with `curl` from `ai-gateway.vercel.sh`, and search `ai-sdk.dev` online. Model ids come from each provider's own models documentation and are recorded in this file (`docs/harness.md`); no live call is made unless a task says so and `LIVE=1` is set.
+  - Fetch the model list with `curl` from `ai-gateway.vercel.sh`. Model ids come from each provider's own models documentation and are recorded in this file (`docs/harness.md`), never from the gateway's list; no live call is made unless a task says so and `LIVE=1` is set. Reading the AI SDK's own documentation, online or in `node_modules/ai/docs/`, is fine and expected.
   - Recommend upgrading when the installed `ai` is a major version behind. Versions are pinned exactly and changed only by a task that owns the change.
   - The useful part: read the version-matched docs in `node_modules/ai/docs/` and never write SDK code from memory.
 - `stageshow/SKILL.md` and its references:
