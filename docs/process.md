@@ -33,8 +33,8 @@ For each task, in the order given by its milestone file:
 5. **Brief a reviewer** with the task block and the implementer's full report. Add nothing that argues for the work.
 6. **Act on the verdict.**
    - `APPROVE`: go to step 7.
-   - `REQUEST_CHANGES`: send the findings to an implementer (continue the same one if you can, otherwise a new one with the task block, the findings, and the current state), then review again with a fresh reviewer. Up to three rounds.
-   - After three rounds without approval, stop the loop and decide: split the task, change the approach, or correct the task's acceptance items if they were wrong. Write the decision in `docs/decisions.md`. Never mark a task done over an open blocker.
+   - `REQUEST_CHANGES`: send the findings to an implementer (continue the same one if you can, otherwise a new one with the task block, the findings, and the current state), then review again with a fresh reviewer. Up to five rounds (raised from three by the person on 2026-11-29).
+   - After five rounds without approval, stop the loop and put what is still open into a new task with its own acceptance items, written into the milestone file and run through this same loop. Do not skip a step to get there: nothing is committed without a reviewer's approval, and a task is never marked done over an open blocker. Write the decision in `docs/decisions.md`.
 7. **Integrate.** Run `npm run verify` yourself. If it passes, commit the task's changes with the message format below, push, and mark the task `done` in `tasks/README.md` with the commit hash. If it fails, that is a new round of step 6.
 8. **Carry forward** anything the next tasks need into their briefs. Put lasting decisions in `docs/decisions.md`.
 
@@ -66,7 +66,7 @@ A milestone is finished when every task in it is `done`. Before starting the nex
 - a task cannot be done without something `docs/v0-scope.md` excludes, or without changing a rule in `CLAUDE.md`;
 - you need a credential, a secret, or a network host the environment blocks (name the host and what needed it);
 - a destructive git operation looks necessary;
-- two tasks in the same milestone each exhausted three review rounds;
+- two tasks in the same milestone each exhausted five review rounds;
 - the build environment itself is broken (installs fail, no browser for Playwright) and one attempt at a fix did not work.
 
 Otherwise decide, write the decision down, and keep going. A reasonable choice recorded in `docs/decisions.md` is better than a stalled build. Things you would have asked about go in the milestone report under **Decisions I made for you**.

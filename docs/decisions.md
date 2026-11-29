@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · The person raised the round limit to five; only reviewed work is pushed
+Decided by: person
+Choice: Asked how to proceed with M0-T07 after three review rounds without approval, the person answered: "I'm hereby increasing the cap for implementation & review rounds from 3 to 5. If anything still persists beyond that, create a new task, but do not skip any crucial steps." Asked whether unreviewed work in progress should also be pushed as a safety net after a container restart, the person answered: "Only reviewed work is pushed".
+What changed: `docs/process.md` now allows up to five rounds per task; after five without approval, what is still open becomes a new task that goes through the same loop, with no step skipped. The stop-and-ask condition reads "two tasks in the same milestone each exhausted five review rounds". Commits stay as they were: one per reviewed task.
+Applies to: M0-T07 at once (round 4 next), and every later task.
+
 ## 2026-11-29 · Build stopped at M0-T07 to ask the person
 Decided by: orchestrator
 Choice: M0-T07 (overlays and the workspace shell) has had three review rounds without an approval. M0-T02 did the same earlier and was split. `docs/process.md` says to stop and ask the person when two tasks in one milestone each exhaust three rounds, so the build is stopped with M0-T07 uncommitted in the working tree and marked `blocked` on the board.
