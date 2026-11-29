@@ -38,6 +38,16 @@ const accepted = [
   "https://[2001:db8::1]:443/book",
   "https://EXAMPLE.co.uk:8080",
   "https://straße.de/Grüße",
+  // Digits in a host name, at the start of a label and inside one.
+  "https://bakery24.com",
+  "https://web1.example.com",
+  "https://24bakery.com",
+  // Combining marks in a host name: Devanagari vowel signs and a virama.
+  "https://हिन्दी.com",
+  "https://e\u0301xample.com",
+  // The largest port, and the longest label.
+  "https://example.com:65535",
+  `https://${"a".repeat(63)}.com`,
 ];
 
 const refused: [string, unknown][] = [
@@ -130,6 +140,22 @@ const refused: [string, unknown][] = [
   ["a port with letters", "https://example.com:80a"],
   ["an IPv6 address without its closing bracket", "https://[::1"],
   ["an IPv6 address that is not one", "https://[zz::1]"],
+  ["an empty port", "https://example.com:"],
+  // Refused by the second check, Zod's web-address check, on the host as the
+  // browser reads it: the pattern alone accepts each of these.
+  ["a one-letter top-level name", "https://example.c"],
+  ["a top-level name with a digit", "https://example.co1"],
+  ["a label starting with a hyphen", "https://-example.com"],
+  ["a label ending with a hyphen", "https://example-.com"],
+  ["a label over 63 characters", `https://${"a".repeat(64)}.com`],
+  ["a host over 253 characters", `https://${"a.".repeat(126)}com`],
+  ["a port over 65535", "https://example.com:99999"],
+  ["a port just over 65535", "https://example.com:65536"],
+  ["an IPv6 address with two double colons", "https://[1::2::3]"],
+  ["a label starting with a combining mark", "https://\u0301example.com"],
+  ["a top-level name in Cyrillic", "https://пример.рф"],
+  ["a top-level name in Japanese", "https://例え.テスト"],
+  ["a top-level name in its xn-- form", "https://example.xn--p1ai"],
 ];
 
 describe("isSafeLinkAddress", () => {

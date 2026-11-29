@@ -6,9 +6,14 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 
 import { testFonts, testShowcaseBlock } from "./fixtures";
-import { createRegistry, type BlockDefinition, type PropsSchema } from "./registry";
+import {
+  createRegistry,
+  validateSection,
+  type BlockDefinition,
+  type PropsSchema,
+} from "./registry";
 import { choice, field } from "./schema/labels";
-import { linkSchema } from "./schema/values";
+import { imageSchema, linkSchema } from "./schema/values";
 
 const text = (label: string) => ({ label, help: `${label}.` });
 
@@ -269,6 +274,53 @@ describe("every message createRegistry throws ends as a sentence", () => {
     );
   });
 
+  /** An Error whose message is whatever `message` holds, or what a getter on it does. */
+  const errorWith = (property: PropertyDescriptor) => () => {
+    const error = new Error("Replaced below.");
+    Object.defineProperty(error, "message", property);
+    throw error;
+  };
+
+  it.each([
+    ["undefined", { value: undefined }, "an error with no message."],
+    ["a number", { value: 42 }, "an error with no message."],
+    ["null", { value: null }, "an error with no message."],
+    ["only spaces", { value: "  \n" }, "an error with no message."],
+    [
+      "a getter that throws",
+      {
+        get: () => {
+          throw new Error("No message here.");
+        },
+      },
+      "an error that could not be read.",
+    ],
+  ])("for a defaults() that throws an Error whose message is %s", (_name, property, ending) => {
+    expect(messageOf(faulty(priced, errorWith(property)))).toBe(
+      `Block "test-faulty", layout "plain": defaults() threw: ${ending}`,
+    );
+  });
+
+  it("for a defaults() that throws an Error whose message was set to undefined", () => {
+    const block = faulty(priced, () => {
+      const error = new Error("Replaced below.");
+      (error as { message: unknown }).message = undefined;
+      throw error;
+    });
+    expect(messageOf(block)).toBe(
+      'Block "test-faulty", layout "plain": defaults() threw: an error with no message.',
+    );
+  });
+
+  it("for a defaults() that throws something that is not an Error", () => {
+    const block = faulty(priced, () => {
+      throw "a string" as unknown as Error;
+    });
+    expect(messageOf(block)).toBe(
+      'Block "test-faulty", layout "plain": defaults() threw: something that is not an Error.',
+    );
+  });
+
   it("for a schema that throws when it is read", () => {
     const schema = z.strictObject({
       get broken(): z.ZodType {
@@ -309,6 +361,48 @@ describe("every message createRegistry throws ends as a sentence", () => {
     expect(message).toBe(
       "Font 1 is malformed: it needs an id of lowercase words joined by hyphens and a label of 1 to 60 characters, and nothing else.",
     );
+  });
+});
+
+describe("createRegistry and a borrowed when", () => {
+  it("refuses a block whose checks carry Zod's length when, so its section is never accepted", () => {
+    // Read off a length check, as an author could, and passed as the when option.
+    const lengthWhen: unknown = z.string().max(1)._zod.def.checks?.[0]?._zod.def.when;
+    const options = { message: "No.", when: lengthWhen } as unknown as { message: string };
+    const schema = z.strictObject({
+      count: field(
+        z
+          .number()
+          .min(0)
+          .max(9, { when: lengthWhen } as unknown as { abort?: boolean }),
+        text("How many"),
+      ),
+      shown: field(
+        z.boolean().refine((on) => on, options),
+        text("Shown"),
+      ),
+      picture: field(
+        imageSchema.refine((picture) => picture.alt !== "bad", options),
+        text("Picture"),
+      ),
+    });
+    const bad = { count: 1e9, shown: false, picture: { alt: "bad" } };
+    // Without the field check, every one of these checks is switched off.
+    expect(schema.safeParse(bad).success).toBe(true);
+    const block = faulty(schema, () => ({ count: 1, shown: true, picture: { alt: "ok" } }));
+    const message = messageOf(block);
+    for (const name of ["count", "shown", "picture"]) {
+      expect(message).toContain(
+        `field "${name}" has a check with a when option that is not Zod's own`,
+      );
+    }
+    // No registry holds the block, so no section of it can be validated.
+    const registry = createRegistry({ blocks: [testShowcaseBlock], fonts: [] });
+    const section = { id: "sec_probe", block: "test-faulty", layout: "plain", props: bad };
+    expect(validateSection(section, registry)).toMatchObject({
+      ok: false,
+      error: { code: "unknown-block" },
+    });
   });
 });
 

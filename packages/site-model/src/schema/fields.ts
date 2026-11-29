@@ -365,7 +365,18 @@ export function describeFields(schema: z.ZodType): FieldDescription[] {
   return describe(schema, null, [], 0, { left: limits.schemaFields + 1 }).fields ?? [];
 }
 
-/** One step down a schema, or undefined where the schema has no such step. */
+/**
+ * Whether a path step can be a position in a list: a whole number that is not
+ * negative. No upper limit here: a site's own lists hold more than a `Path` can
+ * address (500 unconfirmed facts), and a problem in one is still named by its label.
+ */
+const isListPosition = (segment: unknown): boolean =>
+  typeof segment === "number" && Number.isInteger(segment) && segment >= 0;
+
+/**
+ * One step down a schema, or undefined where the schema has no such step: a
+ * property name into a group or a record, a list position into a list.
+ */
 function step(schema: z.ZodType, segment: PathSegment): z.ZodType | undefined {
   const { core } = unwrap(schema);
   if (core instanceof z.ZodObject) {
@@ -373,7 +384,7 @@ function step(schema: z.ZodType, segment: PathSegment): z.ZodType | undefined {
     return (core.shape as Record<string, z.ZodType>)[segment];
   }
   if (core instanceof z.ZodArray) {
-    return typeof segment === "number" ? (core.element as z.ZodType) : undefined;
+    return isListPosition(segment) ? (core.element as z.ZodType) : undefined;
   }
   if (core instanceof z.ZodRecord) {
     return typeof segment === "string" ? (core.valueType as z.ZodType) : undefined;
@@ -442,8 +453,10 @@ export function describeFieldAt(
 /**
  * The value a new field at `path` starts with, as a fresh copy the caller may
  * change freely (no two calls share an object): for a path ending in a list
- * position, the list's starting item (what "Add an item" or `insertItem` adds
- * there); for a path ending in a property name, the optional field's starting
+ * position (a whole number that is not negative: `-1`, `1.5` or `null` lead
+ * nowhere, as in every path lookup here), the list's starting item (what "Add an
+ * item" or `insertItem` adds there); for a path ending in a property name, the
+ * optional field's starting
  * value (what switching it on fills in). Not found where the schema has no such
  * field, or where the field is neither a list's item nor optional. Every list and
  * optional field of a block that `createRegistry` accepted has one, and it passes
@@ -524,6 +537,80 @@ function formatInstead(format: string | undefined): string {
   return "use .regex(), or the shared web or email address value (webAddressSchema, emailAddressSchema) for an address";
 }
 
+/**
+ * A check's kind as a key: its `check`, and for a string format its format too
+ * ("string_format:regex").
+ */
+const checkKey = (def: { check?: string; format?: string }): string =>
+  def.check === "string_format" ? `string_format:${String(def.format)}` : String(def.check);
+
+/**
+ * The `when` functions Zod itself gives each kind of check this package accepts,
+ * found by building every accepted kind once and reading its definition, so they
+ * are compared by identity, and only on the kind of check Zod gives them to. In
+ * Zod 4.6.7, of the checks the allow-list accepts, only the length checks
+ * (`min_length`, `max_length`, `length_equals`: `.min()`, `.max()` and `.length()`
+ * on text and on lists) carry one, the same function for all three, which runs the
+ * check on any value that has a length; patterns, number bounds, whole numbers,
+ * steps and `.refine()` carry none. (Zod's size checks carry another, but no kind
+ * the allow-list accepts has a size.) Copied onto any other kind of check, the
+ * length function switches it off, since a number or a group has no length.
+ */
+const zodsOwnWhen: ReadonlyMap<string, ReadonlySet<unknown>> = (() => {
+  const found = new Map<string, Set<unknown>>();
+  const probes = [
+    z
+      .string()
+      .min(1)
+      .max(1)
+      .length(1)
+      .regex(/a/u)
+      .refine(() => true, "Probe."),
+    z.number().min(0).max(1).int().multipleOf(1),
+    z.int(),
+    z.array(z.never()).min(1).max(1).length(1),
+    z.strictObject({}).refine(() => true, "Probe."),
+  ];
+  for (const schema of probes) {
+    // A whole number made with z.int() is itself a check, like a string format.
+    const checks = schema._zod.traits.has("$ZodCheck")
+      ? [...checksOf(schema), schema as unknown as z.core.$ZodCheck]
+      : checksOf(schema);
+    for (const check of checks) {
+      const def = check._zod.def as { check?: string; format?: string; when?: unknown };
+      if (def.when === undefined) continue;
+      const key = checkKey(def);
+      found.set(key, (found.get(key) ?? new Set()).add(def.when));
+    }
+  }
+  return found;
+})();
+
+/**
+ * The checks whose `when` Zod calls even when it is falsy: on a list, a length
+ * check before the list is parsed (Zod 4.6.7's `capSize`, which checks a list
+ * longer than its limit first, matching checks by this same pattern). Elsewhere
+ * Zod runs a check whose `when` is falsy as one with none.
+ */
+const calledEvenIfFalsy = (key: string, kind: FieldKind): boolean =>
+  checkingKind(kind) === "list" && /_(length|size)$|_equals$/u.test(key);
+
+/**
+ * Whether a check carries a `when` Zod would act on that is not Zod's own for
+ * that kind of check. Zod decides a check has one by truthiness (`if (def.when)`)
+ * and then calls it, so a truthy value that is not a function makes reading fail.
+ */
+function hasForeignWhen(
+  def: { check?: string; format?: string; when?: unknown },
+  kind: FieldKind,
+): boolean {
+  const { when } = def;
+  if (when === undefined) return false;
+  const key = checkKey(def);
+  if (zodsOwnWhen.get(key)?.has(when) === true) return false;
+  return when ? true : calledEvenIfFalsy(key, kind);
+}
+
 /** Why a check stops a field from being stored exactly as written, or from failing in plain words; null if it is allowed. */
 function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
   const def = check._zod.def as {
@@ -532,7 +619,14 @@ function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
     inclusive?: boolean;
     type?: string;
     error?: unknown;
+    when?: unknown;
   };
+  // Zod runs a check with a `when` only when that function says so, whatever the
+  // check is: `.max(5, { when: () => false })` limits nothing, and Zod's own length
+  // `when` copied onto a number's `.max()` switches it off.
+  if (hasForeignWhen(def, kind)) {
+    return "has a check with a when option that is not Zod's own for that check, which can stop it from running or make reading fail; use the same check without its when option";
+  }
   const name = def.check === "string_format" ? def.format : def.check;
   if (def.check === "overwrite") {
     return checkingKind(kind) === "text"
@@ -605,10 +699,12 @@ function unsupportedReason(core: z.ZodType): string {
  * the reason names the shared value to use) and custom ones (`z.stringFormat()`,
  * whatever it is named, and Zod's formats built the same way), any other kind of
  * text than `z.string()`, strict bounds (`.positive()`, `.lt()`), `.superRefine()`,
- * rules without a message, unions, literals, records, any other kind, any check
- * kind it does not know, a field under a symbol key, a whole schema that is not a
- * group, a list's item or optional field with no starting value, more than 16
- * levels, and more than `limits.schemaFields` fields.
+ * rules without a message, any check with a `when` option Zod acts on that is not
+ * the one Zod itself gives that kind of check (its length checks' own, told apart
+ * by identity and accepted only on a length check), unions, literals,
+ * records, any other kind, any check kind it does not know, a field under a symbol
+ * key, a whole schema that is not a group, a list's item or optional field with no
+ * starting value, more than 16 levels, and more than `limits.schemaFields` fields.
  * `createRegistry` runs it on every layout and refuses a block it reports
  * anything for; `validateSection` refuses at run time anything that slips through
  * and changes a value.

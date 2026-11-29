@@ -8,8 +8,15 @@ import {
   testShowcaseSplitSchema,
   testShowcaseStackedSchema,
 } from "../fixtures";
-import { describeFieldAt, describeFields, findFieldProblems, labelAlong } from "./fields";
+import {
+  describeFieldAt,
+  describeFields,
+  findFieldProblems,
+  labelAlong,
+  startingValueAt,
+} from "./fields";
 import { choice, field } from "./labels";
+import type { Path } from "./path";
 import { siteSchema } from "./site";
 import { emailAddressSchema, webAddressSchema } from "./addresses";
 import { imageSchema, linkSchema, richTextSchema } from "./values";
@@ -215,6 +222,40 @@ describe("describeFieldAt and labelAlong", () => {
     );
   });
 
+  it("follow a list only by a position that is a whole number, not negative", () => {
+    const item = { title: "New item", detail: "", tags: [] };
+    for (const position of [0, 3, 100, 101]) {
+      expect(startingValueAt(testShowcaseStackedSchema, ["items", position])).toEqual({
+        found: true,
+        value: item,
+      });
+      expect(describeFieldAt(testShowcaseStackedSchema, ["items", position])?.label).toBe("Item");
+      expect(labelAlong(testShowcaseStackedSchema, ["items", position, "title"])).toMatchObject({
+        label: "Item name",
+        exact: true,
+      });
+    }
+    // Anything else leads nowhere: the readers stop at the list, as they do at a
+    // property name the list does not have.
+    for (const position of [-1, 1.5, null, Number.NaN, Infinity, -Infinity, "0"]) {
+      const at = ["items", position] as unknown as Path;
+      const below = ["items", position, "title"] as unknown as Path;
+      expect(startingValueAt(testShowcaseStackedSchema, at), String(position)).toEqual({
+        found: false,
+      });
+      expect(describeFieldAt(testShowcaseStackedSchema, at), String(position)).toBeUndefined();
+      expect(describeFieldAt(testShowcaseStackedSchema, below), String(position)).toBeUndefined();
+      expect(labelAlong(testShowcaseStackedSchema, below), String(position)).toMatchObject({
+        label: "Items",
+        exact: false,
+      });
+    }
+    // A site's own lists hold more than a path can address, and are still followed.
+    expect(labelAlong(siteSchema, ["unconfirmed", 300, "reason"])).toMatchObject({
+      exact: true,
+    });
+  });
+
   it("fall back to the closest labelled field around an unlabelled one", () => {
     expect(labelAlong(siteSchema, ["pages", 0, "id"])).toEqual({
       label: "Page",
@@ -291,6 +332,156 @@ describe("findFieldProblems", () => {
             ? "use the shared link value (linkSchema) for a phone number people can call, otherwise use .regex()"
             : "use .regex(), or the shared web or email address value (webAddressSchema, emailAddressSchema) for an address"
     }`;
+
+  const whenReason =
+    "has a check with a when option that is not Zod's own for that check, which can stop it from running or make reading fail; use the same check without its when option";
+  const never = () => false;
+  /**
+   * Options holding a `when`. Zod 4.6.7 types it only on `.refine()`, but every
+   * check keeps whatever options it is given, and runs its `when`, so JavaScript
+   * or a cast reaches it.
+   */
+  const withWhen = (when: unknown) => ({ when }) as unknown as { abort?: boolean };
+  /** A rule's options: a message and a `when`. */
+  const ruleWith = (when: unknown) => ({ message: "No.", when }) as unknown as { message: string };
+  /** The `when` Zod gives its length checks, read off one, as an author could. */
+  const lengthWhen: unknown = z.string().max(1)._zod.def.checks?.[0]?._zod.def.when;
+  const labelled = (schema: z.ZodType) => field(schema, { label: "A", help: "A." });
+  /** A check given its own `when`: each kind the allow-list accepts, and a rule. */
+  const whenRows: [string, z.ZodType, string[]][] = [
+    ["a text limit with its own when", z.string().max(5, withWhen(never)), [whenReason]],
+    ["a text minimum with its own when", z.string().max(5).min(1, withWhen(never)), [whenReason]],
+    ["a fixed text length with its own when", z.string().length(4, withWhen(never)), [whenReason]],
+    [
+      "a pattern with its own when",
+      z.string().max(5).regex(/^a+$/u, withWhen(never)),
+      [whenReason],
+    ],
+    ["a number bound with its own when", z.number().min(0).max(9, withWhen(never)), [whenReason]],
+    [
+      "a whole-number check with its own when",
+      z.number().min(0).max(9).int(withWhen(never)),
+      [whenReason],
+    ],
+    ["a whole number with its own when", z.int(withWhen(never)).min(0).max(9), [whenReason]],
+    ["a step with its own when", z.number().min(0).max(9).step(2, withWhen(never)), [whenReason]],
+    [
+      "a list limit with its own when",
+      z.array(field(z.boolean(), { label: "I", help: "I.", start: false })).max(3, withWhen(never)),
+      [whenReason],
+    ],
+    [
+      "a rule with a message and its own when",
+      z
+        .string()
+        .max(5)
+        .refine((text) => text !== "x", { message: "Not x.", when: never }),
+      [whenReason],
+    ],
+    [
+      "a rule with its own when added onto the shared link value",
+      field(linkSchema, { label: "Button", help: "B." }).refine(() => true, {
+        message: "No.",
+        when: never,
+      }),
+      [whenReason],
+    ],
+    [
+      "a limit with its own when added onto the shared web address value",
+      webAddressSchema.max(500, withWhen(never)),
+      [whenReason],
+    ],
+    [
+      "formatted text with a limit of its own when",
+      richTextSchema.max(300, withWhen(never)),
+      [whenReason],
+    ],
+    // Zod's own length `when`, copied onto a check Zod does not give it to: a
+    // number, a group or a picture has no length, so the check never runs.
+    [
+      "a number limit with Zod's length when",
+      z.number().min(0).max(9, withWhen(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a number minimum with Zod's length when",
+      z.number().max(9).min(0, withWhen(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a whole-number check with Zod's length when",
+      z.number().min(0).max(9).int(withWhen(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a whole number with Zod's length when",
+      z.int(withWhen(lengthWhen)).min(0).max(9),
+      [whenReason],
+    ],
+    [
+      "a step with Zod's length when",
+      z.number().min(0).max(9).step(2, withWhen(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a pattern with Zod's length when",
+      z.string().max(5).regex(/^a+$/u, withWhen(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a rule on on/off with Zod's length when",
+      z.boolean().refine((on) => on, ruleWith(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a rule on a group with Zod's length when",
+      z.strictObject({ a: labelled(z.boolean()) }).refine((group) => group.a, ruleWith(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a rule on the shared picture with Zod's length when",
+      imageSchema.refine((picture) => picture.alt !== "x", ruleWith(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a rule on the shared link with Zod's length when",
+      linkSchema.refine((link) => link.label !== "x", ruleWith(lengthWhen)),
+      [whenReason],
+    ],
+    // A truthy when that is not a function: Zod calls it, and reading fails.
+    ...[true, 1, "yes", {}].flatMap((when): [string, z.ZodType, string[]][] => [
+      [
+        `a text limit with the when ${JSON.stringify(when)}`,
+        z.string().max(5, withWhen(when)),
+        [whenReason],
+      ],
+      [
+        `a pattern with the when ${JSON.stringify(when)}`,
+        z.string().max(5).regex(/a/u, withWhen(when)),
+        [whenReason],
+      ],
+      [
+        `a number limit with the when ${JSON.stringify(when)}`,
+        z.number().min(0).max(9, withWhen(when)),
+        [whenReason],
+      ],
+      [
+        `a rule with the when ${JSON.stringify(when)}`,
+        z
+          .string()
+          .max(5)
+          .refine((text) => text !== "x", ruleWith(when)),
+        [whenReason],
+      ],
+    ]),
+    // A falsy when on a list's limit: Zod calls it before reading a list that is
+    // too long, and reading fails.
+    ...[false, 0, "", Number.NaN].map((when): [string, z.ZodType, string[]] => [
+      `a list limit with the when ${typeof when === "string" ? JSON.stringify(when) : String(when)}`,
+      z.array(field(z.boolean(), { label: "I", help: "I.", start: false })).max(3, withWhen(when)),
+      [whenReason],
+    ]),
+  ];
 
   const refused: [string, z.ZodType, string[]][] = [
     ["no upper limit on text", z.string(), ["has no upper limit on its length; use .max()"]],
@@ -459,6 +650,7 @@ describe("findFieldProblems", () => {
       imageSchema.refine((picture) => picture.alt !== "x"),
       ["has a rule with no message of its own to show when it fails; use .refine() with a message"],
     ],
+    ...whenRows,
     [
       "a choice without labels",
       z.enum(["a", "b"]),
@@ -591,6 +783,7 @@ describe("findFieldProblems", () => {
       "is a kind of text this package does not know",
       "is not a group of fields",
       "has a field under a symbol key",
+      "has a check with a when option that is not Zod's own",
     ]) {
       expect(
         [...reasons].some((reason) => reason.startsWith(start)),
@@ -598,6 +791,89 @@ describe("findFieldProblems", () => {
       ).toBe(true);
     }
     for (const reason of reasons) expect(reason, reason).toMatch(/[;,] (?:otherwise )?use /u);
+  });
+
+  it("refuses a limit with its own when, which would let any length through", () => {
+    const unlimited = z.string().max(5, withWhen(never));
+    // The hole itself: Zod skips the limit, so a thousand characters pass.
+    expect(unlimited.safeParse("x".repeat(1000)).success).toBe(true);
+    expect(problemsFor(unlimited)).toEqual([whenReason]);
+  });
+
+  it("accepts the checks Zod builds with a when of its own, and only Zod's", () => {
+    // In Zod 4.6.7 the length checks carry Zod's own when, one function for all;
+    // the other accepted checks carry none.
+    const carrying = (schema: z.ZodType) =>
+      (schema._zod.def.checks ?? []).flatMap((check) => {
+        const { check: name, when } = check._zod.def as { check?: string; when?: unknown };
+        return when === undefined ? [] : [name];
+      });
+    expect(
+      carrying(
+        z
+          .string()
+          .min(1)
+          .max(5)
+          .length(3)
+          .regex(/a/u)
+          .refine(() => true, "Ok."),
+      ),
+    ).toEqual(["min_length", "max_length", "length_equals"]);
+    expect(carrying(z.number().min(0).max(9).int().step(1))).toEqual([]);
+    expect(carrying(z.array(z.boolean()).min(1).max(3).length(2))).toEqual([
+      "min_length",
+      "max_length",
+      "length_equals",
+    ]);
+    expect(carrying(imageSchema)).toEqual([]);
+    expect(carrying(webAddressSchema)).toEqual(["max_length"]);
+    expect(carrying(emailAddressSchema)).toEqual(["max_length"]);
+    expect(carrying(richTextSchema.max(9))).toEqual(["max_length", "max_length"]);
+    expect(carrying(z.string().max(9).max(5, withWhen(never)))).toEqual([
+      "max_length",
+      "max_length",
+    ]);
+    // Zod's length when copied onto another length check is what Zod builds by
+    // default, and runs as Zod's would: text and lists always have a length.
+    expect(problemsFor(z.string().max(5, withWhen(lengthWhen)))).toEqual([]);
+    expect(problemsFor(z.string().max(5).min(1, withWhen(lengthWhen)))).toEqual([]);
+    expect(problemsFor(z.string().length(3, withWhen(lengthWhen)))).toEqual([]);
+    const list = z.array(field(z.boolean(), { label: "I", help: "I.", start: false }));
+    expect(problemsFor(list.max(3, withWhen(lengthWhen)))).toEqual([]);
+    expect(list.max(3, withWhen(lengthWhen)).safeParse([true, true, true, true]).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses Zod's length when on a number's limit, which would let any number through", () => {
+    const unlimited = z.number().min(0).max(9, withWhen(lengthWhen));
+    expect(unlimited.safeParse(1e9).success).toBe(true);
+    expect(problemsFor(unlimited)).toEqual([whenReason]);
+  });
+
+  it("accepts a falsy when where Zod ignores it, and runs the check as if it had none", () => {
+    for (const when of [null, false, 0, "", Number.NaN]) {
+      const name = typeof when === "string" ? JSON.stringify(when) : String(when);
+      const rule = z
+        .string()
+        .max(5)
+        .refine((text) => text !== "x", ruleWith(when));
+      const pattern = z.string().max(5).regex(/^a+$/u, withWhen(when));
+      const bound = z.number().min(0).max(9, withWhen(when));
+      const text = z.string().max(5, withWhen(when));
+      for (const schema of [rule, pattern, bound, text]) {
+        expect(problemsFor(schema), name).toEqual([]);
+      }
+      expect(rule.safeParse("x").success, name).toBe(false);
+      expect(pattern.safeParse("b").success, name).toBe(false);
+      expect(bound.safeParse(10).success, name).toBe(false);
+      expect(text.safeParse("abcdef").success, name).toBe(false);
+    }
+    // On a list's limit Zod replaces null with its own when, as if none were given.
+    const list = z.array(field(z.boolean(), { label: "I", help: "I.", start: false }));
+    expect(problemsFor(list.max(3, withWhen(null)))).toEqual([]);
+    // Any other falsy when there is called, and reading a long list fails.
+    expect(() => list.max(3, withWhen(false)).safeParse([true, true, true, true])).toThrow();
   });
 
   it("refuses a custom text format, even one named after .regex()", () => {

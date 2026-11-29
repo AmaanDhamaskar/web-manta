@@ -140,13 +140,24 @@ const pathText = (path: Path): string => {
   return path.length > shownSteps ? `${shown}… (${path.length} steps)` : shown;
 };
 
-/** What an error thrown while reading a definition said, for a developer. */
-const thrownText = (error: unknown): string =>
-  error instanceof Error && error.message.trim() !== ""
-    ? error.message
-    : error instanceof Error
-      ? "an error with no message"
-      : "something that is not an Error";
+/**
+ * What an error thrown while reading a definition said, for a developer. Only a
+ * message that is text, with something in it, is shown: an `Error` whose message
+ * was set to something else (`undefined`, a number) has "no message". Reading the
+ * thrown value cannot throw out of here either (a getter on `message`, a proxy),
+ * so `createRegistry` still throws its own sentence.
+ */
+function thrownText(error: unknown): string {
+  try {
+    if (!(error instanceof Error)) return "something that is not an Error";
+    const message: unknown = error.message;
+    return typeof message === "string" && message.trim() !== ""
+      ? message
+      : "an error with no message";
+  } catch {
+    return "an error that could not be read";
+  }
+}
 
 /**
  * Ends a developer's message as a sentence: as it is if it already ends with a

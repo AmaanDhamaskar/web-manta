@@ -55,10 +55,13 @@ export type {
 // Results and plain-language problems
 export { fail, ok } from "./schema/result";
 export type { Result } from "./schema/result";
-// The only ways in to reading a value: parseWith, parseSite and validateSection
-// (createEmptySite builds on them). Each reads a private copy, contains every
-// throw, and compares the result with what was given; the steps they are built
-// from (explaining Zod's issues, comparing values) are not offered on their own.
+// The only ways in to accepting a value: parseWith, parseSite and validateSection
+// (createEmptySite builds on them). Each of the three reads a private copy,
+// contains every throw, and compares the result with what was given; the steps
+// they are built from (explaining Zod's issues, comparing values) are not offered
+// on their own. isSafeLinkAddress and isMissingDescription (below) read a value
+// only to answer a question about it: they accept nothing, neither copy nor
+// compare, and never throw.
 export { parseWith } from "./schema/problems";
 export type { Problem, ProblemCode, Purpose, Subject } from "./schema/problems";
 

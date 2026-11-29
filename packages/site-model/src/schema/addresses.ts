@@ -55,8 +55,10 @@ const inner = (pattern: RegExp): string => pattern.source.replace(/^\^/u, "").re
 
 /**
  * The host as the browser reads it (lowercase, international names in their
- * `xn--` form, an IPv6 address in brackets): a domain name with a top-level name
- * of letters (not `localhost`), an IPv4 address or an IPv6 address.
+ * `xn--` form, an IPv6 address in brackets): a domain name whose top-level name is
+ * two or more of the letters A to Z (so not `localhost`, `example.c`, `пример.рф`
+ * or `example.xn--p1ai`), whose labels neither start nor end with a hyphen and are
+ * at most 63 characters, up to 253 in all; an IPv4 address; or an IPv6 address.
  */
 const parsedHost = new RegExp(
   `^(?:${inner(z.regexes.domain)}|${inner(z.regexes.ipv4)}|\\[(?:${inner(z.regexes.ipv6)})\\])$`,
@@ -77,8 +79,9 @@ export const webAddressSchema = z
   // wrong address gives one problem, not two.
   .regex(webAddressPattern, { abort: true })
   // After the pattern, which refuses everything this check would trim or strip:
-  // it adds what the browser makes of the host (a domain name with a top-level name
-  // of letters, or an IP address).
+  // it refuses what the browser cannot read (a port over 65535, an IPv6 address
+  // that is not one) and a host that, as the browser reads it, is neither an IP
+  // address nor a domain name `parsedHost` accepts.
   .check(z.url({ protocol: z.regexes.httpProtocol, hostname: parsedHost }))
   .register(fieldMeta, {
     kind: "webAddress",
