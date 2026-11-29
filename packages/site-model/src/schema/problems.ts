@@ -5,9 +5,9 @@
 import * as z from "zod";
 
 import { labelAlong } from "./fields";
-import { getAtPath, type Path } from "./path";
+import { getAtPath, pathsEqual, type Path } from "./path";
 import { fail, ok, type Result } from "./result";
-import { copyPlain, firstDifference, type CopyFailure } from "./same-value";
+import { copyPlain, findNegativeZero, firstDifference, type CopyFailure } from "./same-value";
 
 export type ProblemCode =
   /** A value that must be there is not. */
@@ -51,8 +51,24 @@ export interface Problem {
 /** What the value checked is, for messages that cannot name a field. */
 export type Subject = "site" | "section" | "page" | "picture" | "change";
 
-const toPath = (path: readonly PropertyKey[]): Path =>
-  path.map((segment) => (typeof segment === "number" ? segment : String(segment)));
+/**
+ * An issue's path as data: every step a string or a number. A symbol (a key Zod
+ * reads from a schema's shape) becomes its description text. An issue built by a
+ * rule of the schema's own can put anything in its path; the path ends before the
+ * first step that is not a string, a number or a symbol, so it names the closest
+ * place that can be named, and no object (or anything with a `toString` of its own)
+ * reaches a returned path.
+ */
+function toPath(path: unknown): Path {
+  const steps: Path = [];
+  if (!Array.isArray(path)) return steps;
+  for (const step of path as unknown[]) {
+    if (typeof step === "string" || typeof step === "number") steps.push(step);
+    else if (typeof step === "symbol") steps.push(String(step));
+    else break;
+  }
+  return steps;
+}
 
 function codeOf(issue: z.core.$ZodIssue, value: unknown): ProblemCode {
   switch (issue.code) {
@@ -167,8 +183,13 @@ export function explainIssues(
   return issues.flatMap((issue) => {
     const code = codeOf(issue, value);
     const base = toPath(issue.path);
-    const paths =
-      issue.code === "unrecognized_keys" ? issue.keys.map((key) => [...base, key]) : [base];
+    // An extra key is a step of the path like any other, so it goes through toPath
+    // too: a rule of the schema's own can list anything as a key.
+    // The key follows the issue's own path, so a path cut short stays cut short.
+    const keys: unknown[] =
+      issue.code === "unrecognized_keys" && Array.isArray(issue.keys) ? issue.keys : [];
+    const raw: unknown[] = Array.isArray(issue.path) ? issue.path : [];
+    const paths = keys.length > 0 ? keys.map((key) => toPath([...raw, key])) : [base];
     return paths.map((path) => {
       // An extra key has no schema of its own: name the object that holds it.
       const name = labelAlong(schema, code === "extra" ? base : path);
@@ -191,8 +212,17 @@ export const faultMessage = (subject: Subject, purpose: Purpose): string =>
     ? `This ${subject} couldn't be opened because of a fault in the builder, not anything you did. Nothing was changed. Reload the page to try again.`
     : `This ${subject} couldn't be saved because of a fault in the builder, not anything you did. Nothing was changed. Try again.`;
 
-/** The problem for input that is not plain data: an own "__proto__" key, a non-plain object, or too much nesting. */
-function badInputProblem(schema: z.ZodType, failure: CopyFailure, subject: Subject): Problem {
+/**
+ * The problem for input that cannot be stored as it was written: an own
+ * "__proto__" key, something that is not plain data, too much nesting (all found
+ * by `copyPlain`), or a `-0` (`findNegativeZero`). An ordinary problem with its
+ * path, named by the closest label, never a fault.
+ */
+export function inputProblem(
+  schema: z.ZodType,
+  failure: CopyFailure | { kind: "negative-zero"; path: Path },
+  subject: Subject,
+): Problem {
   if (failure.kind === "proto-key") {
     const holder = failure.path.slice(0, -1);
     const name = labelAlong(schema, holder);
@@ -218,39 +248,70 @@ function badInputProblem(schema: z.ZodType, failure: CopyFailure, subject: Subje
   return problem;
 }
 
+/** What `readExactly` read: the caller's own value, and the schema's result, which is exactly equal to it. */
+export interface ReadValue {
+  /** The caller's value, as given. */
+  given: unknown;
+  /**
+   * The schema's result: private to this read, plain where the schema is plain,
+   * and found equal to `given` by deep strict comparison. Reading it cannot run
+   * the caller's getters, so a caller that needs parts of the value read again
+   * (`validateSection`) takes them from here.
+   */
+  read: unknown;
+}
+
 /**
  * Reads `value` with `schema` without ever handing the caller's value to the
  * schema: a private deep copy is parsed, and the result is compared with the
  * untouched original. Never throws. Returns the original (certainly what was
- * written), or:
+ * written) beside the schema's result, or:
  * - an ordinary problem for input that is not plain data (`copyPlain`);
  * - the schema's own problems, in plain language;
+ * - an ordinary problem for a `-0` anywhere in the value (unless
+ *   `negativeZero: "later"`, for a caller that reads the part that can hold a
+ *   number again with a schema that names it), after the schema's own problems;
  * - `reading-failed` if anything run on behalf of the input or the schema threw
  *   (a getter or proxy in the input, a rule, a rule's message function, a getter
  *   or proxy in the result);
  * - `changed-by-reading` at the first difference if the result is not exactly
  *   the original, whatever the schema did to its copy.
+ *
+ * On success the caller's value is read exactly twice: once by the copy, once by
+ * the comparison. A failed parse looks at it once more, through `getAtPath`
+ * (which never throws), to tell a missing value from a wrong one.
  */
 export function readExactly(
   schema: z.ZodType,
   value: unknown,
   subject: Subject,
   purpose: Purpose,
-): Result<unknown, Problem[]> {
+  options: { negativeZero?: "refuse" | "later" } = {},
+): Result<ReadValue, Problem[]> {
   // Everything that runs on behalf of the input or the schema is inside the try:
   // copying the input (a getter or a proxy can throw), parsing, reading the
   // error (Zod builds it, running every rule's message function, on the first
   // read of `.error`), turning issues into problems, and comparing the result.
   try {
     const copy = copyPlain(value);
-    if (!copy.ok) return fail([badInputProblem(schema, copy.error, subject)]);
+    if (!copy.ok) return fail([inputProblem(schema, copy.error, subject)]);
+    // Looked for before the parse, while the copy is certainly as the input was.
+    const zeroAt = options.negativeZero === "later" ? undefined : findNegativeZero(copy.value);
+    const zero = zeroAt && inputProblem(schema, { kind: "negative-zero", path: zeroAt }, subject);
     const parsed = schema.safeParse(copy.value);
-    if (!parsed.success) return fail(explainIssues(schema, value, parsed.error.issues, subject));
+    if (!parsed.success) {
+      const problems = explainIssues(schema, value, parsed.error.issues, subject);
+      if (zero && !problems.some((problem) => pathsEqual(problem.path, zero.path))) {
+        problems.push(zero);
+      }
+      return fail(problems);
+    }
+    if (zero) return fail([zero]);
     const path = firstDifference(value, parsed.data);
     if (path !== undefined) {
       return fail([{ code: "changed-by-reading", path, message: faultMessage(subject, purpose) }]);
     }
-    return ok(value);
+    return ok({ given: value, read: parsed.data });
   } catch {
     return fail([{ code: "reading-failed", path: [], message: faultMessage(subject, purpose) }]);
   }
@@ -259,7 +320,7 @@ export function readExactly(
 /**
  * Parses `value` with `schema`, or returns its problems in plain language, by
  * `readExactly`: the caller's value is never changed, and what is returned is the
- * caller's own value, which is exactly what was given.
+ * caller's own value, which is exactly what was given. Never throws.
  */
 export function parseWith<T extends z.ZodType>(
   schema: T,
@@ -267,5 +328,6 @@ export function parseWith<T extends z.ZodType>(
   subject: Subject,
   purpose: Purpose = "save",
 ): Result<z.output<T>, Problem[]> {
-  return readExactly(schema, value, subject, purpose) as Result<z.output<T>, Problem[]>;
+  const read = readExactly(schema, value, subject, purpose);
+  return read.ok ? ok(read.value.given as z.output<T>) : read;
 }

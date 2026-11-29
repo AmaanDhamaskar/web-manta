@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { copyPlain, firstDifference, sameValue } from "./same-value";
+import { copyPlain, findNegativeZero, firstDifference, sameValue } from "./same-value";
 
 describe("firstDifference", () => {
   it.each([
@@ -83,11 +83,19 @@ describe("copyPlain", () => {
   const withExtra = Object.assign([1, 2], { extra: true });
   const sparse: number[] = [1];
   sparse[2] = 3;
+  // Holes at the end: its own keys are positions, but fewer than its length.
+  const trailingHoles: number[] = [1];
+  trailingHoles.length = 3;
+  // As many own keys as its length, but not its positions: a hole and an extra key.
+  // eslint-disable-next-line no-sparse-arrays -- the hole is what is being refused
+  const holeAndExtra = Object.assign([1, , 3] as number[], { extra: 1 });
 
   it.each([
     ["an array subclass", Items.from([1])],
     ["an array with an extra property", withExtra],
     ["a sparse array", sparse],
+    ["an array with holes at the end", trailingHoles],
+    ["an array with a hole and an extra key, as many keys as its length", holeAndExtra],
     ["a date", new Date(0)],
     ["a map", new Map([["a", 1]])],
     ["a set", new Set([1])],
@@ -124,5 +132,20 @@ describe("copyPlain", () => {
       expect(loop.error.path).toHaveLength(256);
       expect(loop.error.path.every((step) => step === "self")).toBe(true);
     }
+  });
+});
+
+describe("findNegativeZero", () => {
+  it.each([
+    [-0, []],
+    [{ a: [1, { b: -0 }] }, ["a", 1, "b"]],
+    [[0, -0, -0], [1]],
+    [{ first: -0, second: { c: -0 } }, ["first"]],
+  ])("finds the first -0 in %j", (value, path) => {
+    expect(findNegativeZero(value)).toEqual(path);
+  });
+
+  it.each([[0], [{ a: [0, "-0", null, false] }], ["text"], [[]]])("finds none in %j", (value) => {
+    expect(findNegativeZero(value)).toBeUndefined();
   });
 });

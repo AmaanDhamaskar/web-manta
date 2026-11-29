@@ -34,22 +34,27 @@ export type PathLookup = { found: true; value: unknown } | { found: false };
 
 /**
  * The value at `path` inside `root`. Only own properties of plain objects and
- * positions inside arrays are followed; anything else is "not found".
+ * positions inside arrays are followed; anything else is "not found", including
+ * a value that throws when it is read (a getter or a revoked proxy). Never throws.
  */
 export function getAtPath(root: unknown, path: readonly PathSegment[]): PathLookup {
-  let current: unknown = root;
-  for (const segment of path) {
-    if (typeof segment === "number") {
-      if (!Array.isArray(current) || segment < 0 || segment >= current.length) {
-        return { found: false };
+  try {
+    let current: unknown = root;
+    for (const segment of path) {
+      if (typeof segment === "number") {
+        if (!Array.isArray(current) || segment < 0 || segment >= current.length) {
+          return { found: false };
+        }
+        current = current[segment];
+      } else {
+        if (!isPlainObject(current) || !Object.hasOwn(current, segment)) return { found: false };
+        current = current[segment];
       }
-      current = current[segment];
-    } else {
-      if (!isPlainObject(current) || !Object.hasOwn(current, segment)) return { found: false };
-      current = current[segment];
     }
+    return { found: true, value: current };
+  } catch {
+    return { found: false };
   }
-  return { found: true, value: current };
 }
 
 /** Whether `path` leads to a value inside `root`. */

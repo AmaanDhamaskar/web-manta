@@ -31,6 +31,12 @@ export interface FieldMeta {
   multiline?: boolean;
   /** For a choice: the label shown for each value. */
   options?: Readonly<Record<string, string>>;
+  /**
+   * For a choice: its values in the order a person sees them, as written. Zod's
+   * enum, like any object, puts values that look like whole numbers first and in
+   * number order; `describeFields` lists the choices in this order instead.
+   */
+  order?: readonly string[];
 }
 
 /**
@@ -59,18 +65,65 @@ export function field<T extends z.ZodType>(
 }
 
 /**
+ * Whether JavaScript moves `key` to the front of an object's keys, in number
+ * order, whatever order it was written in: a whole number written the plain way
+ * ("0", "3", "12"), below 2³² − 1. "01", "-1" and "1.5" keep their place.
+ */
+const isIndexKey = (key: string): boolean => {
+  const number = Number(key);
+  return Number.isInteger(number) && number >= 0 && number < 2 ** 32 - 1 && String(number) === key;
+};
+
+/** A choice's values and labels, as a list of pairs, in the order a person sees them. */
+export type ChoicePairs = readonly (readonly [value: string, label: string])[];
+
+/**
  * A choice between fixed values, each with the label a person sees, in the order
  * given: `choice({ left: "Left", centre: "Centre" }, { label, help })`.
+ *
+ * JavaScript puts the keys of an object that look like whole numbers ("1", "30")
+ * first and in number order, so an object cannot keep their order as written.
+ * Such a choice is listed as pairs instead, which keep it:
+ * `choice([["30", "Half an hour"], ["5", "Five minutes"]], { label, help })`.
+ * An object with such a key, a value listed twice and an empty list throw: they
+ * are mistakes in a block definition, found when it is loaded.
  */
+export function choice<const Pairs extends ChoicePairs>(
+  options: Pairs,
+  text: FieldText,
+): z.ZodEnum<{ [Value in Pairs[number][0]]: Value }>;
 export function choice<const Options extends Readonly<Record<string, string>>>(
   options: Options,
   text: FieldText,
-): z.ZodEnum<{ [Value in keyof Options & string]: Value }> {
-  const values = Object.keys(options) as [keyof Options & string, ...(keyof Options & string)[]];
-  const schema = z.enum(values) as unknown as z.ZodEnum<{
-    [Value in keyof Options & string]: Value;
-  }>;
-  fieldMeta.add(schema, { label: text.label, help: text.help, options: { ...options } });
+): z.ZodEnum<{ [Value in keyof Options & string]: Value }>;
+export function choice(
+  options: ChoicePairs | Readonly<Record<string, string>>,
+  text: FieldText,
+): z.ZodEnum {
+  let pairs: ChoicePairs;
+  if (Array.isArray(options)) {
+    pairs = options as ChoicePairs;
+  } else {
+    const record = options as Readonly<Record<string, string>>;
+    const moved = Object.keys(record).filter(isIndexKey);
+    if (moved.length > 0) {
+      throw new Error(
+        `choice(): the values ${moved.map((value) => `"${value}"`).join(", ")} look like whole numbers, so JavaScript has already put them in number order. List the choices as pairs to keep the order you mean: choice([["${moved[0] ?? "1"}", "…"], …], { label, help }).`,
+      );
+    }
+    pairs = Object.entries(record);
+  }
+  const values = pairs.map(([value]) => value);
+  if (values.length === 0) throw new Error("choice(): there are no choices; list at least one.");
+  const repeated = values.find((value, index) => values.indexOf(value) !== index);
+  if (repeated !== undefined) throw new Error(`choice(): the value "${repeated}" is listed twice.`);
+  const schema = z.enum(values as [string, ...string[]]);
+  fieldMeta.add(schema, {
+    label: text.label,
+    help: text.help,
+    options: Object.fromEntries(pairs),
+    order: values,
+  });
   return schema;
 }
 
@@ -81,12 +134,16 @@ export function choice<const Options extends Readonly<Record<string, string>>>(
  */
 export function readFieldMeta(schema: z.ZodType): FieldMeta {
   const meta = fieldMeta.get(schema) ?? {};
-  return meta.options ? { ...meta, options: { ...meta.options } } : { ...meta };
+  const copy: FieldMeta = { ...meta };
+  if (meta.options) copy.options = { ...meta.options };
+  if (meta.order) copy.order = [...meta.order];
+  return copy;
 }
 
 /**
  * The JSON Schema of `schema`, with every field's label, help text and kind
- * carried as extra keywords (`label`, `help`, `kind`, `multiline`, `options`).
+ * carried as extra keywords (`label`, `help`, `kind`, `multiline`, `options`,
+ * `order`).
  * For the catalogue given to the AI, which needs a schema it can read.
  */
 export const toLabelledJsonSchema = (schema: z.ZodType): z.core.JSONSchema.BaseSchema =>

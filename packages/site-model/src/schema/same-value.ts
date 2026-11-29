@@ -53,6 +53,30 @@ export function firstDifference(a: unknown, b: unknown, path: Path = []): Path |
 /** Whether two JSON-like values are deeply and strictly the same. */
 export const sameValue = (a: unknown, b: unknown): boolean => firstDifference(a, b) === undefined;
 
+/**
+ * The path of the first `-0` inside a private copy made by `copyPlain`, or
+ * undefined if there is none. `-0` is kept by the copy (copying must not change a
+ * value) but refused by the readers: saving and reloading turns it into `0`
+ * (`JSON.stringify(-0)` is `"0"`), so a value holding one would not be stored as it
+ * was written. Only for a value `copyPlain` made: plain objects and arrays, nested
+ * at most 256 levels.
+ */
+export function findNegativeZero(value: unknown, path: Path = []): Path | undefined {
+  if (Object.is(value, -0)) return path;
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      const found = findNegativeZero(value[index], [...path, index]);
+      if (found) return found;
+    }
+  } else if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      const found = findNegativeZero(value[key], [...path, key]);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
 export type CopyFailure =
   /** A value that is not a plain object, an array or a primitive (a Date, a Map, a function…). */
   | { kind: "not-plain"; path: Path }
@@ -69,7 +93,8 @@ export type CopyFailure =
  * - Copied: plain objects (prototype `Object.prototype`, or none: an object with
  *   no prototype is copied as an ordinary object), arrays whose own keys are
  *   exactly their positions, and primitives as they are, `-0` and keys holding
- *   `undefined` included.
+ *   `undefined` included (`readExactly` refuses a `-0` afterwards, with its path:
+ *   see `findNegativeZero`).
  * - Refused, with the path: array subclasses, sparse arrays, arrays with extra
  *   properties, dates, maps, sets, boxed primitives, class instances, functions
  *   (anything else that is not a plain object or array), an own "__proto__" key,

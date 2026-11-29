@@ -13,6 +13,15 @@ import { choice, field } from "./labels";
 import { siteSchema } from "./site";
 import { imageSchema, linkSchema, richTextSchema } from "./values";
 
+/** A kind of text a future Zod might add: parsed like text, but not a z.ZodString and not a check. */
+const futureText = (): z.ZodType => {
+  const FutureText = z.core.$constructor<z.core.$ZodString>("ZodFutureText", (inst, def) => {
+    z.core.$ZodString.init(inst, def);
+    z.ZodType.init(inst as unknown as z.ZodType, def);
+  });
+  return new FutureText({ type: "string" }) as unknown as z.ZodType;
+};
+
 describe("describeFields", () => {
   it("describes every kind of field in the toy blocks", () => {
     const stacked = describeFields(testShowcaseStackedSchema);
@@ -495,7 +504,11 @@ describe("findFieldProblems", () => {
         z.strictObject({ a: field(z.enum(["a"]), { label: "A", help: "A." }) }),
         deep,
         wide,
+        linkSchema,
+        z.strictObject({ [Symbol("s")]: field(z.boolean(), { label: "S", help: "S." }) }),
       ].flatMap((schema) => findFieldProblems(schema).map((problem) => problem.problem)),
+      ...problemsFor(z.stringFormat("regex", () => true)),
+      ...problemsFor(futureText()),
     ]);
     // Every kind of reason is in the set.
     for (const start of [
@@ -526,6 +539,10 @@ describe("findFieldProblems", () => {
       "is a fixed value",
       "is a record",
       "is a kind of value this package does not accept",
+      "is a custom text format",
+      "is a kind of text this package does not know",
+      "is not a group of fields",
+      "has a field under a symbol key",
     ]) {
       expect(
         [...reasons].some((reason) => reason.startsWith(start)),
@@ -533,6 +550,112 @@ describe("findFieldProblems", () => {
       ).toBe(true);
     }
     for (const reason of reasons) expect(reason, reason).toMatch(/[;,] (?:otherwise )?use /u);
+  });
+
+  it("refuses a custom text format, even one named after .regex()", () => {
+    const custom = (check: (text: string) => boolean) => z.stringFormat("regex", check);
+    const reason =
+      'is a custom text format (z.stringFormat("regex")), which this package cannot check; use .regex(), or .refine() with a message';
+    expect(problemsFor(custom((value) => value.length < 3))).toContain(reason);
+    expect(
+      problemsFor(
+        z
+          .string()
+          .max(9)
+          .check(custom(() => true)),
+      ),
+    ).toContain(reason);
+    // A check that only calls itself a pattern is not one.
+    const FakePattern = z.core.$constructor<z.core.$ZodCheck<string>>(
+      "FakePattern",
+      (inst, def) => {
+        z.core.$ZodCheck.init(inst, def);
+      },
+    );
+    const fake = new FakePattern({ check: "string_format", format: "regex" } as never);
+    expect(problemsFor(z.string().max(9).check(fake))).toEqual([formatReason("regex")]);
+    // A real .regex() is still accepted.
+    expect(problemsFor(z.string().max(9).regex(/^a/u))).toEqual([]);
+  });
+
+  it("refuses a kind of text it does not know, as it refuses an unknown check", () => {
+    const unknown = futureText();
+    expect(unknown.safeParse("anything at all").success).toBe(true);
+    expect(problemsFor(unknown)).toEqual([
+      "is a kind of text this package does not know (ZodFutureText), so it cannot be checked; use z.string() with .max(), and .regex() or .refine() with a message for anything more",
+    ]);
+    // It is still described as text, so a panel can show what is wrong.
+    expect(
+      describeFields(z.strictObject({ x: field(unknown, { label: "X", help: "X." }) }))[0]?.kind,
+    ).toBe("text");
+  });
+
+  it("refuses a layout schema that is not a group of fields", () => {
+    const groupReason =
+      "is not a group of fields, so a panel cannot show it; use z.strictObject() for a layout's properties";
+    expect(findFieldProblems(linkSchema)).toEqual([
+      { where: "(the whole schema)", problem: groupReason },
+    ]);
+    expect(findFieldProblems(field(z.string().max(5), { label: "A", help: "A." }))).toEqual([
+      { where: "(the whole schema)", problem: groupReason },
+    ]);
+    expect(findFieldProblems(z.strictObject({}))).toEqual([]);
+  });
+
+  it("reports a field under a symbol key, which no panel or path can reach", () => {
+    expect(
+      findFieldProblems(
+        z.strictObject({
+          a: field(z.boolean(), { label: "A", help: "A." }),
+          [Symbol("hidden")]: field(z.string().max(3).default("x"), { label: "H", help: "H." }),
+        }),
+      ),
+    ).toEqual([
+      {
+        where: "(the whole schema)",
+        problem: "has a field under a symbol key, which no panel or path can reach; use a name",
+      },
+    ]);
+  });
+
+  it("counts only a choice's own labels, not what every object inherits", () => {
+    const pick = choice({ a: "A" }, { label: "Pick", help: "P." });
+    const widened = pick.clone(
+      {
+        ...pick.def,
+        entries: Object.assign({}, pick.def.entries, { ["constructor"]: "constructor" }),
+      },
+      { parent: true },
+    );
+    expect(problemsFor(widened)).toEqual([
+      'has no label for the choice "constructor"; use choice() to label every value',
+    ]);
+    expect(
+      describeFields(z.strictObject({ x: widened }))[0]?.options?.find(
+        (option) => option.value === "constructor",
+      ),
+    ).toEqual({ value: "constructor", label: "constructor" });
+  });
+
+  it("reads what Zod reads, not the writable .def beside it", () => {
+    const trimmed = field(z.string().max(9).trim(), { label: "X", help: "X." });
+    Object.defineProperty(trimmed, "def", { value: z.string().max(9).def });
+    const long = field(z.array(field(z.boolean(), { label: "On", help: "O." })).max(500), {
+      label: "Y",
+      help: "Y.",
+    });
+    Object.defineProperty(long, "def", { value: z.array(z.boolean()).max(5).def });
+    expect(findFieldProblems(z.strictObject({ x: trimmed, y: long }))).toEqual([
+      {
+        where: "x",
+        problem:
+          "rewrites the value as it is read (such as trimming spaces or changing capitals); use .regex() or .refine() with a message to refuse such text instead",
+      },
+      {
+        where: "y",
+        problem: "allows more than 100 items, more than a path can address; use .max(100) or less",
+      },
+    ]);
   });
 
   it("says a format check changes the text only for the one that does", () => {

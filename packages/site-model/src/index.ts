@@ -55,8 +55,11 @@ export type {
 // Results and plain-language problems
 export { fail, ok } from "./schema/result";
 export type { Result } from "./schema/result";
-export { explainIssues, parseWith } from "./schema/problems";
-export { firstDifference } from "./schema/same-value";
+// The only ways in to reading a value: parseWith, parseSite and validateSection
+// (createEmptySite builds on them). Each reads a private copy, contains every
+// throw, and compares the result with what was given; the steps they are built
+// from (explaining Zod's issues, comparing values) are not offered on their own.
+export { parseWith } from "./schema/problems";
 export type { Problem, ProblemCode, Purpose, Subject } from "./schema/problems";
 
 // The site
@@ -95,7 +98,7 @@ export type { EmptySiteError, EmptySiteErrorCode, EmptySiteOptions } from "./sch
 
 // Labels and help text on fields
 export { choice, field, readFieldMeta, toLabelledJsonSchema } from "./schema/labels";
-export type { FieldMeta, FieldText, ValueKind } from "./schema/labels";
+export type { ChoicePairs, FieldMeta, FieldText, ValueKind } from "./schema/labels";
 export { describeFieldAt, describeFields, findFieldProblems, labelAlong } from "./schema/fields";
 export type { FieldDescription, FieldKind, FieldProblem } from "./schema/fields";
 

@@ -61,6 +61,15 @@ export interface FieldDescription {
   item?: FieldDescription;
 }
 
+/**
+ * A schema's definition as Zod itself reads it. Zod parses with the definition it
+ * was given when the schema was built, which nothing outside can reach;
+ * `_zod.def` is its documented reference to that same object (in Zod 4.6.7's
+ * types, "Schema definition", not marked internal), and the one Zod's own clone
+ * and checks read. The classic `.def` is a second, writable reference beside it.
+ */
+const defOf = (schema: z.core.$ZodType): z.core.$ZodTypeDef => schema._zod.def;
+
 /** A schema with its wrappers taken off, and what the wrappers said. */
 interface Unwrapped {
   core: z.ZodType;
@@ -84,7 +93,7 @@ function unwrap(schema: z.ZodType): Unwrapped {
   let current: z.ZodType = schema;
   for (;;) {
     metas.push(fieldMeta.get(current) ?? {});
-    checks.push(...((current.def as { checks?: z.core.$ZodCheck[] }).checks ?? []));
+    checks.push(...(defOf(current).checks ?? []));
     if (current instanceof z.ZodExactOptional) {
       optional = true;
       current = current.unwrap() as z.ZodType;
@@ -132,22 +141,62 @@ function unwrap(schema: z.ZodType): Unwrapped {
 }
 
 /**
+ * The label `choice()` gave one value, if it gave one: an own key of the labels
+ * only, so a value such as "constructor" is not labelled by what every object
+ * inherits.
+ */
+const choiceLabel = (meta: FieldMeta, value: string): string | undefined =>
+  meta.options !== undefined && Object.hasOwn(meta.options, value)
+    ? meta.options[value]
+    : undefined;
+
+/**
+ * A choice's values in the order `choice()` was given them. Zod's enum keeps
+ * values that look like whole numbers in number order, so the order comes from
+ * the labels; a value the enum has that the order does not name (an enum narrowed
+ * or widened after `choice()`) keeps its place after those it names.
+ */
+function choiceOrder(core: z.ZodEnum, meta: FieldMeta): string[] {
+  const values = core.options.map(String);
+  const written = (meta.order ?? []).filter((value) => values.includes(value));
+  return [...written, ...values.filter((value) => !written.includes(value))];
+}
+
+/** The definition of an object schema, as Zod reads it. */
+const objectDefOf = (object: z.ZodObject): z.core.$ZodObjectDef => object._zod.def;
+
+/**
  * Whether `core` parses with exactly the shared object schema's own fields: an
- * object with the same keys, each holding the identical schema, and the same
- * handling of unknown keys. A copy made by `field()`, `.refine()` or
- * `.exactOptional()` keeps them; a schema that only claims to come from the
- * shared one (Zod's `clone(…, { parent: true })` with other fields, a custom
- * schema whose parent is set to it) does not.
+ * object with the same keys (every own key, symbols included, since Zod 4.6.7
+ * parses symbol keys of a shape too; each enumerable exactly where the shared
+ * one's is, since Zod skips a key that is not), each holding the identical schema
+ * as a plain value (not a getter, which could answer differently when Zod reads
+ * it), and the same handling of unknown keys. A copy made by `field()`,
+ * `.refine()` or `.exactOptional()` keeps them; a schema that only claims to come
+ * from the shared one (Zod's `clone(…, { parent: true })` with other fields, a
+ * custom schema whose parent is set to it) does not.
  */
 function parsesAs(core: z.ZodType, shared: z.ZodObject): boolean {
   if (!(core instanceof z.ZodObject)) return false;
-  const own = core.def.shape as Record<string, unknown>;
-  const theirs = shared.def.shape as Record<string, unknown>;
-  const keys = Object.keys(theirs);
+  const own = objectDefOf(core);
+  const theirs = objectDefOf(shared);
+  const ownShape = own.shape as object;
+  const theirShape = theirs.shape as object;
+  const keys = Reflect.ownKeys(ownShape);
   return (
-    core.def.catchall === shared.def.catchall &&
-    Object.keys(own).length === keys.length &&
-    keys.every((key) => Object.hasOwn(own, key) && own[key] === theirs[key])
+    own.catchall === theirs.catchall &&
+    keys.length === Reflect.ownKeys(theirShape).length &&
+    keys.every((key) => {
+      const mine = Object.getOwnPropertyDescriptor(ownShape, key);
+      const original = Object.getOwnPropertyDescriptor(theirShape, key);
+      // A getter's descriptor has no value, so it never matches.
+      return (
+        mine !== undefined &&
+        original !== undefined &&
+        mine.value === original.value &&
+        mine.enumerable === original.enumerable
+      );
+    })
   );
 }
 
@@ -168,7 +217,8 @@ function kindOf(core: z.ZodType, meta: FieldMeta): FieldKind {
   const shared = sharedKind(core, meta);
   if (shared) return shared;
   // By type, not class: a string format such as z.email() is not a ZodString.
-  if (core.def.type === "string") return meta.multiline ? "longText" : "text";
+  // findFieldProblems refuses every text field that is not one.
+  if (defOf(core).type === "string") return meta.multiline ? "longText" : "text";
   if (core instanceof z.ZodEnum) return "choice";
   if (core instanceof z.ZodBoolean) return "toggle";
   if (core instanceof z.ZodNumber) return "number";
@@ -184,7 +234,7 @@ const shapeEntries = (object: z.ZodObject): [string, z.ZodType][] =>
 /** The fewest and most items an array schema allows, read from its checks. */
 function itemBounds(array: z.ZodArray): { minItems?: number; maxItems?: number } {
   const bounds: { minItems?: number; maxItems?: number } = {};
-  for (const check of array.def.checks ?? []) {
+  for (const check of defOf(array).checks ?? []) {
     const def = check._zod.def as { check?: string; minimum?: unknown; maximum?: unknown };
     if (def.check === "min_length" && typeof def.minimum === "number") {
       bounds.minItems = Math.max(bounds.minItems ?? 0, def.minimum);
@@ -227,10 +277,10 @@ function describe(
     if (core.maxValue !== null && Number.isFinite(core.maxValue)) description.max = core.maxValue;
     description.integer = core.isInt;
   } else if (kind === "choice" && core instanceof z.ZodEnum) {
-    description.options = core.options.map((value) => {
-      const text = String(value);
-      return { value: text, label: meta.options?.[text] ?? text };
-    });
+    description.options = choiceOrder(core, meta).map((value) => ({
+      value,
+      label: choiceLabel(meta, value) ?? value,
+    }));
   } else if (kind === "group" && core instanceof z.ZodObject) {
     description.fields = shapeEntries(core).map(([childKey, child]) =>
       describe(child, childKey, [...path, childKey], depth + 1, budget),
@@ -373,6 +423,14 @@ const allowedChecks: Record<CheckingKind, ReadonlySet<string>> = {
   other: new Set(),
 };
 
+/**
+ * Whether a check or schema was built by Zod as the given kind. Every check
+ * carries its traits at run time, though Zod 4.6.7's types declare them only on
+ * schemas.
+ */
+const hasTrait = (thing: { _zod: object }, trait: string): boolean =>
+  (thing._zod as { traits?: ReadonlySet<string> }).traits?.has(trait) === true;
+
 /** Why a check stops a field from being stored exactly as written, or from failing in plain words; null if it is allowed. */
 function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
   const def = check._zod.def as {
@@ -396,7 +454,15 @@ function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
       ? "has a rule with no message of its own to show when it fails; use .refine() with a message"
       : null;
   }
-  if (def.check === "string_format" && def.format !== "regex") {
+  if (hasTrait(check, "$ZodCustomStringFormat")) {
+    // z.stringFormat(name, check) names its format freely, "regex" included, and
+    // its check may be a function: only a real .regex() is accepted.
+    return `is a custom text format (z.stringFormat("${String(def.format)}")), which this package cannot check; use .regex(), or .refine() with a message`;
+  }
+  if (
+    def.check === "string_format" &&
+    (def.format !== "regex" || !hasTrait(check, "$ZodCheckRegex"))
+  ) {
     // Of Zod's string formats only the web-address one changes the text it reads;
     // the others only refuse, but are still off the allow-list.
     const changes = def.format === "url" ? ", which changes the text as Zod reads it" : "";
@@ -437,12 +503,19 @@ function unsupportedReason(core: z.ZodType): string {
  *
  * Everything else is reported with a reason: plain `.optional()`, defaults, null,
  * fallbacks, read-only and required-again wrappers, transforms, rewriting checks
- * (`.trim()`, `.toLowerCase()`…), coercion, string formats (`.url()`, `z.email()`…),
- * strict bounds (`.positive()`, `.lt()`), `.superRefine()`, rules without a
- * message, unions, literals, records, any other kind, any check kind it does not
- * know, more than 16 levels, and more than `limits.schemaFields` fields.
- * `packages/blocks` runs it on every layout; `validateSection` refuses at run time
- * anything that slips through and changes a value.
+ * (`.trim()`, `.toLowerCase()`…), coercion, string formats (`.url()`, `z.email()`…)
+ * and custom ones (`z.stringFormat()`, whatever it is named), any other kind of
+ * text than `z.string()`, strict bounds (`.positive()`, `.lt()`), `.superRefine()`,
+ * rules without a message, unions, literals, records, any other kind, any check
+ * kind it does not know, a field under a symbol key, a whole schema that is not a
+ * group, more than 16 levels, and more than `limits.schemaFields` fields.
+ * `createRegistry` runs it on every layout and refuses a block it reports
+ * anything for; `validateSection` refuses at run time anything that slips through
+ * and changes a value.
+ *
+ * It reads a block author's schema, once, when the blocks are loaded, and does not
+ * guard against the schema itself: a schema whose getter or method throws makes
+ * it throw (`createRegistry` then throws too, naming the block and the layout).
  */
 export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
   const problems: FieldProblem[] = [];
@@ -494,6 +567,13 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
       });
     }
     const kind = kindOf(core, meta);
+    if (role === "root" && kind !== "group") {
+      problems.push({
+        where: here,
+        problem:
+          "is not a group of fields, so a panel cannot show it; use z.strictObject() for a layout's properties",
+      });
+    }
     if (kind === "unsupported") {
       problems.push({ where: here, problem: unsupportedReason(core) });
       return;
@@ -503,12 +583,26 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
       if (problem) problems.push({ where: here, problem });
     }
     if (kind === "link" || kind === "image") return;
+    if (checkingKind(kind) === "text" && !(core instanceof z.ZodString)) {
+      // Text is a z.string(). A string format is itself a check, reported above
+      // with its own reason; any other kind of text (one a future Zod adds) is
+      // refused here, as an unknown check is.
+      const asCheck = core._zod.traits.has("$ZodCheck")
+        ? judgeCheck(core as unknown as z.core.$ZodCheck, kind)
+        : null;
+      if (asCheck === null) {
+        problems.push({
+          where: here,
+          problem: `is a kind of text this package does not know (${core.constructor.name}), so it cannot be checked; use z.string() with .max(), and .regex() or .refine() with a message for anything more`,
+        });
+      }
+    }
     if (checkingKind(kind) === "text" && core instanceof z.ZodString && core.maxLength === null) {
       problems.push({ where: here, problem: "has no upper limit on its length; use .max()" });
     }
     if (core instanceof z.ZodEnum) {
       for (const value of core.options) {
-        if (meta.options?.[String(value)] === undefined) {
+        if (choiceLabel(meta, String(value)) === undefined) {
           problems.push({
             where: here,
             problem: `has no label for the choice "${String(value)}"; use choice() to label every value`,
@@ -517,10 +611,18 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
       }
     }
     if (core instanceof z.ZodObject) {
-      if (!(core.def.catchall instanceof z.ZodNever)) {
+      if (!(objectDefOf(core).catchall instanceof z.ZodNever)) {
         problems.push({
           where: here,
           problem: "accepts keys it does not name; use z.strictObject()",
+        });
+      }
+      // Zod 4.6.7 parses a field under a symbol key too, but no panel, path or
+      // label can reach it.
+      if (Object.getOwnPropertySymbols(objectDefOf(core).shape).length > 0) {
+        problems.push({
+          where: here,
+          problem: "has a field under a symbol key, which no panel or path can reach; use a name",
         });
       }
       for (const [key, child] of shapeEntries(core)) {

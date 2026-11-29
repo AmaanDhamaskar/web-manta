@@ -94,3 +94,19 @@ describe("pathSchema", () => {
     expect(pathSchema.safeParse(path).success).toBe(false);
   });
 });
+
+describe("getAtPath and values that throw when read", () => {
+  it("finds nothing, and does not throw, where a getter or a revoked proxy throws", () => {
+    const throwing = {
+      get heading(): string {
+        throw new Error("A getter went wrong.");
+      },
+    };
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    expect(getAtPath(throwing, ["heading"])).toEqual({ found: false });
+    expect(getAtPath({ style: proxy }, ["style", "spacing"])).toEqual({ found: false });
+    expect(getAtPath([proxy], [0, "a"])).toEqual({ found: false });
+    expect(hasPath({ style: proxy }, ["style"])).toBe(true);
+  });
+});

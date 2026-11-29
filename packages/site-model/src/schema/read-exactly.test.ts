@@ -7,6 +7,8 @@ import * as z from "zod";
 import type { BlockDefinition, BlockRegistry } from "../registry";
 import { validateSection } from "../registry";
 import { field } from "./labels";
+import { makeBakerySite } from "../fixtures";
+import { parseSite } from "./parse-site";
 import { parseWith } from "./problems";
 
 const fault =
@@ -143,14 +145,69 @@ describe("input that throws when it is read", () => {
   });
 });
 
-describe("plain data the copy keeps exactly", () => {
-  it("accepts -0 where a number is accepted, and returns it as -0", () => {
-    const given = { n: -0 };
-    const result = parseWith(z.strictObject({ n: z.number().min(-1).max(1) }), given, "section");
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(Object.is(result.value.n, -0)).toBe(true);
+describe("-0, which saving and reloading turns into 0", () => {
+  const numbers = z.strictObject({
+    n: field(z.number().min(-1).max(1), { label: "Amount", help: "A." }),
+    list: field(z.array(field(z.number().max(9), { label: "Count", help: "C." })).max(3), {
+      label: "Counts",
+      help: "C.",
+    }),
+  });
+  const plain = "“Amount” isn't filled in correctly. Change it and try again.";
+
+  it("is refused where a number is accepted, as an ordinary problem naming the field", () => {
+    expect(parseWith(numbers, { n: -0, list: [] }, "section")).toEqual({
+      ok: false,
+      error: [{ code: "not-allowed", path: ["n"], message: plain, field: "Amount" }],
+    });
+    expect(parseWith(numbers, { n: 0, list: [1, -0] }, "section")).toMatchObject({
+      ok: false,
+      error: [{ code: "not-allowed", path: ["list", 1], field: "Count" }],
+    });
+    expect(parseWith(numbers, { n: 0, list: [1, 0] }, "section")).toMatchObject({ ok: true });
   });
 
+  it("is reported after the schema's own problems, once for its place", () => {
+    expect(parseWith(numbers, { n: -0, list: [10] }, "section")).toMatchObject({
+      ok: false,
+      error: [
+        { code: "too-high", path: ["list", 0] },
+        { code: "not-allowed", path: ["n"] },
+      ],
+    });
+    const atZero = parseWith(numbers, { n: -0 }, "section");
+    expect(atZero).toMatchObject({ ok: false });
+    if (!atZero.ok) expect(atZero.error.map((problem) => problem.path)).toEqual([["list"], ["n"]]);
+    const sameField = parseWith(
+      z.strictObject({ n: z.number().min(1).max(5) }),
+      { n: -0 },
+      "section",
+    );
+    expect(sameField).toMatchObject({ ok: false, error: [{ code: "too-low", path: ["n"] }] });
+    if (!sameField.ok) expect(sameField.error).toHaveLength(1);
+  });
+});
+
+describe("-0 in a site being opened", () => {
+  it("is refused as an ordinary problem with its path, even inside a section's properties", () => {
+    const site = JSON.parse(JSON.stringify(makeBakerySite())) as {
+      pages: { sections: { props: { items: { price?: number }[] } }[] }[];
+    };
+    const items = site.pages[1]?.sections[0]?.props.items;
+    if (!items?.[0]) throw new Error("No menu items");
+    items[0].price = -0;
+    expect(parseSite(site)).toMatchObject({
+      ok: false,
+      error: [
+        { code: "not-allowed", path: ["pages", 1, "sections", 0, "props", "items", 0, "price"] },
+      ],
+    });
+    items[0].price = 0;
+    expect(parseSite(site)).toMatchObject({ ok: true });
+  });
+});
+
+describe("plain data the copy keeps exactly", () => {
   it("keeps a key holding undefined, so the schema reports it as an ordinary problem", () => {
     const given = { id: "sec_a", block: block.type, layout: "numbermessage", props: { h: "a" } };
     expect(validateSection({ ...given, hidden: undefined }, registry)).toMatchObject({
@@ -190,5 +247,105 @@ describe("plain data the copy keeps exactly", () => {
     expect(
       parseWith(z.strictObject({ when: z.unknown() }), { when: new Date(0) }, "section"),
     ).toMatchObject({ ok: false, error: [{ code: "not-allowed", path: ["when"] }] });
+  });
+});
+
+describe("validateSection reads the caller's section only to copy and compare it", () => {
+  /** A section whose `key` answers `good` for `reads` reads, then `after()` (which may throw). */
+  const counting = (key: "block" | "layout" | "props", reads: number, after: () => unknown) => {
+    const given: Record<string, unknown> = {
+      id: "sec_c",
+      block: block.type,
+      layout: "numbermessage",
+      props: { h: "a" },
+    };
+    const good = given[key];
+    let count = 0;
+    Object.defineProperty(given, key, {
+      enumerable: true,
+      get() {
+        count += 1;
+        return count > reads ? after() : good;
+      },
+    });
+    return given;
+  };
+  const late = () => {
+    throw new Error("A getter that answers twice went wrong the third time.");
+  };
+
+  it.each(["block", "layout", "props"] as const)(
+    "takes %s from the section it checked, so a getter that throws on a third read is never reached",
+    (key) => {
+      const given = counting(key, 2, late);
+      const result = validateSection(given, registry);
+      expect(result).toEqual({ ok: true, value: given });
+      if (result.ok) expect(result.value).toBe(given);
+    },
+  );
+
+  it("checks the layout it read, not one a later read would give", () => {
+    expect(
+      validateSection(
+        counting("layout", 2, () => "nowhere"),
+        registry,
+      ),
+    ).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("refuses as a fault a value that reads differently the second time", () => {
+    expect(
+      validateSection(
+        counting("layout", 1, () => "nowhere"),
+        registry,
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "changed-by-reading", path: ["layout"] },
+    });
+  });
+});
+
+describe("validateSection and a registry or options that throw", () => {
+  const good = () => section("numberMessage", { h: "a" });
+  const faultError = {
+    ok: false,
+    error: {
+      code: "reading-failed",
+      message: fault,
+      path: [],
+      problems: [{ code: "reading-failed", path: [], message: fault }],
+    },
+  };
+
+  it("gives reading-failed, not an exception, for a registry whose get() throws", () => {
+    const throwing: BlockRegistry = {
+      get: () => {
+        throw new Error("The registry went wrong.");
+      },
+      list: () => [],
+      fonts: () => [],
+    };
+    expect(validateSection(good(), throwing)).toEqual(faultError);
+  });
+
+  it("gives reading-failed for a registry whose definition is malformed", () => {
+    const malformed = { ...block, layouts: 5 } as unknown as BlockDefinition;
+    const broken: BlockRegistry = { get: () => malformed, list: () => [], fonts: () => [] };
+    expect(validateSection(good(), broken)).toEqual(faultError);
+  });
+
+  it("gives reading-failed for options whose placement throws when read, or no options at all", () => {
+    const options = {
+      get placement(): "page" {
+        throw new Error("The options went wrong.");
+      },
+    };
+    expect(validateSection(good(), registry, options)).toEqual(faultError);
+    expect(validateSection(good(), registry, null as unknown as { placement?: "page" })).toEqual(
+      faultError,
+    );
   });
 });

@@ -5,9 +5,9 @@
 import * as z from "zod";
 
 import { fontIdSchema } from "./schema/brand";
-import { describeFieldAt } from "./schema/fields";
+import { describeFieldAt, findFieldProblems, type FieldProblem } from "./schema/fields";
 import { pathSchema, type Path } from "./schema/path";
-import { readExactly, type Problem } from "./schema/problems";
+import { faultMessage, readExactly, type Problem } from "./schema/problems";
 import { fail, ok, type Result } from "./schema/result";
 import { blockTypeSchema, layoutIdSchema, sectionSchema, type Section } from "./schema/site";
 
@@ -44,10 +44,10 @@ export const fontChoiceSchema = z.strictObject({
 export type FontChoice = z.infer<typeof fontChoiceSchema>;
 
 /**
- * The schema of a layout's properties: a strict object whose every field has a
- * label and help text (`findFieldProblems` reports any that do not), and whose
- * parsed value equals its input (no defaults or transforms), so a stored site
- * round-trips exactly.
+ * The schema of a layout's properties: a strict object built only from what
+ * `findFieldProblems` accepts, so every field has a label and help text and its
+ * parsed value equals its input (no defaults or transforms), and a stored site
+ * round-trips exactly. `createRegistry` refuses a layout that is not.
  */
 export type PropsSchema = z.ZodObject<z.core.$ZodShape, z.core.$strict>;
 
@@ -114,12 +114,74 @@ export function describeTweak(
   return { id: tweak.id, label: tweak.label, path: tweak.path, options: target.options };
 }
 
+/** A path as text for a developer: "items.0.title", or "(the whole value)". */
+const pathText = (path: Path): string =>
+  path.length === 0 ? "(the whole value)" : path.map(String).join(".");
+
+/** What an error thrown while reading a definition said, for a developer. */
+const thrownText = (error: unknown): string =>
+  error instanceof Error ? error.message : "something that is not an Error";
+
+/**
+ * Why a layout's starting content is refused, for a developer: what `readExactly`
+ * found when it read `defaults(layout)` exactly as `validateSection` will read a
+ * section's properties.
+ */
+function defaultsRefusal(problems: readonly Problem[]): string {
+  const first = problems[0];
+  if (first?.code === "changed-by-reading") {
+    return `reading its defaults changes them, at ${pathText(first.path)}; a schema or a defaults() value that answers differently each time it is read cannot be stored as written`;
+  }
+  if (first?.code === "reading-failed") {
+    return "reading its defaults threw an error (in a rule, a rule's message or a getter in the value); fix the rule or the value defaults() returns";
+  }
+  return `its defaults are refused by its own schema: ${problems
+    .map((problem) => `${pathText(problem.path)} (${problem.code}): ${problem.message}`)
+    .join("; ")}`;
+}
+
+/** Checks one layout of a block, and throws with the block, the layout and the field named. */
+function checkLayout(name: string, definition: BlockDefinition, layout: BlockLayout): void {
+  const where = `${name}, layout "${layout.id}"`;
+  let fieldProblems: FieldProblem[];
+  try {
+    fieldProblems = findFieldProblems(layout.schema);
+  } catch (error) {
+    throw new Error(`${where}: its schema could not be read: ${thrownText(error)}`);
+  }
+  if (fieldProblems.length > 0) {
+    throw new Error(
+      `${where}: ${fieldProblems
+        .map(({ where: field, problem }) =>
+          field === "(the whole schema)" ? `the schema ${problem}` : `field "${field}" ${problem}`,
+        )
+        .join("; ")}.`,
+    );
+  }
+  let starting: unknown;
+  try {
+    starting = definition.defaults(layout.id);
+  } catch (error) {
+    throw new Error(`${where}: defaults() threw: ${thrownText(error)}`);
+  }
+  // The same read validateSection gives a section's properties: a private copy,
+  // parsed, compared with what defaults() returned.
+  const read = readExactly(layout.schema, starting, "section", "save");
+  if (!read.ok) throw new Error(`${where}: ${defaultsRefusal(read.error)}.`);
+}
+
 /**
  * A registry over `blocks` and `fonts`. It checks what can be checked once, at
  * start-up, and throws (a mistake in a block definition, not something a person
- * can fix): a block type or layout id that is malformed or repeated, a block with
- * no layouts, a tweak that is malformed or points at no choice field, defaults
- * that fail their layout's schema, and a font listed twice.
+ * can fix), naming the block, and the layout and field where there is one:
+ * - a block type or layout id that is malformed or repeated, a placement that is
+ *   not one of the three, a block with no layouts;
+ * - a layout whose schema `findFieldProblems` reports anything for (a field with
+ *   no label or help, no upper bound, or a construct that can change a value);
+ * - a layout whose starting content (`defaults(layout)`) is not accepted when
+ *   read exactly as `validateSection` reads a section's properties: refused by
+ *   its own schema, changed by being read, or a rule that throws;
+ * - a tweak that is malformed or points at no choice field, and a font listed twice.
  */
 export function createRegistry(options: {
   blocks: readonly BlockDefinition[];
@@ -132,6 +194,9 @@ export function createRegistry(options: {
       throw new Error(`${name}: the type must be lowercase letters, digits and hyphens.`);
     }
     if (byType.has(definition.type)) throw new Error(`${name} is defined twice.`);
+    if (!placementSchema.safeParse(definition.placement).success) {
+      throw new Error(`${name}: the placement must be "header", "footer" or "page".`);
+    }
     if (definition.layouts.length === 0) throw new Error(`${name} has no layouts.`);
     const layoutIds = new Set<string>();
     for (const layout of definition.layouts) {
@@ -143,14 +208,7 @@ export function createRegistry(options: {
       if (layoutIds.has(layout.id))
         throw new Error(`${name}: layout "${layout.id}" is defined twice.`);
       layoutIds.add(layout.id);
-      const defaults = layout.schema.safeParse(definition.defaults(layout.id));
-      if (!defaults.success) {
-        throw new Error(
-          `${name}: the defaults for layout "${layout.id}" fail its schema: ${defaults.error.issues
-            .map((issue) => `${issue.path.map(String).join(".")} ${issue.message}`)
-            .join("; ")}`,
-        );
-      }
+      checkLayout(name, definition, layout);
     }
     const tweakIds = new Set<string>();
     for (const tweak of definition.tweaks) {
@@ -250,7 +308,10 @@ function readError(problems: Problem[], otherwise: SectionErrorCode): SectionErr
  * what was given in any way is refused with `changed-by-reading`, and a schema
  * that throws with `reading-failed`: both are faults in a block's definition,
  * which `findFieldProblems` should have caught, and storing a changed form would
- * break undo and stored changes.
+ * break undo and stored changes. An accepted section has been read twice (copied,
+ * then compared); the block, layout and properties checked are taken from the result.
+ * A `-0` in the properties is refused as a problem in the properties. Never
+ * throws: a registry or options that throw give `reading-failed` too.
  *
  * Checking every section of a site, and anything that spans nodes (links, pictures,
  * unique ids), is the site invariants' job.
@@ -260,10 +321,31 @@ export function validateSection(
   registry: BlockRegistry,
   options: { placement?: Placement } = {},
 ): Result<Section, SectionError> {
-  const shaped = readExactly(sectionSchema, section, "section", "save");
+  // Nothing may throw out of here: not the input, a schema or a rule's message
+  // (readExactly already turns those into problems), and not the registry or the
+  // options either. Whatever throws is a fault, not the person's doing.
+  try {
+    return checkSection(section, registry, options);
+  } catch {
+    const message = faultMessage("section", "save");
+    return fail(sectionError("reading-failed", [{ code: "reading-failed", path: [], message }]));
+  }
+}
+
+function checkSection(
+  section: unknown,
+  registry: BlockRegistry,
+  options: { placement?: Placement },
+): Result<Section, SectionError> {
+  // A section holds no number of its own, so a -0 can only be in the properties,
+  // which are read next with the layout's schema and named by its labels.
+  const shaped = readExactly(sectionSchema, section, "section", "save", { negativeZero: "later" });
   if (!shaped.ok) return fail(readError(shaped.error, "invalid-section"));
-  // The caller's own value, which `readExactly` found to be exactly a section.
-  const value = section as Section;
+  // Everything below reads the validated result, never the caller's value again:
+  // it was read exactly twice (copied, then compared), so a getter that answers
+  // differently later cannot change what is checked.
+  const value = shaped.value.read as Section;
+  const placement = options.placement;
   const definition = registry.get(value.block);
   if (!definition) {
     return fail(
@@ -282,15 +364,18 @@ export function validateSection(
       ),
     );
   }
-  if (options.placement !== undefined && definition.placement !== options.placement) {
+  if (placement !== undefined && definition.placement !== placement) {
     return fail(
       single(
         "wrong-placement",
-        `“${definition.label}” can't go ${placementWords[options.placement]}. Choose a section made for that place.`,
+        `“${definition.label}” can't go ${placementWords[placement]}. Choose a section made for that place.`,
       ),
     );
   }
+  // `value.props` is private (the copy the section was read from), so this read
+  // copies only data no one else holds, and compares the result with it.
   const props = readExactly(layout.schema, value.props, "section", "save");
   if (!props.ok) return fail(readError(props.error, "invalid-props"));
-  return ok(value);
+  // The caller's own value, which was found to be exactly this section.
+  return ok(section as Section);
 }

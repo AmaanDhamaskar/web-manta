@@ -5,7 +5,7 @@ import { newId, type RandomSource } from "../ids";
 import { layoutOf, validateSection, type BlockRegistry, type Placement } from "../registry";
 import type { Brand } from "./brand";
 import type { Brief } from "./brief";
-import { faultMessage, parseWith, type Problem } from "./problems";
+import { faultMessage, inputProblem, parseWith, type Problem } from "./problems";
 import { fail, ok, type Result } from "./result";
 import { copyPlain } from "./same-value";
 import { siteSchema, type Section, type Site } from "./site";
@@ -54,9 +54,10 @@ const placeWords: Record<Exclude<Placement, "page">, string> = {
  * A new site with exactly one page, the home page (slug ""), which has no
  * sections; a header and a footer section in their blocks' default properties; no
  * pictures and no unconfirmed facts. Every id comes from `options.random`. The
- * brand's fonts must be ones the registry offers. The site is built from private
- * copies: it shares no object with `brief`, `options.brand` or what a block's
- * `defaults()` returned.
+ * brand's fonts must be ones the registry offers (checked once the brand is known
+ * to be a brand). Everything given is read once, into a private copy, and the copy
+ * is what is checked and returned: the site shares no object with `brief`,
+ * `options.brand` or what a block's `defaults()` returned. Never throws.
  */
 export function createEmptySite(
   brief: Brief,
@@ -107,39 +108,23 @@ function buildEmptySite(brief: Brief, options: EmptySiteOptions): Result<Site, E
         problems: [],
       });
     }
+    const notFilledIn = (problems: Problem[]): Result<Section, EmptySiteError> =>
+      fail({
+        code: "invalid-section",
+        message: `The section for ${placeWords[place]} isn't filled in correctly, so the site can't be started yet. Reload the page and try again.`,
+        problems,
+      });
+    // What defaults() returned is copied once, here, and only the copy is used:
+    // the section that is checked is the section that goes into the site.
+    const props = copyPlain(definition.defaults(layout.id));
+    if (!props.ok) return notFilledIn([inputProblem(layout.schema, props.error, "section")]);
     const section = validateSection(
-      {
-        id: id("section"),
-        block: definition.type,
-        layout: layout.id,
-        props: definition.defaults(layout.id),
-      },
+      { id: id("section"), block: definition.type, layout: layout.id, props: props.value },
       registry,
       { placement: place },
     );
-    if (!section.ok) {
-      return fail({
-        code: "invalid-section",
-        message: `The section for ${placeWords[place]} isn't filled in correctly, so the site can't be started yet. Reload the page and try again.`,
-        problems: section.error.problems,
-      });
-    }
-    return section;
+    return section.ok ? section : notFilledIn(section.error.problems);
   };
-
-  const fonts = new Set(registry.fonts().map((font) => font.id));
-  for (const [role, words] of [
-    ["heading", "headings"],
-    ["body", "text"],
-  ] as const) {
-    if (!fonts.has(options.brand.type[role])) {
-      return fail({
-        code: "unknown-font",
-        message: `The font chosen for ${words} isn't available. Choose another font.`,
-        problems: [],
-      });
-    }
-  }
 
   const header = sharedSection("header", options.header);
   if (!header.ok) return header;
@@ -166,19 +151,36 @@ function buildEmptySite(brief: Brief, options: EmptySiteOptions): Result<Site, E
     assets: {},
     unconfirmed: [],
   };
-  const parsed = parseWith(siteSchema, candidate, "site");
-  if (!parsed.ok) {
-    return fail({
+  const invalid = (problems: Problem[]): Result<Site, EmptySiteError> =>
+    fail({
       code: "invalid-site",
-      message: parsed.error[0]?.message ?? "The site can't be started. Try again.",
-      problems: parsed.error,
+      message: problems[0]?.message ?? "The site can't be started. Try again.",
+      problems,
     });
+  // The candidate is copied first, and the copy is what is checked and returned:
+  // the brief and the brand are read once, so a value that reads differently the
+  // next time cannot reach the site, and the site shares no object with the brief,
+  // the brand or what a block's defaults() returned.
+  const copy = copyPlain(candidate);
+  if (!copy.ok) return invalid([inputProblem(siteSchema, copy.error, "site")]);
+  const parsed = parseWith(siteSchema, copy.value, "site");
+  if (!parsed.ok) return invalid(parsed.error);
+  const site = parsed.value;
+
+  // Checked on the validated brand: a brand with no fonts at all has already had
+  // its ordinary problem above.
+  const fonts = new Set(registry.fonts().map((font) => font.id));
+  for (const [role, words] of [
+    ["heading", "headings"],
+    ["body", "text"],
+  ] as const) {
+    if (!fonts.has(site.brand.type[role])) {
+      return fail({
+        code: "unknown-font",
+        message: `The font chosen for ${words} isn't available. Choose another font.`,
+        problems: [],
+      });
+    }
   }
-  // The site holds private copies, never the caller's brief or brand or the object
-  // a block's defaults returned, so changing one cannot change the other.
-  // `parseWith` has already refused anything that is not plain data, with its path.
-  const copy = copyPlain(parsed.value);
-  if (copy.ok) return ok(copy.value as Site);
-  // Only a value that changes between reads (a getter) can get here.
-  return fail({ code: "invalid-site", message: faultMessage("site", "save"), problems: [] });
+  return ok(site);
 }

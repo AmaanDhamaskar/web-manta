@@ -17,7 +17,7 @@ import {
   type BlockDefinition,
   type BlockRegistry,
 } from "./registry";
-import { field } from "./schema/labels";
+import { choice, field } from "./schema/labels";
 import type { Section } from "./schema/site";
 
 const heroSection = (): Section => {
@@ -142,6 +142,31 @@ describe("validateSection", () => {
     });
   });
 
+  it("refuses -0 in the properties as a problem in the properties, naming the field", () => {
+    const section = bakerySite.pages[1]?.sections[0];
+    if (!section) throw new Error("No menu section");
+    const props = JSON.parse(JSON.stringify(section.props)) as { items: { price?: number }[] };
+    props.items[0] = { ...props.items[0], price: -0 };
+    expect(validateSection({ ...section, props }, testRegistry)).toEqual({
+      ok: false,
+      error: {
+        code: "invalid-props",
+        message: "“Price” isn't filled in correctly. Change it and try again.",
+        path: ["items", 0, "price"],
+        problems: [
+          {
+            code: "not-allowed",
+            path: ["items", 0, "price"],
+            message: "“Price” isn't filled in correctly. Change it and try again.",
+            field: "Price",
+          },
+        ],
+      },
+    });
+    props.items[0] = { ...props.items[0], price: 0 };
+    expect(validateSection({ ...section, props }, testRegistry)).toMatchObject({ ok: true });
+  });
+
   it("rejects a key the layout does not name, such as a property of the other layout", () => {
     const section = heroSection();
     const result = validateSection(
@@ -200,7 +225,14 @@ describe("validateSection's backstop", () => {
     defaults: () => ({ heading: "Hi", items: [] }),
     tweaks: [],
   };
-  const registry = createRegistry({ blocks: [slipping], fonts: [] });
+  // createRegistry refuses this block (findFieldProblems reports both fields), so
+  // the registry is built by hand, as one that skips every check would be: the
+  // backstop must hold even then.
+  const registry: BlockRegistry = {
+    get: (type) => (type === slipping.type ? slipping : undefined),
+    list: () => [slipping],
+    fonts: () => [],
+  };
   const section = (props: unknown) => ({
     id: "sec_slip",
     block: "test-slipping",
@@ -459,7 +491,10 @@ describe("tweaks", () => {
           id: "leaning",
           label: "Test leaning",
           schema: z.strictObject({
-            leaning: field(z.enum(["left", "right"]), { label: "Lean", help: "Which way." }),
+            leaning: choice(
+              { left: "Left", right: "Right" },
+              { label: "Lean", help: "Which way." },
+            ),
           }),
         },
       ],

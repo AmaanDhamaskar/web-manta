@@ -286,3 +286,60 @@ describe("parseWith never hands the caller's value to a schema", () => {
     });
   });
 });
+
+describe("the paths of problems", () => {
+  /** True if every step of every problem's path is a string or a number. */
+  const plainPaths = (problems: readonly Problem[]) =>
+    problems.every((problem) =>
+      problem.path.every((step) => typeof step === "string" || typeof step === "number"),
+    );
+  const trap = {
+    toString(): string {
+      throw new Error("A key with a toString of its own went wrong.");
+    },
+  };
+  const group = (keys: unknown[], path: unknown[] = []) =>
+    field(
+      z
+        .strictObject({ h: field(z.string().max(9), { label: "H", help: "H." }) })
+        .superRefine((_value, context) => {
+          // With a message of its own, so Zod does not write one from the keys.
+          context.addIssue({
+            code: "unrecognized_keys",
+            keys: keys as string[],
+            input: {},
+            path: path as PropertyKey[],
+            message: "Something extra.",
+          });
+        }),
+      { label: "Group", help: "G." },
+    );
+
+  it("hold only strings and numbers, whatever a rule lists as an extra key", () => {
+    const result = parseWith(
+      z.strictObject({ group: group([{ an: "object" }, trap, "fine", 3]) }),
+      { group: { h: "a" } },
+      "section",
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(plainPaths(result.error)).toBe(true);
+    expect(result.error.map((problem) => problem.path)).toEqual([
+      ["group"],
+      ["group"],
+      ["group", "fine"],
+      ["group", 3],
+    ]);
+    expect(result.error[0]).toMatchObject({ code: "extra", field: "Group" });
+  });
+
+  it("end before a step that is not a string or a number, in a rule's own path too", () => {
+    const result = parseWith(
+      z.strictObject({ group: group(["extra"], ["h", trap, "deeper"]) }),
+      { group: { h: "a" } },
+      "section",
+    );
+    expect(result).toMatchObject({ ok: false, error: [{ path: ["group", "h"] }] });
+    if (!result.ok) expect(plainPaths(result.error)).toBe(true);
+  });
+});

@@ -242,3 +242,116 @@ describe("createEmptySite and input that throws", () => {
     });
   });
 });
+
+describe("createEmptySite reads what it is given once", () => {
+  /** A copy of `value` whose `key` answers as given for `reads` reads, then `after`. */
+  const changingAfter = <T extends object>(
+    value: T,
+    key: keyof T,
+    reads: number,
+    after: unknown,
+  ) => {
+    const good = value[key];
+    let count = 0;
+    Object.defineProperty(value, key, {
+      enumerable: true,
+      get() {
+        count += 1;
+        return count > reads ? after : good;
+      },
+    });
+    return value;
+  };
+
+  it.each([1, 2, 3])(
+    "builds the site from the brief as first read, when it reads differently after %i reads",
+    (reads) => {
+      const brief = changingAfter(makeBakeryBrief(), "description", reads, "");
+      const result = createEmptySite(brief, options());
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.brief.description).toBe(makeBakeryBrief().description);
+      expect(siteSchema.safeParse(result.value).success).toBe(true);
+    },
+  );
+
+  it.each([1, 2, 3])(
+    "puts into the site the header it checked, when its defaults read differently after %i reads",
+    (reads) => {
+      const masthead = testRegistry.get("test-masthead");
+      if (!masthead) throw new Error("No masthead");
+      // createRegistry would refuse defaults that change when read; a registry made
+      // another way might not.
+      const changing = {
+        ...masthead,
+        defaults: () =>
+          changingAfter({ siteTitle: "Your business", menu: [] }, "siteTitle", reads, ""),
+      };
+      const registry = {
+        get: (type: string) => (type === "test-masthead" ? changing : testRegistry.get(type)),
+        list: () => testRegistry.list(),
+        fonts: () => testRegistry.fonts(),
+      };
+      const result = createEmptySite(
+        makeBakeryBrief(),
+        options({ registry, header: { block: "test-masthead" } }),
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.shared.header.props).toEqual({ siteTitle: "Your business", menu: [] });
+      expect(validateSection(result.value.shared.header, testRegistry).ok).toBe(true);
+    },
+  );
+
+  it("gives a brand with no fonts its ordinary problem, not a fault", () => {
+    const { type: _type, ...brand } = makeTestBrand();
+    expect(
+      createEmptySite(makeBakeryBrief(), options({ brand: brand as EmptySiteOptions["brand"] })),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid-site",
+        problems: [{ code: "missing", path: ["brand", "type"] }],
+      },
+    });
+  });
+
+  it("refuses a brief that is not plain data as an ordinary problem with its path", () => {
+    const brief = { ...makeBakeryBrief(), goals: new Set(["calls"]) as unknown as string[] };
+    expect(createEmptySite(brief, options())).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid-site",
+        problems: [{ code: "not-allowed", path: ["brief", "goals"] }],
+      },
+    });
+  });
+
+  it("refuses starting properties that are not plain data as an ordinary problem with their path", () => {
+    const masthead = testRegistry.get("test-masthead");
+    if (!masthead) throw new Error("No masthead");
+    const registry = {
+      get: (type: string) =>
+        type === "test-masthead"
+          ? { ...masthead, defaults: () => ({ siteTitle: new Date(0), menu: [] }) }
+          : testRegistry.get(type),
+      list: () => testRegistry.list(),
+      fonts: () => testRegistry.fonts(),
+    };
+    expect(
+      createEmptySite(makeBakeryBrief(), options({ registry, header: { block: "test-masthead" } })),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid-section",
+        problems: [
+          {
+            code: "not-allowed",
+            path: ["siteTitle"],
+            message: "“Business name” isn't filled in correctly. Change it and try again.",
+          },
+        ],
+      },
+    });
+  });
+});
