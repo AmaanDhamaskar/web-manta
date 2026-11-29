@@ -91,9 +91,30 @@ Accept:
 - Each of the ten findings is closed; those that change code have a test that fails without the change.
 Not here: operations, invariants across nodes, a renderer for formatted text, product blocks.
 
+### M1-T07 · What M1-T06's review left
+Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/index.ts` (one comment), `docs/site-model.md` (Shared value types, Link addresses, Blocks and the registry, Labels and help text, One way in), `docs/decisions.md` (the M1-T06 entries the findings name, and new entries)
+Depends on: M1-T06
+Parallel: no
+Read first: `docs/site-model.md` (Shared value types, Link addresses, Blocks and the registry, One way in); `packages/site-model/src/schema/addresses.ts`, `fields.ts`, `values.ts` and `registry.ts` as M1-T06 left them; the `docs/decisions.md` entries marked M1-T06
+Goal: Close the seven minor findings of M1-T06's last review and one gap it noted, so the next tasks build on documents that say exactly what the code does. A small task: no new interface.
+Deliver (the reviewer's words, shortened; each code change needs a test that fails without it):
+1. `registry.ts`, `thrownText`: it calls `error.message.trim()`, so an `Error` whose message is not text (`e.message = undefined`) makes `createRegistry` throw "Cannot read properties of undefined (reading 'trim')" instead of its own sentence. Check the message is text first; add a row.
+2. `docs/decisions.md`, the decorative-picture entry: still says `isMissingDescription` is true when the description is "empty or only spaces and line breaks". Update it to the visible-character rule the code has.
+3. `docs/site-model.md` and `docs/decisions.md`, web addresses: (a) say plainly what the second check refuses: a top-level name that is not A to Z letters once converted (`пример.рф`, `例え.テスト`, `xn--p1ai`), a one-letter top-level name, a label that starts or ends with a hyphen or is over 63 characters, a port over 65535; "a top-level name of letters" reads as if `.рф` were accepted. (b) Add the empty port (`https://example.com:`) to the list of what was accepted before and is refused now. (c) "only adds the rule that the host is a domain name" understates what the second check adds. Also say that a combining mark, like a lookalike letter, can make a name read as another. Add a "Revisit when" for top-level names in other scripts.
+4. `schema/addresses.test.ts`: the accepted table has no host name containing a digit and none containing a combining mark, so refusing either survives every test. Add rows such as `https://bakery24.com`, `https://web1.example.com`, `https://हिन्दी.com`.
+5. `schema/addresses.ts`: what the second check adds has no behavioural test (replacing its host rule with one that accepts any host survives; so does accepting an empty port). Add refused rows: `https://example.c`, `https://example.co1`, `https://-example.com`, `https://example.com:99999`, `https://[1::2::3]`, `https://example.com:`.
+6. `docs/site-model.md` (One way in) and the comment in `src/index.ts`: "Each copies the input privately, contains every throw, and compares the result…" now follows the sentence about `isSafeLinkAddress` and `isMissingDescription` and reads as if those two copy and compare; the comment still says "the only ways in to reading a value". Make both exact.
+7. `schema/fields.ts`, `startingValueAt`: `["items", -1]`, `["items", 1.5]` and `["items", null]` all report the list's starting item, though the document says "a path ending in a list position". Require a whole number that is not negative; add rows.
+8. `schema/fields.ts`, `findFieldProblems` (a gap already there in M1-T05): a check's `when` option is not looked at, so `z.string().max(5, { when: () => false })` passes the field check and accepts 1,000 characters. Refuse a check that carries its own `when`, with a reason that ends with what to use instead, without refusing the checks Zod itself builds for the constructs the allow-list accepts (probe which of them carry a `when` in the installed version, and say what you found).
+Accept:
+- Each of the eight is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
+- Nothing that the allow-list, the address rules or `createRegistry` accepted before this task is refused after it, except a check with its own `when`; the toy blocks and both fixture sites still pass.
+- `npm run verify` passes.
+Not here: refusing loopback and private network addresses (a check in M6); starting values that name a page, a section or a picture (M1-T03); anything new for a block author.
+
 ### M1-T02 · Operations and inverses
 Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/ids.ts` (the ref mapper's `resolve`, see below), `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality), `docs/decisions.md` (entries)
-Depends on: M1-T01, M1-T05, M1-T06
+Depends on: M1-T01, M1-T05, M1-T06, M1-T07
 Parallel: no
 Read first: `docs/site-model.md` (Operations, Scope and locality)
 Goal: Every change to a site as a pure, validated, invertible operation.
@@ -120,7 +141,7 @@ Accept:
 Not here: grouping operations, invariants across the whole site, persistence.
 
 ### M1-T03 · Transactions, history, invariants
-Owns: `packages/site-model/src/history/**`, `packages/site-model/src/invariants.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/color.ts`, `packages/site-model/src/walk.ts`, `packages/site-model/src/index.ts` (exports), `packages/site-model/package.json` (a property-testing dev dependency), `package-lock.json`, `docs/site-model.md` (Transactions and history, Invariants, Scope and locality), `docs/decisions.md` (entries)
+Owns: `packages/site-model/src/history/**`, `packages/site-model/src/registry.ts` (the one check on starting values and starting content below), `packages/site-model/src/invariants.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/color.ts`, `packages/site-model/src/walk.ts`, `packages/site-model/src/index.ts` (exports), `packages/site-model/package.json` (a property-testing dev dependency), `package-lock.json`, `docs/site-model.md` (Transactions and history, Invariants, Scope and locality), `docs/decisions.md` (entries)
 Depends on: M1-T02
 Parallel: no
 Read first: `docs/site-model.md` (Transactions and history, Invariants, Scope and locality)
@@ -133,11 +154,13 @@ Deliver:
 - Transaction ids, version ids and the time are passed in; nothing here reads a clock or a random source.
 - Two invariants the document's list lacked: placement (the header slot holds a header block, the footer slot a footer block, pages hold page blocks) and fonts (the brand's fonts are in the registry's list). Decide and document whether a link may point at the shared header or footer.
 - One schema-directed walker, exported for the checks (M6) and the harness (M3): every link, picture and piece of formatted text in a section's props, each with its path. The invariants use it; nothing else should rediscover those values by guessing at shapes.
+- **Starting values and starting content name nothing in a site.** `createRegistry` uses the walker to refuse a starting value (`start`) or starting content (`defaults()`) holding a link to a page or a section, or a picture with an asset id: no site has them yet, so the invariants would refuse the section the moment a person pressed "Add an item" (found in M1-T06's review). The message names the block, the layout and the field.
 Accept:
 - A property-based test (fast-check): from a fixture, apply at least 200 random valid transactions, undo them all, and reach the original site; 1,000 runs pass.
 - A transaction whose third operation fails leaves the site unchanged.
 - Removing a page that another page links to fails with a message naming the links; removing it together with a fix in the same transaction succeeds.
 - Each invariant has a test that breaks it.
+- A registry whose starting value or starting content names a page, a section or a picture is refused when created; tested for each of the three, in a list item and in an optional field.
 - `isWithinScope` is tested for section, page and site scopes, and treats the brand as outside section and page scopes.
 Not here: disk, HTTP, the editor.
 

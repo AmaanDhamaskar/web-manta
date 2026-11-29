@@ -14,6 +14,18 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M1-T06 approved in its second round; M1-T07 added for what its review left
+Decided by: orchestrator
+Choice: M1-T06 (block definition additions) was approved in review round two and committed as `4cb2607`. Round one found one major fault (a web address typed without `https://` was reported twice) and eight minor points; round two found no blocker and nothing major, and seven minor points. Those seven, and one gap the reviewer noted in the field check (a rule's own `when` option is not looked at), are a new small task, **M1-T07**, which runs before M1-T02. Decisions made on the way:
+- **The host of a web address is an allow-list**: letters, digits, combining marks and hyphens in two or more labels, an IPv4 address, or an IPv6 address in brackets, with an optional port. The first review showed hosts that lead somewhere other than they read (a slash-like character, a percent-encoded host). So `localhost` and single-label hosts are refused, and so, as before this task, is a top-level name in another script (`пример.рф`); lookalike letters are not detected. Accepted for v0; M1-T07 writes the refusals into the document with a "revisit when".
+- **Zod refusing `.pick()`, `.omit()` and `.partial()` on the shared picture** (it now carries a rule) is accepted: no later task needs them.
+- **Links from formatted text to a page of the site** are M2's to design, by id; the allow-list covers web, email and phone addresses.
+- **A starting value that names a page, a section or a picture** is refused by `createRegistry` in M1-T03, which builds the walker that can find one.
+- **Loopback and private network addresses** stay accepted by the site model and become a check in M6.
+Notes for M2, M3 and M6 went into their task files.
+Why: M1-T02 and M1-T03 do not own the files the seven points are in, so adding them there would mean a task editing outside its paths; a small task of their own keeps the rule that every change is reviewed. The host allow-list follows the reason the document already gave for refusing a user name before the host.
+Rules out: nothing. M1-T07 goes through the same loop.
+
 ## 2026-11-29 · A web address's host is an allow-list; one wrong address gives one problem
 Decided by: M1-T06
 Choice: In review round 2 of M1-T06. The host of a web address, as written, must be a name of letters, decimal digits and combining marks of any script and hyphens, in two or more labels joined by dots with the last starting with a letter; four numbers from 0 to 255 without leading zeros; or an IPv6 address in brackets; then an optional port of up to five digits. Default-ignorable characters (`\p{Default_Ignorable_Code_Point}`) join whitespace, control and format characters as refused anywhere. Zod's check after the pattern is now `z.url({ protocol: httpProtocol, hostname })`, where `hostname` accepts Zod's own domain, IPv4 and bracketed IPv6 patterns on the host as the browser reads it (it was `z.httpUrl()`, whose hostname is the domain pattern alone), so IP addresses are accepted: `https://1.2.3.4`, `https://[::1]:8080` were refused before and are accepted now. The pattern runs with `abort: true`, so text it refuses is not read by the URL check and gives one problem, not two (finding 1); the link text's `.min(1)` aborts too, so empty link text is one problem ("is empty"). The email address and the phone number are one check each and never gave two. Lookalike letters (another alphabet, full-width letters) are letters and are not detected; the document says so. Every repetition in the pattern is followed by a character it cannot hold: a million-character hostile address is refused in milliseconds.
