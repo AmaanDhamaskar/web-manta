@@ -69,6 +69,8 @@ Test files (`*.test.ts(x)`) and shared test helpers under `src/testing/**` may a
 
 Only `packages/harness/src/providers/**` imports a provider SDK or contains a provider's name.
 
+`site-model` exposes two entry points: `@builder/site-model` (the product code) and `@builder/site-model/fixtures` (two fixture sites and a toy block registry, for tests). Every package that may import the first may import the second; nothing a product bundle loads should.
+
 `blocks` exposes two entry points: `@builder/blocks/definitions` (schemas, layouts, defaults, labels; no React) and `@builder/blocks/components` (React and CSS). Server code that only needs the catalogue imports the first.
 
 `site-model` does not know the blocks. It defines a `BlockRegistry` interface and takes a registry as an argument wherever it validates section properties; `blocks` supplies the implementation.

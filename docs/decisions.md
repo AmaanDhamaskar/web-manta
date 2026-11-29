@@ -14,6 +14,29 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M1-T01 approved in its fifth round; M1-T05 split in two
+Decided by: orchestrator
+Choice: M1-T01 (schemas, ids, registry interface) was approved in review round five and committed as `2f26eb9`. The last reviewer found no blocker and nothing major, and six minor points; they are written into M1-T05, which is the next task and owns the same files. M1-T05 as first written is split in two: **M1-T05 · A registry that refuses faulty definitions** (what the reviews left open in checking definitions and reading input: `createRegistry` running the field check and trying each definition's starting content, three small holes in the field check, the six minor points, and whether `explainIssues` stays exported) and **M1-T06 · Block definition additions** (what is new for a block author: starting values for list items and optional fields, a decorative picture, the allow-list for link addresses, shared web and email address values). M1-T02 now depends on both. M1-T04 gains a size limit on request bodies and project files, applied before parsing. `tasks/M4-shell.md` gains three notes for the editor.
+Why: What each round of M1-T01 found, for the record: round 1, the field check missed rules that overwrite or coerce a value, and formats and limits were untested; round 2, Zod's web-address check trims and strips tabs and line breaks, so the check became an allow-list with a run-time comparison behind it; round 3, that comparison ran after the parse, so a rule that edits its input in place got past it; round 4, an error built lazily by Zod could still escape as an exception, and the copier had no tests of its own; round 5, approved. Every finding was real and each fix is pinned by a test that fails without it. The split follows the rule adopted after M0: a task likely to be large is split before it starts. M1-T05 as written had seven deliverables and would have taken on six more; one review of thirteen items on the package everything stands on is where a second task in this milestone would most likely run out of rounds, which is a stop-and-ask condition.
+Known and accepted until M1-T05: two sentences in `docs/site-model.md` say more than the code does. "Nothing run on behalf of the input or a schema can throw out of these functions" is not true for an input whose getter answers twice and throws the third time, or a registry whose `get()` throws; and a shared value is recognised by "the same keys" where only string keys are compared. Neither can happen with data from JSON or structured clone, which is what the document says input must be.
+Rules out: nothing. M1-T05 and M1-T06 go through the same loop.
+
+## 2026-11-29 · The CI workflow's first run on GitHub passed
+Decided by: orchestrator
+Choice: Nothing to decide; a record. The M0 gate report listed the CI workflow as "verified locally only" because it had never run on GitHub. Its first run, on pull request 1, finished with `success` (verify and the browser tests, about four and a half minutes). M0-T03 is now verified on the runner.
+Why: `docs/reports/M0.md`, section 6, asked for this to be treated as open until the run was green.
+
+## 2026-11-29 · M1's tasks amended during M1-T01's reviews; M1-T05 added
+Decided by: orchestrator
+Choice: What M1-T01's reviews found that belongs to other tasks was written into those tasks, not added to M1-T01's rounds.
+- **A new task, M1-T05, between M1-T01 and M1-T02** (split into M1-T05 and M1-T06 when M1-T01 was approved; see the entry above). It owns what a block definition still needs before operations are built on it: starting values for a new list item and for an optional field being switched on; a way to mark a picture as decorative; `createRegistry` running `findFieldProblems` and refusing a faulty definition, and checking each definition's starting content with real values; one allow-list for link addresses, shared with formatted text, checks and exports; shared values for a bare web address and a bare email address; refusing `-0`, an unknown string-like kind, and keeping the order of number-like choices.
+- **M1-T02** now depends on it as well. Operations carry every new id they create, so applying one is deterministic; `addSection` takes a page id only, and replacing the shared header or footer is its own operation; `setLayout` says what it keeps; unconfirmed facts shift, drop and come back with the edits around them, and an owner's edit clears the fact; keys are deleted, never written as `undefined`; round trips are compared with `toStrictEqual`.
+- **M1-T03** gets ids and the time passed in, the placement and font invariants, the decision on links to shared sections, a schema-directed walker and `fast-check` as a dev dependency.
+- **M1-T04** computes the hash and the picture's dimensions in the app's store and keeps a file once per hash.
+- **M2's notes** gain: block schemas must pass the allow-list (`findFieldProblems`); prices are text.
+Why: Three review rounds on M1-T01 each found real gaps in the guarantee that content is stored exactly as written, and alongside them a list of things later tasks would otherwise discover late. A finding that asks for more than the task in review requires goes to a named task (the rule adopted after M0-T02). M1-T05 exists because those items change `BlockDefinition`, and M1-T02's operations are written against it: settling them first avoids rewriting operations.
+Rules out: nothing. Each amended task still goes through the same loop.
+
 ## 2026-11-29 · Zod 4.6.7, and what in its current API differs from older habits
 Decided by: M1-T01
 Choice: `zod` 4.6.7 (current on this date) is a dependency of `packages/site-model` only, imported as `import * as z from "zod"`. Things later tasks should know before writing schemas:

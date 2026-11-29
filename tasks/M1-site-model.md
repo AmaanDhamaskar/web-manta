@@ -30,35 +30,57 @@ Accept:
 - `docs/site-model.md` matches the code where they differ, including every shape the document left open (the `Asset`, `Tweak` and font and colour formats, how ids get their random part, how `createEmptySite` gets its header, footer and home page).
 Not here: operations, validation across nodes, storage.
 
-### M1-T05 · Block definition additions
-Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Shared value types, Blocks and the registry, Labels and help text), `docs/decisions.md` (entries)
+### M1-T05 · A registry that refuses faulty definitions
+Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Blocks and the registry, Labels and help text, and the sentences on reading, errors and `createEmptySite` that the items below change), `docs/decisions.md` (entries)
 Depends on: M1-T01
 Parallel: no
 Read first: `docs/site-model.md` in full; `packages/site-model/src/registry.ts` and `src/schema/` as M1-T01 left them; the `docs/decisions.md` entries M1-T01 added
+Goal: Close what M1-T01's reviews left open in checking block definitions and reading input, before anything is added to the interface. Nothing new for a block author to learn; only refusals that were missing.
+Deliver:
+- **No registry with a faulty definition can exist.** `createRegistry` runs `findFieldProblems` on every layout and refuses a block with an unlabelled, unbounded or value-changing field, with a message that names the block, the layout and the field.
+- **A registry is checked with real values, not only by reading its schemas.** When a registry is created, each layout's starting content (`defaults()`) is validated through the same check `validateSection` applies, so a definition that changes or rejects its own starting content, or whose rule throws, is refused at start-up and not when a person first adds the section.
+- **Small holes the M1-T01 reviews left in the field check:** a number field refuses `-0` (saving and reloading turns it into `0`); a string-like kind the check does not recognise is refused, as unknown checks are; a choice whose values look like whole numbers keeps the order it was written in.
+- **Six minor findings from M1-T01's last review** (the reviewer's words, shortened; each fix needs a test that fails without it):
+  1. `registry.ts`, `validateSection`: it reads `block`, `layout` and `props` from the caller's section again after the guarded read, so a getter that answers twice and throws the third time throws out of it, and a registry whose `get()` throws also escapes. Take the three from the validated copy and guard the registry call; then the document's "nothing … can throw out of these functions" is true as written.
+  2. `schema/empty-site.ts`: the brief and brand are validated first and copied afterwards, so a value that reads differently the third time gives `ok: true` with a site that fails the site schema. Copy the candidate first, validate the copy, return the copy.
+  3. `schema/empty-site.ts`: the font check reads `options.brand.type[role]` before anything validates the brand, so a brand with no `type` is reported as a fault in the builder at path `[]`, not as the ordinary problem at `["brand","type"]`. A malformed brand must reach the site parse and get its ordinary problem.
+  4. `schema/problems.ts`: `issue.keys` from an unrecognised-keys issue goes into `Problem.path` unconverted, so an issue built in a `superRefine` can put an object, or something with a `toString` trap, into a returned path. Every step of a returned path is a string or a number.
+  5. `schema/fields.ts`, `parsesAs`: only string keys are compared, so a clone of the shared link with an added symbol key is taken for a link. Compare symbol keys too, or make the document say string keys.
+  6. Tests for five mutations that survive: `parsesAs` without the catchall comparison; without the key-count comparison; formatted text recognised by its mark alone; and either half of `copyPlain`'s array check (`a.length = 3` on `[1]`; `[1, , 3]` with an extra key). Suggested rows: a link clone with a loose catchall, one with an extra optional key, a `z.custom` whose parent is `richTextSchema`.
+- **One way in.** `explainIssues` and `firstDifference` are exported, and a caller who runs `safeParse` and then `explainIssues` outside `parseWith` brings back the lazy-error throw M1-T01 closed. Decide: stop exporting them, or document `parseWith`, `parseSite` and `validateSection` as the only entry points and say why. `parsesAs` reads the schema instance's own writable `def` while Zod parses with its internal one; read the one Zod parses with, if it can be reached without relying on anything private that the installed version does not document, and say which in the decisions entry.
+Accept:
+- A registry with each kind of field problem is refused when created, with a message naming the block, the layout and the field. A registry whose starting content changes when read, is rejected by its own schema, or whose rule throws, is refused when created. Each has a test.
+- `-0`, an unknown string-like kind and the order of number-like choices each have a test.
+- Each of the six findings has a test that fails without its fix; the five named mutations each fail a test.
+- No exported function of the package that reads a section or a site can throw because of the input, a schema, a message function or a registry (`createRegistry` is the one that is meant to throw); the document says exactly what is enforced.
+- Both fixture sites and the toy blocks still pass everything; `npm run verify` passes.
+Not here: anything new on `BlockDefinition` or the shared values (M1-T06); operations; invariants across nodes; a byte limit on raw input (M1-T04); detecting getters or symbol keys in input.
+
+### M1-T06 · Block definition additions
+Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/fixtures/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Shared value types, Blocks and the registry, Labels and help text), `docs/decisions.md` (entries)
+Depends on: M1-T05
+Parallel: no
+Read first: `docs/site-model.md` in full; `packages/site-model/src/registry.ts` and `src/schema/` as M1-T05 left them; the `docs/decisions.md` entries M1-T01 and M1-T05 added
 Goal: Finish the interface blocks will implement, with the four things M1-T01's review found it lacks, before operations and blocks are written against it.
 Deliver:
-- **A starting value for a new list item and for an optional field being switched on.** "Add an item" in the inspector (M5) and the AI's `insertItem` (M3) both need one, and block schemas carry no defaults. Decide where it lives (on the block definition, or beside the field's label) and have `createRegistry` check that every list and every optional field has one that passes its schema.
+- **A starting value for a new list item and for an optional field being switched on.** "Add an item" in the inspector (M5) and the AI's `insertItem` (M3) both need one, and block schemas carry no defaults. Decide where it lives (on the block definition, or beside the field's label) and have `createRegistry` check that every list and every optional field has one, and that each passes its schema through the same check M1-T05 applies to starting content.
 - **A way to say a picture is decorative.** `Image.alt` may be empty only for a decorative picture, and the missing-description check (M6, scenario S5) must tell "decorative" from "forgotten". Decide how a block or a value says so, and what the model keeps.
-- **No registry with a faulty definition can exist.** `createRegistry` runs `findFieldProblems` on every layout and refuses a block with an unlabelled, unbounded or value-changing field, with a message that names the block, the layout and the field.
 - **One allow-list for link addresses.** A pure function that says whether an address is safe to put in a link (web, phone and email addresses; never script), used by the `Link` schema, and exported for the renderer of formatted text (M2), the checks and the exports, so formatted text cannot carry an address a `Link` would refuse.
 - **Shared values for a bare web address and a bare email address.** A contact form's destination and the map and booking embeds (M2) each need an address with no label and no choice of kind; `Link` is the wrong shape and a hand-written pattern in each block is easy to get wrong. Export recognised values built on the same allow-list, which the field check accepts as themselves and the field reader describes, so no block writes its own address pattern.
-- **A registry is checked with real values, not only by reading its schemas.** When a registry is created, each layout's starting content and starting items are validated through the same check `validateSection` applies, so a definition that changes or rejects its own starting content, or whose rule throws, is refused at start-up and not when a person first adds the section.
-- **Small holes the M1-T01 reviews left in the field check:** a number field refuses `-0` (saving and reloading turns it into `0`); a string-like kind the check does not recognise is refused, as unknown checks are; a choice whose values look like whole numbers keeps the order it was written in.
 - The toy blocks and both fixture sites updated to use all four.
 Accept:
-- A registry whose block lacks a starting value for a list, or whose starting value fails the schema, is refused; so is one with each kind of field problem. Each has a test.
+- A registry whose block lacks a starting value for a list or an optional field, or whose starting value fails or is changed by its schema, is refused when created. Each has a test.
 - The field reader reports each list's starting item and each optional field's starting value; a test builds a new item from it and validates the section.
 - A decorative picture with an empty description validates; a non-decorative one with an empty description is reported by a function the checks can call. Both tested.
 - The address allow-list has accept and reject tables, including script and data addresses in mixed case and with leading whitespace or control characters.
 - A block field using the shared web-address or email-address value passes the field check, is described as an address, and parses to itself; a hand-written format check is still refused, with a reason that names the shared value.
-- A registry whose starting content changes when read, or whose rule throws, is refused when created. `-0`, an unknown string-like kind and the order of number-like choices each have a test.
 - Both fixture sites still parse and satisfy the document's invariants; `npm run verify` passes.
 - `docs/site-model.md` describes all four.
 Not here: operations, invariants across nodes, a renderer for formatted text, product blocks.
 
 ### M1-T02 · Operations and inverses
 Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality), `docs/decisions.md` (entries)
-Depends on: M1-T01, M1-T05
+Depends on: M1-T01, M1-T05, M1-T06
 Parallel: no
 Read first: `docs/site-model.md` (Operations, Scope and locality)
 Goal: Every change to a site as a pure, validated, invertible operation.
@@ -115,6 +137,7 @@ Deliver:
 - Route handlers: list, create, read and delete projects; post a transaction; undo; redo; list, create and restore versions; upload and serve an asset (images only, size-limited, type-checked by content).
 - Every route validates its input with Zod, returns plain-language errors, and refuses requests from another origin.
 - A per-project lock so two writes cannot interleave.
+- A limit on the size of a request body and of a file read from disk, applied before anything is parsed (the site model's limits on lists and records run only after every entry has been read; M1-T01's reviews measured 120,000 problems from one malformed file).
 - An uploaded picture's hash and dimensions are computed in the app's store, not in `site-model`: a small reader of image headers, or a pinned dependency there. A file is stored once per hash and is not deleted while any asset still uses it.
 Accept:
 - Integration tests cover each route's success and failure cases against a temporary data directory.
@@ -122,6 +145,7 @@ Accept:
 - A path-traversal attempt in a project id or asset name is rejected.
 - Loading a saved site with an older `schemaVersion` runs the (test) migration.
 - Uploading a non-image, or an oversized file, fails with a clear message.
+- A request body or a project file over the size limit is refused with a clear message before it is parsed.
 Not here: any UI; AI runs.
 
 ---

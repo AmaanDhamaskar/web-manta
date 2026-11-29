@@ -14,6 +14,7 @@ Every task here is UI. Read `docs/ui-guidelines.md` in full and the installed St
 > - **Browser tests** take `test` and `expect` from `e2e/test.ts`; before a key is pressed inside a popup, wait for focus to be on the item. Use `localhost`, check port 3100 is free first, and check no server is left afterwards.
 > - **Small things left from M0-T07's last review, to fix when M4 first touches the shell:** pin with a browser test that fixed content inside an open details layer stays inside it below 1280px; derive the docked stacking test's probe positions from the sample elements instead of copying them; move the two "pinned" sample elements on `/dev/ui/shell` so they cover no sample control; the workspace sample embedded in the `/dev/ui` gallery sizes its columns from the window, not its card, and looks squeezed (replace it with the link to the full page).
 > - The preview must not load the builder's global styles (see the note in `tasks/M2-blocks.md`).
+> - **From M1-T01's reviews.** A `Problem`'s `path` says where a mistake is and is not always a valid `Path` (it can be 256 steps long, or hold a key that does not belong in the site): show it, do not run it through `pathSchema`. Pass plain data to `validateSection`, `parseWith` and `parseSite`, never a draft or a reactive proxy: they hand back the object they were given. The two "fault in the builder" messages end with "Try again"; a fault in a block definition fails the same way every time, so decide what the person is offered there.
 
 ---
 
