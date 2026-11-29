@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M1-T02 split before it started: structure first, then content inside a section
+Decided by: orchestrator
+Choice: The operations task is two tasks. **M1-T02** builds the frame (`Op`, `applyOp`, `touches`, the error type, the guarded reading of an operation) and the seventeen operations on the site, its brand, pages, sections, pictures and facts. **M1-T09** adds the five operations inside a section (`setProp`, `insertItem`, `removeItem`, `moveItem`, `setLayout`), with starting values, what a layout change keeps, and facts that shift with a list. M1-T03 depends on both.
+Why: Twenty-two operations, each with an inverse, a `touches` answer, error messages and rules about shared sections, layouts and facts, is more than one review can check well, and the five inside a section carry the hardest rules. The split follows the rule adopted after M0 (a task likely to be large is split before it starts) and what M1-T01 showed: five review rounds on one large task.
+Rules out: nothing. Every deliverable and acceptance item of the original task is in one of the two.
+
 ## 2026-11-29 · M1-T07 approved in its second round; small review points collect in M1-T08, before the gate
 Decided by: orchestrator
 Choice: M1-T07 (what M1-T06's review left) was approved in review round two and committed as `53060cc`. Round one found one major fault in the new rule about a check's `when` option (Zod's own condition for length checks, copied onto another kind of check, switched that check off); round two found no blocker and nothing major, and six minor points (wording in comments and documents, one misleading reason, two test gaps). Those six go into **M1-T08 · Site-model clean-up before the gate**, which runs after M1-T04; the orchestrator adds to its list whatever small points the reviews of M1-T02 to M1-T04 and the gate's own reading leave in the schema files. It also takes one older gap: a text or list limit of `Infinity` passing as an upper limit.

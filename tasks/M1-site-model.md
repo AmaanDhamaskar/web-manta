@@ -112,37 +112,58 @@ Accept:
 - `npm run verify` passes.
 Not here: refusing loopback and private network addresses (a check in M6); starting values that name a page, a section or a picture (M1-T03); anything new for a block author.
 
-### M1-T02 · Operations and inverses
+### M1-T02 · Operations on the site, its pages and its sections
 Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/ids.ts` (the ref mapper's `resolve`, see below), `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality), `docs/decisions.md` (entries)
 Depends on: M1-T01, M1-T05, M1-T06, M1-T07
 Parallel: no
-Read first: `docs/site-model.md` (Operations, Scope and locality)
-Goal: Every change to a site as a pure, validated, invertible operation.
+Read first: `docs/site-model.md` in full (Operations, Scope and locality and Unconfirmed facts most closely); the `docs/decisions.md` entries marked M1-T01, M1-T05, M1-T06 and M1-T07
+Goal: Every change to a site's structure as a pure, validated, invertible operation, and the frame the operations inside a section (M1-T09) are added to.
 Deliver:
-- The `Op` union as a Zod schema, and `applyOp(site, op, registry)` returning the new site and the inverse operations, or a typed `OpError` with a plain-language message and, for property errors, the field path.
-- `touches(op, site)` returning the nodes an operation affects.
-- `setLayout` preserving shared properties; `setProp` and the item operations validating the result against the block's schema.
-- `brand-locked` rejection for AI-originated `setBrand` (the actor is a parameter).
+- The `Op` union as a Zod schema for the operations in this task: `setSiteName`, `setBrief`, `setBrand`, `addPage`, `removePage`, `movePage`, `updatePage`, `addSection`, `removeSection`, `moveSection`, `duplicateSection`, `setHidden`, the operation that replaces the shared header or footer, `addAsset`, `removeAsset`, `flagUnconfirmed`, `confirmFact`. And `applyOp(site, op, registry)` (with the actor as a parameter) returning the new site and the inverse operations, or a typed `OpError` with a plain-language message and, where the mistake is in a section's content, the field path. Built so that M1-T09 adds its five operations by adding cases, not by changing this task's code paths.
+- `touches(op, site)` returning the nodes an operation affects, for every operation here.
+- `brand-locked` rejection for AI-originated `setBrand`.
 - **Deterministic.** The same operation on the same site gives the same result in the browser's working copy and on the server. Nothing in `applyOp` reaches a random source or a clock: an operation that creates a node carries its new ids (`duplicateSection` carries the new section id and the new fact ids).
 - **The shared header and footer.** `addSection` takes a page id only. A separate operation replaces the header or the footer, validated with the block's placement. Removing, moving or duplicating a shared section is rejected with a plain message; decide and document whether one may be hidden.
-- **What `setLayout` keeps.** A property is shared when its key exists in both layouts' shapes and its value passes the new layout's field; every other property takes the new layout's starting value. The inverse restores the earlier content exactly.
-- **Unconfirmed facts stay true.** Item operations shift the facts that point into the list; removing a value (an item, a section, a property a new layout lacks) removes the facts under it; every inverse restores them. An owner's edit at or above a fact's path clears the fact, as `docs/site-model.md` says; an AI edit does not.
-- **Reading an operation never throws.** An operation arrives from a model or a request and can hold a whole section. It is read through the package's guarded readers (`parseWith`, `validateSection`), and a ref mapper's `resolve`, which walks an operation before any schema has read it, returns a plain error for input that throws when read (a getter, a proxy) and for input that is not plain data. Paths handed to `describeFieldAt` and `labelAlong` are ones `pathSchema` has accepted. A `-0` in an operation's value is refused by the readers as an ordinary problem; do not convert it here.
+- **Unconfirmed facts stay true.** Removing a section removes the facts that point into it, and the inverse restores them; duplicating a section copies its facts under the new ids the operation carries; `flagUnconfirmed` and `confirmFact` are each other's inverse.
+- **Reading an operation never throws.** An operation arrives from a model or a request and can hold a whole section. It is read through the package's guarded readers (`parseWith`, `validateSection`), and a ref mapper's `resolve`, which walks an operation before any schema has read it, returns a plain error for input that throws when read (a getter, a proxy) and for input that is not plain data. A `-0` in an operation's value is refused by the readers as an ordinary problem; do not convert it here.
 - **Absent means absent.** Optional keys are deleted, never written as `undefined` (the schemas use exact optional properties), so an undo is strictly equal to the original.
 Accept:
-- For every operation type: a test that applies it, applies the inverse, and gets a site deeply equal to the original.
+- For every operation type here: a test that applies it, applies the inverse, and gets a site deeply equal to the original.
 - For every error kind: a test that triggers it and checks the message is a sentence a non-technical person could act on.
 - The input site is never mutated (tests freeze it deeply).
-- `touches` is tested for every operation type.
+- `touches` is tested for every operation type here.
 - Round-trip tests compare with strict equality (`toStrictEqual`), which a key holding `undefined` fails; one test proves that a result with such a key would fail.
 - Applying the same operation twice to equal sites gives strictly equal results (no id, time or order differs).
-- For each rule above about shared sections, layouts and facts: a test, including the inverse.
+- For each rule above about shared sections and facts: a test, including the inverse.
 - `applyOp`, `touches` and `resolve` return a plain error, never an exception, for an operation whose value throws when read; tested.
+- `docs/site-model.md` (Operations, Scope and locality) describes the operations as built, and marks the five that M1-T09 adds as not yet built.
+Not here: `setProp`, `insertItem`, `removeItem`, `moveItem` and `setLayout` (M1-T09); grouping operations, invariants across the whole site, persistence.
+
+### M1-T09 · Operations inside a section
+Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality, Unconfirmed facts), `docs/decisions.md` (entries)
+Depends on: M1-T02
+Parallel: no
+Read first: `docs/site-model.md` in full; `packages/site-model/src/ops/` as M1-T02 left it; the `docs/decisions.md` entries marked M1-T02 and M1-T06 (starting values)
+Goal: Every change to a section's content as a pure, validated, invertible operation, in the frame M1-T02 built.
+Deliver:
+- `setProp`, `insertItem`, `removeItem`, `moveItem` and `setLayout`, added to the `Op` union and to `applyOp` and `touches`. Each validates the resulting properties against the block's schema for the section's layout, through `validateSection`.
+- **Starting values.** A new list item with no value given, and an optional field being switched on, take the field's starting value (`startingValueAt`), as a fresh copy.
+- **What `setLayout` keeps.** A property is shared when its key exists in both layouts' shapes and its value passes the new layout's field; every other property takes the new layout's starting value. The inverse restores the earlier content exactly.
+- **Unconfirmed facts stay true.** Item operations shift the facts that point into the list; removing a value (an item, a property a new layout lacks) removes the facts under it; every inverse restores them. An owner's edit at or above a fact's path clears the fact, as `docs/site-model.md` says; an AI edit does not.
+- **Deterministic, never throwing, absent means absent**, as M1-T02 established: no random source or clock; a plain error, never an exception, for a value that throws when read; optional keys deleted, never written as `undefined`. Paths handed to `describeFieldAt`, `labelAlong` and `startingValueAt` are ones `pathSchema` has accepted.
+Accept:
+- For each of the five operations: a test that applies it, applies the inverse, and gets a site strictly equal (`toStrictEqual`) to the original; `touches` is tested for each.
+- For every error kind: a test that triggers it and checks the message is a sentence a non-technical person could act on, with the field path where the mistake is in a field.
+- The input site is never mutated (tests freeze it deeply).
+- For each rule above about starting values, layouts and facts: a test, including the inverse.
+- Applying the same operation twice to equal sites gives strictly equal results.
+- A value that throws when read gives a plain error; tested for each of the five.
+- `docs/site-model.md` describes all the operations as built.
 Not here: grouping operations, invariants across the whole site, persistence.
 
 ### M1-T03 · Transactions, history, invariants
 Owns: `packages/site-model/src/history/**`, `packages/site-model/src/registry.ts` (the one check on starting values and starting content below), `packages/site-model/src/invariants.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/color.ts`, `packages/site-model/src/walk.ts`, `packages/site-model/src/index.ts` (exports), `packages/site-model/package.json` (a property-testing dev dependency), `package-lock.json`, `docs/site-model.md` (Transactions and history, Invariants, Scope and locality), `docs/decisions.md` (entries)
-Depends on: M1-T02
+Depends on: M1-T02, M1-T09
 Parallel: no
 Read first: `docs/site-model.md` (Transactions and history, Invariants, Scope and locality)
 Goal: Undo that cannot fail, and a site that cannot become invalid.
