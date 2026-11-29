@@ -140,7 +140,7 @@ Accept:
 Not here: `setProp`, `insertItem`, `removeItem`, `moveItem` and `setLayout` (M1-T09); grouping operations, invariants across the whole site, persistence.
 
 ### M1-T09 · Operations inside a section
-Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality, Unconfirmed facts), `docs/decisions.md` (entries)
+Owns: `packages/site-model/src/ops/**`, `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Operations, Scope and locality, Unconfirmed facts, and the sentence under Blocks and the registry that names `insertItem`), `docs/decisions.md` (entries), `docs/ui-guidelines.md` (one entry, see finding 5 below)
 Depends on: M1-T02
 Parallel: no
 Read first: `docs/site-model.md` in full; `packages/site-model/src/ops/` as M1-T02 left it; the `docs/decisions.md` entries marked M1-T02 and M1-T06 (starting values)
@@ -151,6 +151,15 @@ Deliver:
 - **What `setLayout` keeps.** A property is shared when its key exists in both layouts' shapes and its value passes the new layout's field; every other property takes the new layout's starting value. The inverse restores the earlier content exactly.
 - **Unconfirmed facts stay true.** Item operations shift the facts that point into the list; removing a value (an item, a property a new layout lacks) removes the facts under it; every inverse restores them. An owner's edit at or above a fact's path clears the fact, as `docs/site-model.md` says; an AI edit does not.
 - **Deterministic, never throwing, absent means absent**, as M1-T02 established: no random source or clock; a plain error, never an exception, for a value that throws when read; optional keys deleted, never written as `undefined`. Paths handed to `describeFieldAt`, `labelAlong` and `startingValueAt` are ones `pathSchema` has accepted.
+- **Who may clear a fact, and where a fact may point** (left open by M1-T02): `confirmFact` from the AI is refused with a plain message, because a flag says "the owner has not confirmed this" and only the owner can; decide and document whether a fact may point at a whole section's content (the empty path) and refuse a second fact at a place that already has one.
+- **The site's language.** No operation changes `site.language`. Add one, or record in the document why v0 does not need it.
+- **Six minor findings from M1-T02's review** (the reviewer's words, shortened; each code change needs a test that fails without it):
+  1. `ops/patch.ts`, `ops/asset-ops.ts`, `ops/section-ops.ts`: when undo brings back a key that was removed, it goes at the end of its object, so the undone site matches strictly but not as JSON text (`setBrief` with `{ "location": null }` then its inverse moves `location`; `removeAsset` then undo puts the picture last in `site.assets`). Either put a returning key back in its schema's order (and a picture back at its place), or state in the document that nothing may compare or hash a saved site as text, or list pictures in stored order. Prefer restoring the order if it is cheap: M1-T04 writes sites to disk and a stable text is worth having.
+  2. `ops/touches.ts`: `touches` for `removeAsset` with a picture the site does not have returns ok; `applyOp` refuses it with `unknown-node`, and the document says `touches` gives the error applying would give. Make it so; add it to the unknown-node table.
+  3. `ops/read-op.ts`: `sectionsCarried` returns where sections are and the caller appends "props". `setProp` and `insertItem` carry section content in `value`, so they cannot exempt it from the `-0` check by adding a case. Return the content paths themselves and name the helper in the document's recipe for adding an operation.
+  4. `ops/section-ops.ts`: no test shows a copy that brings the facts list to exactly 500 is accepted; changing `>` to `>=` survives. Add the boundary test.
+  5. `ops/site-ops.ts`: both `brand-locked` messages point to a control called "Keep my look", which no document defines. Record the name in `docs/ui-guidelines.md` section 9 as the name of that control, so M5 builds it under that name.
+  6. `docs/site-model.md`: "A test gives every other section content that throws when read and applies each kind of operation": the test covers 9 of 17 types. Extend the test to every type, including the five added here.
 Accept:
 - For each of the five operations: a test that applies it, applies the inverse, and gets a site strictly equal (`toStrictEqual`) to the original; `touches` is tested for each.
 - For every error kind: a test that triggers it and checks the message is a sentence a non-technical person could act on, with the field path where the mistake is in a field.
@@ -159,6 +168,7 @@ Accept:
 - Applying the same operation twice to equal sites gives strictly equal results.
 - A value that throws when read gives a plain error; tested for each of the five.
 - `docs/site-model.md` describes all the operations as built.
+- `confirmFact` from the AI, and a second fact at the same place, are refused with plain messages; tested. Each of the six findings is closed; those that change code have a test that fails without the change.
 Not here: grouping operations, invariants across the whole site, persistence.
 
 ### M1-T03 · Transactions, history, invariants
@@ -176,6 +186,7 @@ Deliver:
 - Two invariants the document's list lacked: placement (the header slot holds a header block, the footer slot a footer block, pages hold page blocks) and fonts (the brand's fonts are in the registry's list). Decide and document whether a link may point at the shared header or footer.
 - One schema-directed walker, exported for the checks (M6) and the harness (M3): every link, picture and piece of formatted text in a section's props, each with its path. The invariants use it; nothing else should rediscover those values by guessing at shapes.
 - **Starting values and starting content name nothing in a site.** `createRegistry` uses the walker to refuse a starting value (`start`) or starting content (`defaults()`) holding a link to a page or a section, or a picture with an asset id: no site has them yet, so the invariants would refuse the section the moment a person pressed "Add an item" (found in M1-T06's review). The message names the block, the layout and the field.
+- **From M1-T02's review.** Undo and redo apply inverses as the owner (otherwise undoing an AI's brand change after the owner locked the look is refused). An operation is read once: the same private copy goes to `isWithinScope` (through `touches`) and to `applyOp`, so a value that reads differently the second time cannot pass the scope check as one operation and be applied as another. Replacing the shared header gives it a new id, so a scope on the header is decided by place, not only by id. Decide and document what a section scope and a page scope let the AI do beyond content (hide or show the section, flag facts in it; change a page's title, description and address). Undo of a removed section re-checks it against the registry of the day: say what happens if a block's definition changed in between.
 Accept:
 - A property-based test (fast-check): from a fixture, apply at least 200 random valid transactions, undo them all, and reach the original site; 1,000 runs pass.
 - A transaction whose third operation fails leaves the site unchanged.
@@ -221,6 +232,7 @@ Deliver (the reviewer's words, shortened; each code change needs a test that fai
 5. `create-registry.test.ts`, "createRegistry and a borrowed when": its `validateSection` assertion cannot fail (the registry is built without the block). Drop it or say what it shows.
 6. `schema/fields.ts`: the rewrapped comment on `startingValueAt` has a ragged line.
 7. `schema/fields.ts`, `findFieldProblems` (noted in M1-T07's first review, there since M1-T01): a text or list limit of `Infinity`, or a number too large to be a limit, passes as "an upper limit". Refuse a limit that is not a finite whole number, with a reason that ends with what to use instead; say in the report whether anything accepted before is refused after.
+8. The readers' message for a number far past a limit (noted in M1-T02's review): a list position of 2^53 is refused with "Use 9007199254740991 or less" although the limit is 30. Name the field's own limit.
 Accept:
 - Each item is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
 - Nothing accepted before this task is refused after it, except what item 7 names; the toy blocks and both fixture sites still pass.

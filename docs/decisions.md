@@ -14,6 +14,18 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-29 · M1-T02 approved in its first round; answers to its five questions
+Decided by: orchestrator
+Choice: M1-T02 (operations on the site, its pages and its sections) was approved in review round one and committed as `7aab7a8`. The reviewer ran about 4,600 random sequences of operations and undid each exactly, and found no blocker and nothing major; its six minor points are written into M1-T09, which owns the same files. The implementer's questions, answered:
+- **`resolve` refuses an own `__proto__` key and class instances** as not plain data. Accepted: the operation's own read refuses them one step later anyway.
+- **Undo and redo apply inverses as the owner** (M1-T03), so undoing an AI's change is never blocked by a look the owner locked afterwards.
+- **The AI may not confirm a fact.** A flag means the owner has not confirmed something the AI wrote; only the owner can clear it. M1-T09 makes `confirmFact` from the AI a refusal, and decides whether a fact may point at a whole section and refuses two facts at one place.
+- **A section's `hidden` keeps both stored forms of "shown"** (`false` and the key absent); `setHidden` takes `null` to remove the key. Narrowing the schema would be tidier but changes nothing a person sees; left as built.
+- **No operation changes the site's language** yet: M1-T09 adds one or records why v0 does not need it.
+Notes for M1-T03 (read an operation once for both the scope check and applying; scopes and the replaced header) and M3 (how the operation schema must be wrapped for a model, and the clash between OpenAI's strict mode and patches) went into their task files.
+Why: The fact rule follows `docs/site-model.md` ("Editing that text, or pressing Confirm, clears the flag": both are the owner's acts). The others keep what was built where changing it buys nothing for the owner.
+Rules out: nothing.
+
 ## 2026-11-29 · A ref mapper's `resolve` reads through the readers' copier and never throws
 Decided by: M1-T02
 Choice: `resolve(value)` first copies the value with `copyPlain` inside a guard, then walks the private copy as before. A getter or proxy that throws gives a new code `reading-failed`; anything that is not plain data (a class instance, a date, a map, a function, a sparse array, an array with extra properties) and an own `__proto__` key give a new code `not-plain`, with the path; nesting past `copyPlain`'s 256 levels (a value that contains itself) is `too-deep` with the first 64 steps, as nesting past 64 already was. Each getter is read once. What it does for plain data is unchanged. Two existing tests asserted the old behaviour for input that is not plain data and were changed: "passes class instances through as they are" (now refused as `not-plain`) and "keeps a key named __proto__ as data" (now refused as `not-plain`, still without touching any prototype). New tests cover a throwing getter, proxies, a revoked proxy, a getter read once, both depths and a value that contains itself.
