@@ -172,38 +172,62 @@ Accept:
 - `confirmFact` from the AI, and a second fact at the same place, are refused with plain messages; tested. Each of the six findings is closed; those that change code have a test that fails without the change.
 Not here: grouping operations, invariants across the whole site, persistence.
 
-### M1-T03 · Transactions, history, invariants
-Owns: `packages/site-model/src/history/**`, `packages/site-model/src/registry.ts` (the one check on starting values and starting content below), `packages/site-model/src/invariants.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/color.ts`, `packages/site-model/src/walk.ts`, `packages/site-model/src/index.ts` (exports), `packages/site-model/package.json` (a property-testing dev dependency), `package-lock.json`, `docs/site-model.md` (Transactions and history, Invariants, Scope and locality), `docs/decisions.md` (entries)
+### M1-T03 · Invariants, the walker and scope
+Owns: `packages/site-model/src/invariants.ts`, `packages/site-model/src/walk.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/color.ts`, the test files beside them, `packages/site-model/src/registry.ts` and `packages/site-model/src/create-registry.test.ts` (the one check on starting values and starting content below), `packages/site-model/src/index.ts` (exports), `docs/site-model.md` (Invariants, Scope and locality, and the sentences under Blocks and the registry about starting values), `docs/decisions.md` (entries)
 Depends on: M1-T02, M1-T09
 Parallel: no
-Read first: `docs/site-model.md` (Transactions and history, Invariants, Scope and locality)
+Read first: `docs/site-model.md` in full (Invariants, Scope and locality and Operations most closely); `packages/site-model/src/ops/` as M1-T09 left it; the `docs/decisions.md` entries marked M1-T02 and M1-T09
+Goal: A way to say, for any site, whether it is whole; a way to find every link, picture and piece of formatted text in it; and a way to say whether an operation stays inside what was selected. M1-T10 builds transactions on these.
+Deliver:
+- **One schema-directed walker**, exported for the invariants, the checks (M6) and the harness (M3): every link, picture, bare address and piece of formatted text in a section's props, each with its path, found from the block's schema and never by guessing at shapes.
+- **`checkInvariants(site, registry)`**, returning every broken invariant as a plain-language problem that names things the way a person knows them. The invariants: ids are unique across the site; slugs are unique and exactly one page has the empty slug; every section's block exists in the registry, its layout exists on that block, its props pass that layout's schema and its placement fits where it sits (the header slot holds a header block, the footer slot a footer block, pages hold page blocks); every link to a page or a section points at one that exists (decide and document whether a link may point at the shared header or footer); every picture's asset exists in `assets`; every unconfirmed fact points at a section and a path that exist, no two facts point at one place and none at a whole section; the brand's fonts are in the registry's list. A link to a page or section that is gone is reported with a message naming where the links are.
+- What `applyOp` already guarantees for its own result is listed in `docs/site-model.md` (Operations); `checkInvariants` checks everything, because a site also arrives from disk. Say what it costs on the bakery fixture and on a site with 200 pages, and whether M1-T10 can afford it after every transaction or needs a way to check only what a transaction touched; if the second, build it.
+- **Starting values and starting content name nothing in a site.** `createRegistry` uses the walker to refuse a starting value (`start`) or starting content (`defaults()`) holding a link to a page or a section, or a picture with an asset id: no site has them yet, so the invariants would refuse the section the moment a person pressed "Add an item" (found in M1-T06's review). The message names the block, the layout and the field.
+- **`Scope` and `isWithinScope(op, scope, site)`** on top of `touches`: a section, a page, or the whole site. The brand, the brief, the site's name and language and the pictures are outside every section and page scope. Replacing the shared header gives it a new id, so a scope on the header or footer is decided by place, not only by id. Decide and document what a section scope and a page scope let the AI do beyond content (hide or show the section, flag facts in it, change its layout; change a page's title, description and address; add, remove, move and copy sections on the page). It never throws, and gives the error `touches` gives for an operation that cannot be read.
+- **`contrastRatio(a, b)` and `passesAA(...)`** for colours in the model's notation (pure; the harness and the checks both use them).
+Accept:
+- The walker is tested on every kind of field the toy blocks have, at depth (in list entries and optional groups), and finds every link, picture, address and formatted text in both fixture sites with its path.
+- Each invariant has a test that breaks it and checks the message is a sentence a non-technical person could act on; both fixture sites and every site `applyOp` produces in the tests pass.
+- A registry whose starting value or starting content names a page, a section or a picture is refused when created; tested for each of the three, in a list item and in an optional field.
+- `isWithinScope` is tested for section, page and site scopes for every operation type, treats the brand as outside section and page scopes, and handles the shared header and footer by place.
+- The colour functions are tested against known values (black on white is 21; the WCAG thresholds at their boundaries).
+- Nothing here reads a clock or a random source, mutates its input or throws for input that throws when read; tested.
+- `docs/site-model.md` describes all of it as built.
+Not here: transactions, undo, redo and versions (M1-T10); disk, HTTP, the editor.
+
+### M1-T10 · Transactions and history
+Owns: `packages/site-model/src/history/**`, `packages/site-model/src/ops/apply.ts`, `packages/site-model/src/ops/read-op.ts`, `packages/site-model/src/ops/touches.ts` and `packages/site-model/src/ops/clears.ts` (only what reading an operation once needs, see below) with the test files beside them, `packages/site-model/src/index.ts` (exports), `packages/site-model/package.json` (a property-testing dev dependency), `package-lock.json`, `docs/site-model.md` (Transactions and history, and the sentences under Operations and Unconfirmed facts this task changes), `docs/decisions.md` (entries)
+Depends on: M1-T03
+Parallel: no
+Read first: `docs/site-model.md` in full (Transactions and history, Invariants, Unconfirmed facts most closely); `docs/architecture.md` (State and persistence, The AI harness); the `docs/decisions.md` entries marked M1-T02, M1-T09 and M1-T03, and "An accepted operation does the same thing whoever sends it"
 Goal: Undo that cannot fail, and a site that cannot become invalid.
 Deliver:
-- `applyTransaction` (all operations or none), `undo`, `redo`, a history cursor, named versions with restore.
-- `checkInvariants(site, registry)` and its use after every transaction.
-- `Scope` type and `isWithinScope(op, scope, site)`.
-- `contrastRatio(a, b)` and `passesAA(...)` for colours (pure; the harness and the checks both use it).
+- **`applyTransaction`**: all of a transaction's operations or none. It applies them in order with `applyOp`, checks the invariants on the result (M1-T03), and returns the new site with the stored `Transaction` (its operations as applied and their inverse), or a plain-language error that says which operation failed and why, with the site unchanged. A transaction that breaks an invariant half-way is accepted if a later operation in it repairs it; one that ends broken is rejected whole.
+- **Undo and redo** as new transactions that replay inverses, never rewriting the log; a history cursor that says what undo and redo would do next; named versions (snapshots of the whole model) with restore, which is itself a transaction that undo can reverse. Decide and document how restoring a version is expressed without a back door around the operation layer.
 - Transaction ids, version ids and the time are passed in; nothing here reads a clock or a random source.
-- Two invariants the document's list lacked: placement (the header slot holds a header block, the footer slot a footer block, pages hold page blocks) and fonts (the brand's fonts are in the registry's list). Decide and document whether a link may point at the shared header or footer.
-- One schema-directed walker, exported for the checks (M6) and the harness (M3): every link, picture and piece of formatted text in a section's props, each with its path. The invariants use it; nothing else should rediscover those values by guessing at shapes.
-- **Starting values and starting content name nothing in a site.** `createRegistry` uses the walker to refuse a starting value (`start`) or starting content (`defaults()`) holding a link to a page or a section, or a picture with an asset id: no site has them yet, so the invariants would refuse the section the moment a person pressed "Add an item" (found in M1-T06's review). The message names the block, the layout and the field.
-- **An owner's edit clears the facts it covers, as operations.** `applyOp` does the same thing whoever sends an operation. `applyTransaction` for an owner's transaction adds, after each edit inside a section, the `confirmFact` operations M1-T09's function returns for it, so the stored transaction holds them and undo and redo replay them exactly. The browser and the server run the same function and get the same transaction. An AI's transaction gets none.
-- **From M1-T02's review.** Undo and redo apply inverses as the owner (otherwise undoing an AI's brand change after the owner locked the look is refused). An operation is read once: the same private copy goes to `isWithinScope` (through `touches`) and to `applyOp`, so a value that reads differently the second time cannot pass the scope check as one operation and be applied as another. Replacing the shared header gives it a new id, so a scope on the header is decided by place, not only by id. Decide and document what a section scope and a page scope let the AI do beyond content (hide or show the section, flag facts in it; change a page's title, description and address). Undo of a removed section re-checks it against the registry of the day: say what happens if a block's definition changed in between.
+- **A build stopped half-way** keeps the operations already applied, as one transaction the owner can undo: give the harness a way to apply operations one at a time and close what it has as a transaction, with the invariants holding at the close.
+- **An owner's edit clears the facts it covers, as operations.** `applyOp` does the same thing whoever sends an operation. `applyTransaction` for an owner's own transaction adds, after each edit inside a section, the `confirmFact` operations `factsClearedBy` returns for it, so the stored transaction holds them and undo and redo replay them exactly. The browser and the server run the same function and get the same transaction. An AI's transaction gets none, and undo and redo transactions get none.
+- **Undo and redo replay as the owner** (otherwise undoing an AI's brand change after the owner locked the look is refused).
+- **The AI cannot make a flag disappear while the value stays.** A removed value takes its facts with it, so an AI could drop a flag by removing an entry and inserting the same entry, or by switching a field off and on (found in M1-T09's review). Only the owner clears a flag: decide the rule for an AI's transaction (for example, it is rejected if a fact that existed before is gone while a strictly equal value is still in that section), with a message the harness's repair loop can act on, and say what it costs.
+- **An operation is read once.** The same private copy goes to the scope check (through `touches`), to `factsClearedBy` and to `applyOp`, so a value that reads differently a second time cannot pass one check as one operation and be applied as another, and the operation is not copied and parsed three times. Change the functions in `ops/` only as far as that needs (for example a way to pass an operation that has already been read), keeping what they do for an unread operation.
+- **A block that changed.** Undo of a removed section re-checks it against the registry of the day. Decide and document what happens when a block's definition changed between a change and its undo (the undo is refused with a plain message, and the history stays usable), and test it.
 Accept:
-- A property-based test (fast-check): from a fixture, apply at least 200 random valid transactions, undo them all, and reach the original site; 1,000 runs pass.
-- A transaction whose third operation fails leaves the site unchanged.
+- A property-based test (fast-check): from a fixture, apply at least 200 random valid transactions over every operation type, by the owner and by the AI, undo them all, and reach the original site strictly; 1,000 runs pass in `npm run test`, and the run count can be raised from the command line for the gate (5,000).
+- A transaction whose third operation fails leaves the site unchanged and says which operation failed.
 - Removing a page that another page links to fails with a message naming the links; removing it together with a fix in the same transaction succeeds.
-- Each invariant has a test that breaks it.
 - An owner's edit of flagged text clears the flag, undo brings the flag back, redo clears it again, each strictly equal to the site at that point before; an AI's edit of the same text leaves the flag. Tested.
-- A registry whose starting value or starting content names a page, a section or a picture is refused when created; tested for each of the three, in a list item and in an optional field.
-- `isWithinScope` is tested for section, page and site scopes, and treats the brand as outside section and page scopes.
+- An AI's transaction that removes a flagged value and puts the same value back is rejected; the same transaction from the owner is accepted. Tested for a list entry and for an optional field.
+- Undo then redo any number of times returns to strictly equal sites; undo after a new change does what the document says about the redo side; restoring a version and undoing it are exact.
+- A stopped build's operations become one transaction that undo reverses exactly.
+- Nothing mutates its input or throws for input that throws when read; the same inputs give strictly equal results in two runs.
+- `docs/site-model.md` (Transactions and history) describes it as built.
 Not here: disk, HTTP, the editor.
 
 ### M1-T04 · Project store and API
 Owns: `packages/site-model/src/store.ts` (the interface only), `apps/builder/src/server/store/**`, `apps/builder/src/app/api/projects/**`, `apps/builder/src/server/origin.ts`, `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (dependencies, if one is needed), `package-lock.json`, `docs/site-model.md` (Versioning), `docs/architecture.md` (State and persistence), `docs/decisions.md` (entries)
-Depends on: M1-T03
+Depends on: M1-T10
 Parallel: no
-Read first: `docs/architecture.md` (State and persistence)
+Read first: `docs/architecture.md` (State and persistence); `docs/site-model.md` (Transactions and history, and "Key order" under Operations: undo does not restore the order of an object's keys, so nothing may compare or hash a saved site as text; write keys in a fixed order if a stable file is wanted)
 Goal: Projects that persist on disk and an API the editor will use.
 Deliver:
 - `ProjectStore` interface; a file implementation under `BUILDER_DATA_DIR` (default `.data`) with the layout in the architecture doc, atomic writes, and migration on read.
@@ -222,7 +246,7 @@ Accept:
 Not here: any UI; AI runs.
 
 ### M1-T08 · Site-model clean-up before the gate
-Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, the test files beside them (including `packages/site-model/src/create-registry.test.ts`), `docs/site-model.md`, `docs/decisions.md`
+Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/ops/**`, the test files beside them (including `packages/site-model/src/create-registry.test.ts`), `docs/site-model.md`, `docs/decisions.md`
 Depends on: M1-T04
 Parallel: no
 Read first: the `docs/decisions.md` entries marked M1-T07; `packages/site-model/src/schema/fields.ts` (the `when` rule)
@@ -236,6 +260,10 @@ Deliver (the reviewer's words, shortened; each code change needs a test that fai
 6. `schema/fields.ts`: the rewrapped comment on `startingValueAt` has a ragged line.
 7. `schema/fields.ts`, `findFieldProblems` (noted in M1-T07's first review, there since M1-T01): a text or list limit of `Infinity`, or a number too large to be a limit, passes as "an upper limit". Refuse a limit that is not a finite whole number, with a reason that ends with what to use instead; say in the report whether anything accepted before is refused after.
 8. The readers' message for a number far past a limit (noted in M1-T02's review): a list position of 2^53 is refused with "Use 9007199254740991 or less" although the limit is 30. Name the field's own limit.
+9. `ops/content-ops.ts` and `docs/site-model.md` (from M1-T09's review): `setLayout` is accepted on a section whose current layout the registry no longer has; its inverse is then refused by the same registry, so that step cannot be undone, and the document says such a section is refused. Refuse it, as `setProp` and the list operations do, unless M1-T10 decided otherwise for blocks that changed; make the document exact.
+10. `ops/content-ops.ts`, `goesWithSetProp` (from M1-T09's review): `setProp` with no value removes the facts at the path even when the starting value written equals what is there, so the AI can clear a flag with one accepted operation that changes no content. Keep the facts when the value written is strictly equal to the old one; add a test.
+11. Four test gaps from M1-T09's review (the behaviour is right; a mutation survives): inserting an entry whose own inner list is too long (`withListMessage`'s path guard); `factsClearedBy` giving applying's error for a list operation and for an operation outside a section; `setLayout` with `props` on the section's current layout; a block rule that throws at run time during a content operation giving `fault`.
+12. The readers' message for formatted text over the shared limit (noted in M1-T09's review): a field with its own `.max(200)`, given more than 5,000 characters, says "Shorten it to 5000 characters or fewer"; the person shortens and is refused again. Name the field's own limit.
 Accept:
 - Each item is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
 - Nothing accepted before this task is refused after it, except what item 7 names; the toy blocks and both fixture sites still pass.

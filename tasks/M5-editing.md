@@ -4,6 +4,12 @@
 
 Every change in this milestone is a transaction through the store. No task may write to the preview's DOM as the source of a change, or keep site state outside the model. All UI rules from M4 apply.
 
+> **From M1's reviews** (see `docs/site-model.md`, Operations and Unconfirmed facts):
+> - The inspector edits with the narrowest operation: a text edit is a `setProp` at that field, a list change is `insertItem`, `removeItem` or `moveItem`. A `setProp` that writes a whole list or group clears every "not confirmed" flag inside it, because an owner's edit clears the flags it covers.
+> - No `setProp` is sent when nothing changed (it would clear the flag on that text).
+> - A number field turns `-0` into `0` before it builds an operation; the site model refuses `-0`.
+> - The control that locks the look is called "Keep my look" (`docs/ui-guidelines.md`, section 9); the site model's messages point to it by that name.
+
 ---
 
 ### M5-T01 · Selection

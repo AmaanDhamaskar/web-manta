@@ -14,6 +14,13 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T09 approved in its first round; M1-T03 split before it started
+Decided by: orchestrator
+Choice: M1-T09 (operations inside a section) was approved in review round one and committed as `fa6e713`; the reviewer undid about 100,000 random operations exactly and found no blocker and nothing major. Its three minor points and one older message fault go to M1-T08, the clean-up before the gate, which now also owns `ops/**`. The history task is two tasks: **M1-T03 · Invariants, the walker and scope** (`checkInvariants`, the schema-directed walker, the check that starting values name nothing in a site, `isWithinScope`, the colour functions) and **M1-T10 · Transactions and history** (`applyTransaction`, undo, redo, versions, a build stopped half-way, the property test). M1-T04 depends on M1-T10. Accepted from M1-T09 as built: `setSiteLanguage` (a language guessed wrong at the start would otherwise be a dead end), `setLayout` carrying optional content so its inverse is exact, an edit below a flagged value clearing nothing, and undo not restoring the order of an object's keys (documented; M1-T04 is told).
+One rule added to M1-T10 from the review: **the AI cannot make a flag disappear while the value stays.** Because a removed value takes its flags with it, an AI could drop a "not confirmed" flag by removing an entry and inserting the same entry. Only the owner clears a flag, so an AI's transaction that ends with a flag gone and its value still there is rejected; M1-T10 decides the exact check.
+Why: The split follows the rule adopted after M0. The original task held eleven deliverables of two kinds: questions about one site (is it whole, what is in it, is this operation inside the selection) and the machinery of change over time. The first kind is what the second is built from, and each is a review's worth.
+Rules out: nothing. Every deliverable and acceptance item of the original task is in one of the two.
+
 ## 2026-11-30 · Operations inside a section: shapes, starting values, layouts, errors
 Decided by: M1-T09
 Choice:
