@@ -14,6 +14,15 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T14 approved in its first round; seven small points go to M1-T12
+Decided by: orchestrator
+Choice: M1-T14 (store hardening) is committed as `47b7acf`. The reviewer's own crash walk (18 walks, 3,730 runs, a crash or a single failure at every call and again during recovery) lost no notice, invented none, and lost no confirmed change. Its minors are test additions and document sentences; they are written into M1-T12, which owns the store's files next.
+- Accepted as the task allowed: the store's process memory shared across stores with different settings is documented, not keyed (Next.js loads the module twice in development, and the two copies must share it); when a rebuilt `project.json` cannot be written back, the cost on a read-only data folder is documented.
+- The acceptance item about rerunning the earlier crash walks is met in substance: two of their scenarios check for a notice where by design there is nothing to tell.
+- Housekeeping: the build machine's disk reached 96% full from the reviewers' scratch copies; I removed the dependency and build folders inside the scratch directory (nothing in the repository). Reviewers are now asked to remove theirs when they finish.
+Why: Steps 7 and 8 of the task loop.
+Rules out / revisit when: nothing.
+
 ## 2026-11-30 · Store hardening: notices told from the files, the description written over only when read and wrong, nothing waited on
 Decided by: M1-T14
 Choice: The thirteen points M1-T04's reviews left, closed in `apps/builder/src/server/store/` with no new feature (`docs/architecture.md`, "State and persistence", has what a later task can rely on):
