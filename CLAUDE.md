@@ -38,7 +38,7 @@ Run from the repository root. Keep this table current.
 
 | Command | Does |
 | --- | --- |
-| `npm run dev` | Start the builder at `http://localhost:3000` |
+| `npm run dev` | Start the builder at `http://localhost:3000`. It listens on this computer only; never start it on another hostname (`-H 0.0.0.0`): there is no sign-in, so the network could read, change and delete every site |
 | `npm run build` | Production build of the builder (`next build`) |
 | `npm run verify` | Lint (with the format check), typecheck, unit tests, build; stops at the first failure. Must pass before any commit. Takes about four minutes |
 | `npm run lint` | ESLint, including the package boundary rules, then `prettier --check` |

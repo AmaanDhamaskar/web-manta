@@ -51,3 +51,5 @@ npm install
 cp .env.example .env.local      # add a key, or leave empty for demo mode
 npm run dev
 ```
+
+The builder listens on this computer only. Don't start it with `-H 0.0.0.0` or any other hostname: there is no sign-in, so anyone on the same network could read, change and delete your sites.

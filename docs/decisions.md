@@ -14,6 +14,18 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T13 approved in its second round; the builder listens on this computer only; the clean-up is three tasks
+Decided by: orchestrator
+Choice: M1-T13 (the project API routes) is committed as `627b881`.
+- **What round 1 found.** The app's `dev` and `start` scripts, unchanged since M0, made the server listen on every network interface. With no sign-in in v0, the reviewer listed, read, renamed and deleted a site from the machine's network address by sending `Host: localhost`. No header rule can stop that, because a network client can send any header. Both scripts now pass `--hostname 127.0.0.1`, a test fails if either loses it, and round 2 confirmed on three running servers that the network address refuses the connection while `http://localhost:3000` still works.
+- **Where the warning is.** In `docs/architecture.md`, and, added by me because a person would not look there, one sentence in the README's "Running the app" and in `CLAUDE.md`'s commands table: never start the builder on another hostname.
+- **Accepted on the person's behalf:** there is no second guard in code (Next.js gives a route no reliable way to know the bound address); the origin rule answers a request with no `Origin` and no `Sec-Fetch-Site` (so `curl` works), which is safe only because of the binding; until M2, the routes use the site model's three test blocks through one module, `server/blocks.ts`.
+- **I gave leave** for changes outside the task's paths: the two scripts in `apps/builder/package.json`, their test, and one store message with its expected words.
+- **The clean-up before the gate is three tasks, split before starting:** M1-T08 keeps the schema and registry items (1 to 8 and 12); M1-T16 takes operations, invariants and the history's schema (9 to 11, 13 to 17; item 15 changes what a person sees on a damaged site); M1-T15 takes five small points this review left in the app's server folder. One task with twenty-two items across three areas was the likeliest place for another long review.
+- **Carried forward:** M4 (how to call the API), M7 (a cap on concurrent uploads; the build's file-tracing warning; `localhost` on machines that resolve it to `::1` only).
+Why: Steps 7 and 8 of the task loop; the rule adopted after M0 to split a large task before it starts.
+Rules out / revisit when: sign-in or hosting arrives (not v0): the binding and the origin rule are then no longer the only guards.
+
 ## 2026-11-30 · The project API: plain addresses, one error shape, limits before parsing, same origin, the owner only
 Decided by: M1-T13
 Choice: Route handlers under `apps/builder/src/app/api/projects/` over the one store; `docs/architecture.md` ("State and persistence": The project API) has the address table, the error shape and the status of each code.
