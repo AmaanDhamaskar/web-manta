@@ -14,6 +14,16 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T04 approved in its second round; what its reviews leave for M1-T12 and M1-T13
+Decided by: orchestrator
+Choice: M1-T04 (the project store on files) is committed as `e249525`. Round 1 found two majors, both about a damaged `project.json` (one hid every site from the list, one made an intact site unopenable); round 2 approved with minors. Both reviewers stopped the file system at every single call of every kind of write, and again during recovery, and no confirmed change was lost.
+- **Accepted on the person's behalf:** deleting a site moves it to a trash folder inside the data folder, which is never emptied (a way back is a later task); a damaged history is set aside whole, the site untouched, and the person told once; a project id is the store's own kind (`proj_…`), checked in `store.ts`; the second acceptance item now has a change between saving a version and restoring it, because restoring with nothing changed is refused by the site model's rule.
+- **To M1-T12 (it owns the store's files next):** thirteen small points, written into its block. The one that matters: a passing read error on a good `project.json` makes the store rebuild it and write over the good file. Today that loses only the creation time; it must be fixed before settings hold anything.
+- **To M1-T13:** the route that starts a new site from a saved version, which three of the store's messages promise; route tests need `vi.mock("server-only", () => ({}))`; a `StoreError`'s `detail` is never sent.
+- **For M3:** store methods are not re-entrant on one project (a store call from inside another store call's callback on the same project waits for ever); a project view has no last-transaction token yet (adding one is additive); a history near its 64 MiB limit takes about 3.5 s to open and about 184 MiB while cached.
+Why: Step 7 and 8 of the task loop.
+Rules out / revisit when: nothing.
+
 ## 2026-11-30 · The project store on files: order of writes, recovery, the lock, limits, migration, delete
 Decided by: M1-T04
 Choice:
