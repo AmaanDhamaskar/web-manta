@@ -63,8 +63,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M1-T14 Store hardening (thirteen small points from M1-T04's reviews) | done | `47b7acf` |
 | M1-T12 Pictures in the store (split from M1-T04) | done | `39ef12a` |
 | M1-T13 Project API routes (split from M1-T04) | done | `627b881` |
-| M1-T08 Site-model clean-up: schema and registry (items 1 to 8 and 12) | in progress | |
-| M1-T16 Site-model clean-up: operations, invariants and history (items 9 to 11 and 13 to 17; split from M1-T08) | todo | |
+| M1-T08 Site-model clean-up: schema and registry (items 1 to 8 and 12) | done | `4e9ff67` |
+| M1-T16 Site-model clean-up: operations, invariants and history (items 9 to 11 and 13 to 17; split from M1-T08) | in progress | |
 | M1-T15 App server clean-up (five small points from M1-T13's review) | todo | |
 | **Gate M1** | todo | |
 

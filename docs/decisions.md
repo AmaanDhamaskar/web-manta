@@ -14,6 +14,15 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T08 approved in its third round; five small points go to M1-T16
+Decided by: orchestrator
+Choice: M1-T08 (schema and registry clean-up) is committed as `4e9ff67`.
+- **Why three rounds for a clean-up.** Items 8 and 12 asked for messages to name a field's own limit. The first way of finding the field guessed among the options of a union and named another operation's limit (round 1); the second looked at the caller's value again and could be misled by a value that answers differently the second time (round 2). The third looks in the reader's private copy and falls back to the limit the check itself reported whenever the field is not certain. The round-3 reviewer compared 2,022 hostile cases with the code before the task: every count of reads is the same, and every limit named is the parsed operation's own.
+- **Accepted:** identical limit problems are listed once; an empty field with two lower limits is told the larger one; a refused kind of check gets its kind's reason before any reason about its `when`. I gave leave for one sentence under Shape in `docs/site-model.md`, outside the task's sections.
+- **To M1-T16 as item 18:** three missing tests and two document sentences. To M3: read a model's operations with `readOperation`, and cap what is explained. To M2: what the allow-list now refuses.
+Why: Steps 7 and 8 of the task loop.
+Rules out / revisit when: nothing.
+
 ## 2026-11-30 · Schema clean-up: a check's kind before its `when`, whole-number length limits, a bound names the field's own limit
 Decided by: M1-T08
 Choice:
