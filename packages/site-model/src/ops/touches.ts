@@ -229,8 +229,10 @@ function touchesRead(op: Op, site: Site): Result<NodeRef[], OpError> {
  * The nodes `op` changes in `site`, in a fixed order with none listed twice, or
  * the error that applying it would give for a malformed operation or a node the
  * site does not have (`invalid-op`, `unknown-node`, `fault`). It reads the
- * operation exactly as `applyOp` does and never throws; it does not check what
- * only applying checks (a section's content, places in a list, limits, ids in use).
+ * operation exactly as `applyOp` does (a `ReadOperation` is used as it was
+ * read, so `isWithinScope` and `applyOp` see the same operation) and never
+ * throws; it does not check what only applying checks (a section's content,
+ * places in a list, limits, ids in use).
  *
  * A move between pages touches both pages and the section in both places. A
  * removal touches what goes with the node: a page's sections and the details in

@@ -119,6 +119,9 @@ export type { FieldDescription, FieldKind, FieldProblem } from "./schema/fields"
 export { applyOp } from "./ops/apply";
 export { factsClearedBy } from "./ops/clears";
 export { touches } from "./ops/touches";
+// Read an operation once, for a scope check and for applying it.
+export { readOperation } from "./ops/read-op";
+export type { ReadOperation } from "./ops/read-op";
 export type { NodeRef } from "./ops/touches";
 export type { SectionPlace } from "./ops/locate";
 export type { Applied } from "./ops/types";
@@ -187,6 +190,43 @@ export { isWithinScope, scopeSchema } from "./scope";
 export type { Scope, ScopeAnswer } from "./scope";
 export { aaThresholds, contrastRatio, passesAA } from "./color";
 export type { ContrastUse } from "./color";
+
+// Transactions and history: all of a transaction's operations or none, checked
+// whole at the end; undo and redo as new transactions in a log that is never
+// rewritten; a transaction made one operation at a time (an AI turn), which can
+// be stopped and keeps what was whole; named versions, brought back by ordinary
+// operations.
+export { applyTransaction } from "./history/transaction";
+export { addOperation, closeTransaction, openTransaction, stopTransaction } from "./history/open";
+export type { Added, OpenTransaction, Stopped } from "./history/open";
+export { historyCursor, redo, replayTransaction, undo } from "./history/log";
+export type { CursorStep, HistoryCursor } from "./history/log";
+export { createVersion, restoreVersion } from "./history/versions";
+export {
+  historyLimits,
+  isoTimeSchema,
+  parseTransaction,
+  parseVersion,
+  restoreStampSchema,
+  stampSchema,
+  transactionKindSchema,
+  transactionMetaSchema,
+  transactionSchema,
+  versionMetaSchema,
+  versionNameSchema,
+  versionSchema,
+} from "./history/schema";
+export type {
+  RestoreStamp,
+  Stamp,
+  Transaction,
+  TransactionInput,
+  TransactionKind,
+  TransactionMeta,
+  Version,
+  VersionMeta,
+} from "./history/schema";
+export type { FailedOp, TransactionError, TransactionErrorCode } from "./history/errors";
 
 // Blocks and the registry
 export {

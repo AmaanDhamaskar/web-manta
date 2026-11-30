@@ -2,9 +2,9 @@
 // something the AI wrote; when the owner writes that text themselves, the flag
 // has done its job. `applyOp` never clears a detail because of who made a change
 // (an accepted operation does the same thing whoever sends it, so undo and redo
-// replay exactly): M1-T03's `applyTransaction` asks this function, after each of
-// an owner's edits, and adds the `confirmFact` operations it returns to the
-// transaction as operations of their own.
+// replay exactly): `applyTransaction` (history/) asks `clearedAfter`, the same
+// rule as this function, after each of an owner's edits, and adds the
+// `confirmFact` operations it returns to the transaction as operations of their own.
 
 import type { BlockRegistry } from "../registry";
 import { pathStartsWith, type Path } from "../schema/path";
@@ -34,6 +34,23 @@ function writtenOver(op: Op): { sectionId: string; path: Path } | undefined {
 }
 
 /**
+ * The `confirmFact` operations for the details an edit clears, given the
+ * operation (read) and the site just after it: the details still there at or
+ * under what it wrote over, in the order the site lists them. `factsClearedBy`
+ * is this after applying the operation; a transaction, which has just applied
+ * it, asks this directly instead of applying it a second time.
+ */
+export function clearedAfter(op: Op, after: Site): OpOf<"confirmFact">[] {
+  const over = writtenOver(op);
+  if (over === undefined) return [];
+  // The details still there after the edit (none of them moved: only list
+  // operations move details), at or under what it wrote over.
+  return after.unconfirmed
+    .filter((fact) => fact.sectionId === over.sectionId && pathStartsWith(fact.path, over.path))
+    .map((fact) => ({ type: "confirmFact" as const, factId: fact.id }));
+}
+
+/**
  * The `confirmFact` operations for the details to check an owner's edit clears,
  * in the order they are listed in the site, given the operation and the site
  * before it. An edit clears the details **at or under** the part of the section it
@@ -46,7 +63,8 @@ function writtenOver(op: Op): { sectionId: string; path: Path } | undefined {
  *
  * Applied after the edit, the operations confirm exactly those details; their
  * inverses put them back. Pure and deterministic; never throws. An operation
- * applying would refuse gives the same error.
+ * applying would refuse gives the same error. A `ReadOperation` is used as it
+ * was read.
  */
 export function factsClearedBy(
   op: unknown,
@@ -56,17 +74,9 @@ export function factsClearedBy(
   try {
     const read = readOp(op);
     if (!read.ok) return read;
-    const over = writtenOver(read.value);
     const applied = dispatch(site, read.value, { registry, actor: "owner" });
     if (!applied.ok) return applied;
-    if (over === undefined) return ok([]);
-    // The details still there after the edit (none of them moved: only list
-    // operations move details), at or under what it wrote over.
-    return ok(
-      applied.value.site.unconfirmed
-        .filter((fact) => fact.sectionId === over.sectionId && pathStartsWith(fact.path, over.path))
-        .map((fact) => ({ type: "confirmFact" as const, factId: fact.id })),
-    );
+    return ok(clearedAfter(read.value, applied.value.site));
   } catch {
     return fail(faultError());
   }

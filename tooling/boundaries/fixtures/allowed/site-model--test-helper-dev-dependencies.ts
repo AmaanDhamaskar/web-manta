@@ -1,6 +1,7 @@
 // lint-as: packages/site-model/src/testing/arbitraries.ts
 // expect: none
-// typescript is the one package in site-model's devDependencies.
+// typescript and fast-check are site-model's devDependencies.
+import "fast-check";
 import "typescript";
 import "vitest";
 import "zod";

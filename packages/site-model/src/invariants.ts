@@ -711,12 +711,26 @@ export function checkInvariants(
   registry: BlockRegistry,
   options: { since?: Site } = {},
 ): InvariantProblem[] {
+  return bounded(allInvariantProblems(site, registry, options));
+}
+
+/**
+ * Every problem `checkInvariants` finds, not cut at `maxInvariantProblems`: for
+ * the history, which compares complete lists (inside the package only; not
+ * exported from its entry point). The same check, at the same cost: the whole
+ * site is checked either way, and only the cut is left out. Never throws.
+ */
+export function allInvariantProblems(
+  site: unknown,
+  registry: BlockRegistry,
+  options: { since?: Site } = {},
+): InvariantProblem[] {
   try {
     const before = options.since;
-    if (before !== undefined) return bounded(checkSite(site as Site, registry, before));
+    if (before !== undefined) return checkSite(site as Site, registry, before);
     const read = readSitePrivately(site);
-    if (!read.ok) return bounded(read.error.map(siteProblem));
-    return bounded(checkSite(read.value, registry, undefined));
+    if (!read.ok) return read.error.map(siteProblem);
+    return checkSite(read.value, registry, undefined);
   } catch {
     return [faultProblem()];
   }

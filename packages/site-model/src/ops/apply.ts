@@ -11,7 +11,7 @@ import { addAsset, confirmFact, flagUnconfirmed, removeAsset } from "./asset-ops
 import { insertItem, moveItem, removeItem, setLayout, setProp } from "./content-ops";
 import { faultError, type OpError } from "./errors";
 import { addPage, movePage, removePage, updatePage } from "./page-ops";
-import { readOp } from "./read-op";
+import { readOpToApply } from "./read-op";
 import type { Actor, Op, OpType } from "./schema";
 import {
   addSection,
@@ -68,7 +68,9 @@ export function dispatch(site: Site, op: Op, context: OpContext): Result<Applied
  *   operation that creates a node carries its id, so the same operation on equal
  *   sites gives strictly equal results, in the browser and on the server.
  * - **The operation is read, the site is trusted.** The operation is read through
- *   the guarded readers (`readOp`), and each section it carries is checked
+ *   the guarded readers (`readOp`), or taken from a `ReadOperation` that
+ *   `readOperation` already read (copied, not read again, so the new site shares
+ *   nothing with it), and each section it carries is checked
  *   against its block with `validateSection`. The site was valid when stored and
  *   is not read again: the cost follows the size of the change and the number of
  *   pages and sections, never the content of sections the operation does not carry.
@@ -90,7 +92,7 @@ export function applyOp(
   actor: Actor,
 ): Result<Applied, OpError> {
   try {
-    const read = readOp(op);
+    const read = readOpToApply(op);
     if (!read.ok) return read;
     return dispatch(site, read.value, { registry, actor });
   } catch {
