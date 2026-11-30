@@ -1,7 +1,8 @@
 // Keeping the details to check true as sections come and go: removing a section
 // removes the details that point into it, and the inverse puts each back at the
-// place in the list it had. M1-T09 uses the same two steps for a value removed
-// inside a section (every detail at or under its path).
+// place in the list it had. The operations inside a section use the same two
+// steps for a value that goes (every detail at or under its path); details that
+// follow the entries of a list are moved by `shiftFacts` (content.ts).
 
 import type { Site, UnconfirmedFact } from "../schema/site";
 import type { Op } from "./schema";

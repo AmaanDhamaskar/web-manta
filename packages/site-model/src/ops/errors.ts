@@ -4,7 +4,7 @@
 // section's content, the path of the field inside the section's properties.
 
 import type { SectionError } from "../registry";
-import type { Path } from "../schema/path";
+import { pathStartsWith, type Path } from "../schema/path";
 import { faultMessage, type Problem } from "../schema/problems";
 import { fail } from "../schema/result";
 
@@ -27,6 +27,10 @@ export type OpErrorCode =
   | "invalid-section"
   /** The AI tried to change the look while it is locked, or to change the lock itself. */
   | "brand-locked"
+  /** Only the owner can do this: the AI tried to confirm a detail to check. */
+  | "owner-only"
+  /** That part of the section is already a detail to check. */
+  | "already-flagged"
   /** Reading the operation threw or changed it: a fault in the builder, not anyone's doing. */
   | "fault";
 
@@ -133,6 +137,40 @@ export function sectionContentError(at: Path, error: SectionError): OpError {
     message: error.message,
     path: [...base, ...error.path],
     problems: error.problems.map((problem) => prefixed(base, problem)),
+  };
+  if (inProps) result.field = error.path;
+  return result;
+}
+
+/**
+ * The error for a section changed inside (`setProp`, the item operations,
+ * `setLayout`) that `validateSection` refused once the change was in place. A
+ * problem inside the content the operation wrote (at `written`, a path inside the
+ * section's properties) is reported at the same place under `valueKey` in the
+ * operation (`["value", "title"]`); any other problem in the content (a list now
+ * too long, a rule across fields) at `otherwise` (`["path"]`, `["layout"]`).
+ * `field` is always the path inside the section's properties. A fault keeps its
+ * own words.
+ */
+export function editedContentError(
+  error: SectionError,
+  written: Path | undefined,
+  valueKey: string,
+  otherwise: Path,
+): OpError {
+  if (error.code === "changed-by-reading" || error.code === "reading-failed") {
+    return faultError(otherwise);
+  }
+  const inProps = error.code === "invalid-props";
+  const at = (path: Path): Path =>
+    inProps && written !== undefined && pathStartsWith(path, written)
+      ? [valueKey, ...path.slice(written.length)]
+      : otherwise;
+  const result: OpError = {
+    code: "invalid-section",
+    message: error.message,
+    path: at(error.path),
+    problems: error.problems.map((problem) => ({ ...problem, path: at(problem.path) })),
   };
   if (inProps) result.field = error.path;
   return result;

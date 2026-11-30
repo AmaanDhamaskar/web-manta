@@ -13,9 +13,12 @@
 //   is required cannot be removed: its schema does not accept `null`.
 // - Every optional key is exact-optional: a key holding `undefined` is a problem.
 //
-// M1-T09 adds the operations inside a section (`setProp`, `insertItem`,
-// `removeItem`, `moveItem`, `setLayout`) by adding their schemas to `opVariants`
-// and to `opSchema`'s list, and their handlers to `apply.ts`.
+// - Content written into a section (`setProp`'s and `insertItem`'s `value`,
+//   `setLayout`'s `props`) is any JSON value here; it is checked against the
+//   section's block, with the field's label, once it is in place
+//   (`validateSection`). An operation is added by adding its schema to
+//   `opVariants` and to `opSchema`'s list, its handler to `apply.ts`, and a case
+//   to `touches.ts` (docs/site-model.md, "Adding an operation").
 
 import * as z from "zod";
 
@@ -25,7 +28,15 @@ import { brandColorsSchema, brandSchema } from "../schema/brand";
 import { briefSchema } from "../schema/brief";
 import { field } from "../schema/labels";
 import { limits } from "../schema/limits";
-import { pageSchema, sectionSchema, siteSchema, unconfirmedFactSchema } from "../schema/site";
+import { pathSchema } from "../schema/path";
+import {
+  languageSchema,
+  layoutIdSchema,
+  pageSchema,
+  sectionSchema,
+  siteSchema,
+  unconfirmedFactSchema,
+} from "../schema/site";
 
 /** Who made a change: the owner, directly, or the AI. Some changes are the owner's alone. */
 export const actorSchema = z.enum(["owner", "ai"]);
@@ -150,6 +161,15 @@ const newSection = field(sectionSchema, { label: "Section", help: "The section t
 export const setSiteNameOpSchema = z.strictObject({
   type: z.literal("setSiteName"),
   name: siteSchema.shape.name,
+});
+
+/**
+ * Changes the language the site is written in (what browsers and screen readers
+ * are told). It translates nothing.
+ */
+export const setSiteLanguageOpSchema = z.strictObject({
+  type: z.literal("setSiteLanguage"),
+  language: languageSchema,
 });
 
 /** Changes what the owner told us about the business. */
@@ -286,10 +306,106 @@ export const flagUnconfirmedOpSchema = z.strictObject({
   ).exactOptional(),
 });
 
-/** Clears a detail to check. */
+/** Clears a detail to check. Only the owner can. */
 export const confirmFactOpSchema = z.strictObject({
   type: z.literal("confirmFact"),
   factId: factRef,
+});
+
+// ---------------------------------------------------------------------------
+// Inside a section
+// ---------------------------------------------------------------------------
+
+/**
+ * Content for a section: any JSON value, checked against the section's block
+ * once it is in place. A key holding `undefined` is refused: leave the key out.
+ */
+const content = (help: string) =>
+  field(
+    // Declared to return a boolean, so TypeScript does not narrow the type to
+    // "anything but undefined": content is `unknown` until its block reads it.
+    z.unknown().refine((value): boolean => value !== undefined, {
+      message: "Something in this change is empty. Fill it in, or leave it out, and try again.",
+    }),
+    { label: "Content", help },
+  ).exactOptional();
+
+/** A part of a section's content: a field, or something inside one. */
+const contentPath = field(pathSchema, {
+  label: "Part of the section",
+  help: "Which part of the section this change is for, from the outside in.",
+});
+
+/**
+ * A list in a section's content. One step shorter than a path may be, so the
+ * path of each entry in it (the list's path and a position) is a path too.
+ */
+const listPath = field(pathSchema.max(limits.pathDepth - 1), {
+  label: "List",
+  help: "The list in the section this change is for, from the outside in.",
+});
+
+/**
+ * Writes a value into a section's content at `path`: replacing what is there,
+ * switching an optional field on, or, with `null`, switching it off (an optional
+ * field only: a required one is then missing and refused). With no `value`, the
+ * field's starting value is written (an optional field, or an entry of a list).
+ * The empty path is the whole content.
+ */
+export const setPropOpSchema = z.strictObject({
+  type: z.literal("setProp"),
+  sectionId: sectionRef,
+  path: contentPath,
+  value: content(
+    "What to put there. Leave it out to start from the usual starting content; null switches an optional part off.",
+  ),
+});
+
+/**
+ * Adds an entry to a list at `index` (0 to the number of entries). With no
+ * `value`, the list's starting entry is added.
+ */
+export const insertItemOpSchema = z.strictObject({
+  type: z.literal("insertItem"),
+  sectionId: sectionRef,
+  path: listPath,
+  index: position(limits.listItems, "Where the entry goes in the list, counting from 0."),
+  value: content("The entry to add. Leave it out to add the list's usual starting entry."),
+});
+
+/** Removes the entry at `index` from a list, and the details to check in it. */
+export const removeItemOpSchema = z.strictObject({
+  type: z.literal("removeItem"),
+  sectionId: sectionRef,
+  path: listPath,
+  index: position(limits.listItems - 1, "Which entry to remove, counting from 0."),
+});
+
+/** Moves the entry at `from` in a list to `to` (its place once moved). */
+export const moveItemOpSchema = z.strictObject({
+  type: z.literal("moveItem"),
+  sectionId: sectionRef,
+  path: listPath,
+  from: position(limits.listItems - 1, "Which entry to move, counting from 0."),
+  to: position(limits.listItems - 1, "Where the entry goes in the list, counting from 0."),
+});
+
+/**
+ * Changes a section's layout. Without `props`, what the two layouts share is
+ * kept and everything else starts from the new layout's starting content; with
+ * `props`, that is the section's content in the new layout (undo uses it to
+ * bring back the earlier content exactly).
+ */
+export const setLayoutOpSchema = z.strictObject({
+  type: z.literal("setLayout"),
+  sectionId: sectionRef,
+  layout: field(layoutIdSchema, {
+    label: "Layout",
+    help: "The layout the section changes to.",
+  }),
+  props: content(
+    "The section's content in the new layout. Leave it out to keep what the layouts share.",
+  ),
 });
 
 /**
@@ -298,6 +414,7 @@ export const confirmFactOpSchema = z.strictObject({
  */
 export const opVariants = {
   setSiteName: setSiteNameOpSchema,
+  setSiteLanguage: setSiteLanguageOpSchema,
   setBrief: setBriefOpSchema,
   setBrand: setBrandOpSchema,
   addPage: addPageOpSchema,
@@ -314,6 +431,11 @@ export const opVariants = {
   removeAsset: removeAssetOpSchema,
   flagUnconfirmed: flagUnconfirmedOpSchema,
   confirmFact: confirmFactOpSchema,
+  setProp: setPropOpSchema,
+  insertItem: insertItemOpSchema,
+  removeItem: removeItemOpSchema,
+  moveItem: moveItemOpSchema,
+  setLayout: setLayoutOpSchema,
 } as const;
 
 /**
@@ -322,6 +444,7 @@ export const opVariants = {
  */
 export const opSchema = z.discriminatedUnion("type", [
   setSiteNameOpSchema,
+  setSiteLanguageOpSchema,
   setBriefOpSchema,
   setBrandOpSchema,
   addPageOpSchema,
@@ -338,6 +461,11 @@ export const opSchema = z.discriminatedUnion("type", [
   removeAssetOpSchema,
   flagUnconfirmedOpSchema,
   confirmFactOpSchema,
+  setPropOpSchema,
+  insertItemOpSchema,
+  removeItemOpSchema,
+  moveItemOpSchema,
+  setLayoutOpSchema,
 ]);
 
 export type Op = z.infer<typeof opSchema>;

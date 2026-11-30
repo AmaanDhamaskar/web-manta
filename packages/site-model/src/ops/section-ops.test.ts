@@ -559,6 +559,27 @@ describe("duplicateSection", () => {
     );
   });
 
+  it("accepts a copy that brings the details to check to exactly their limit", () => {
+    const site = makeBakerySite();
+    const many = Array.from({ length: 498 }, (_, index) =>
+      fact(`fact_n${index}`, "sec_aboutstory"),
+    );
+    const crowded = freezeDeep({ ...site, unconfirmed: [...site.unconfirmed, ...many] });
+    const result = roundTrip(
+      crowded,
+      {
+        type: "duplicateSection",
+        sectionId: "sec_menubread",
+        newSectionId: "sec_copy",
+        newFactIds: ["fact_c1"],
+      },
+      testRegistry,
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.value.applied.site.unconfirmed).toHaveLength(500);
+    expect(result.value.restored).toStrictEqual(crowded);
+  });
+
   it("refuses a section the site does not have", () => {
     expectRefused(
       frozen(),

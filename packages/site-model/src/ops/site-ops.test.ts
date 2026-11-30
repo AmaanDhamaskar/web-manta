@@ -35,6 +35,43 @@ describe("setSiteName", () => {
   });
 });
 
+describe("setSiteLanguage", () => {
+  it("changes the site's language, from the owner or the AI, and its inverse gives back the original strictly", () => {
+    for (const actor of ["owner", "ai"] as const) {
+      const result = roundTrip(
+        bakerySite,
+        { type: "setSiteLanguage", language: "cy-GB" },
+        testRegistry,
+        actor,
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      expect(result.value.applied.site.language).toBe("cy-GB");
+      expect(result.value.applied.inverse).toStrictEqual([
+        { type: "setSiteLanguage", language: "en-GB" },
+      ]);
+      expect(result.value.restored).toStrictEqual(makeBakerySite());
+    }
+  });
+
+  it("refuses a language written another way, naming the field", () => {
+    const result = applyOp(
+      frozen(),
+      { type: "setSiteLanguage", language: "English" },
+      testRegistry,
+      "owner",
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid-op",
+        path: ["language"],
+        message: "“Site language” isn't filled in correctly. Change it and try again.",
+      },
+    });
+    if (!result.ok) expect(plainSentenceProblems(result.error.message)).toEqual([]);
+  });
+});
+
 describe("setBrief", () => {
   it("replaces the keys it names, and its inverse gives back the original strictly", () => {
     const op = {

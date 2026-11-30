@@ -3,7 +3,8 @@
 
 import type { BlockRegistry } from "../registry";
 import { fail, ok, type Result } from "../schema/result";
-import type { Site } from "../schema/site";
+import { hasPath } from "../schema/path";
+import type { Section, Site } from "../schema/site";
 import { applyOp } from "./apply";
 import type { OpError } from "./errors";
 import type { Actor } from "./schema";
@@ -54,6 +55,28 @@ export function roundTrip(
   const restored = applyAll(applied.value.site, stored, registry);
   if (!restored.ok) return fail(restored.error);
   return ok({ applied: applied.value, restored: restored.value });
+}
+
+/** Every section of a site, the shared header and footer first. */
+export const allSections = (site: Site): Section[] => [
+  site.shared.header,
+  site.shared.footer,
+  ...site.pages.flatMap((page) => page.sections),
+];
+
+/**
+ * The details to check that point nowhere: at a section the site does not have,
+ * or at a path that leads to no value in its content. Empty when every detail
+ * points at something.
+ */
+export function strayFacts(site: Site): string[] {
+  const sections = new Map(allSections(site).map((section) => [section.id as string, section]));
+  return site.unconfirmed
+    .filter((fact) => {
+      const section = sections.get(fact.sectionId);
+      return section === undefined || !hasPath(section.props, fact.path);
+    })
+    .map((fact) => fact.id);
 }
 
 /** Words the interface never uses with the owner (docs/ui-guidelines.md, section 9), and code words. */

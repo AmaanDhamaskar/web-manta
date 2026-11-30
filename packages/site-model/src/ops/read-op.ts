@@ -16,14 +16,25 @@ import { opVariants, type Op, type OpType } from "./schema";
 const unknownType =
   "This change isn't one the builder knows how to make, so nothing was changed. Try again.";
 
-/** Where the sections an operation carries are, so their properties are read with their block's schema. */
-export function sectionsCarried(op: Op): Path[] {
+/**
+ * Where an operation carries a section's content (its properties): the content
+ * of each section it adds, and the value it writes into a section. That content
+ * is read again with its block's schema once it is in place (`validateSection`),
+ * which refuses a `-0` in it, named by the field's label; `readOp` refuses every
+ * other `-0`.
+ */
+export function contentCarried(op: Op): Path[] {
   switch (op.type) {
     case "addSection":
     case "replaceShared":
-      return [["section"]];
+      return [["section", "props"]];
     case "addPage":
-      return op.page.sections.map((_, index) => ["page", "sections", index]);
+      return op.page.sections.map((_, index) => ["page", "sections", index, "props"]);
+    case "setProp":
+    case "insertItem":
+      return op.value === undefined ? [] : [["value"]];
+    case "setLayout":
+      return op.props === undefined ? [] : [["props"]];
     default:
       return [];
   }
@@ -48,11 +59,11 @@ export function readOp(value: unknown): Result<Op, OpError> {
   if (!read.ok) return fail(readingError(read.error));
   // The private result: equal to what was given, and shared with no one.
   const op = read.value.read as Op;
-  // Every -0 outside the properties of the sections carried, which are read again
-  // with their block's schema and refuse their own.
+  // Every -0 outside the content the operation carries, which is read again with
+  // its block's schema and refuses its own.
   const zeros = negativeZerosIn(op);
   if (zeros !== undefined) {
-    const skip = pathTree(sectionsCarried(op).map((at) => [...at, "props"]));
+    const skip = pathTree(contentCarried(op));
     const problems = negativeZeroPaths(zeros, skip).map((path) =>
       inputProblem(variant, { kind: "negative-zero", path }, "change"),
     );

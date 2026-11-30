@@ -43,6 +43,7 @@ const factRef = (factId: string, sectionId: string, place: string): NodeRef =>
 /** For every operation type, an operation on `site` and exactly what it touches. */
 const expected: { [T in OpType]: [Op, NodeRef[]][] } = {
   setSiteName: [[{ type: "setSiteName", name: "Crumb" }, [{ kind: "site" }]]],
+  setSiteLanguage: [[{ type: "setSiteLanguage", language: "cy" }, [{ kind: "site" }]]],
   setBrief: [[{ type: "setBrief", patch: { tone: "Calm" } }, [{ kind: "brief" }]]],
   setBrand: [[{ type: "setBrand", patch: { radius: "none" } }, [{ kind: "brand" }]]],
   addPage: [
@@ -201,6 +202,96 @@ const expected: { [T in OpType]: [Op, NodeRef[]][] } = {
       [factRef("fact_toptitle", "sec_header", "header")],
     ],
   ],
+  setProp: [
+    [
+      { type: "setProp", sectionId: "sec_menubread", path: ["heading"], value: "Loaves" } as Op,
+      [section("sec_menubread", "pg_menu")],
+    ],
+    [
+      {
+        type: "setProp",
+        sectionId: "sec_menubread",
+        path: ["items", 0],
+        value: { title: "Rye", detail: "", tags: [] },
+      } as Op,
+      [section("sec_menubread", "pg_menu"), factRef("fact_loafprice", "sec_menubread", "pg_menu")],
+    ],
+    [
+      { type: "setProp", sectionId: "sec_menubread", path: ["items", 0, "price"], value: 5 } as Op,
+      [section("sec_menubread", "pg_menu")],
+    ],
+    [
+      { type: "setProp", sectionId: "sec_menubread", path: ["items", 0, "price"] } as Op,
+      [section("sec_menubread", "pg_menu"), factRef("fact_loafprice", "sec_menubread", "pg_menu")],
+    ],
+    [
+      { type: "setProp", sectionId: "sec_footer", path: ["contact"], value: null } as Op,
+      [section("sec_footer", "footer")],
+    ],
+  ],
+  insertItem: [
+    [
+      { type: "insertItem", sectionId: "sec_menubread", path: ["items"], index: 0 } as Op,
+      [section("sec_menubread", "pg_menu"), factRef("fact_loafprice", "sec_menubread", "pg_menu")],
+    ],
+    [
+      { type: "insertItem", sectionId: "sec_menubread", path: ["items"], index: 1 } as Op,
+      [section("sec_menubread", "pg_menu")],
+    ],
+    [
+      { type: "insertItem", sectionId: "sec_header", path: ["menu"], index: 5 } as Op,
+      [section("sec_header", "header")],
+    ],
+  ],
+  removeItem: [
+    [
+      { type: "removeItem", sectionId: "sec_menubread", path: ["items"], index: 0 } as Op,
+      [section("sec_menubread", "pg_menu"), factRef("fact_loafprice", "sec_menubread", "pg_menu")],
+    ],
+    [
+      { type: "removeItem", sectionId: "sec_menubread", path: ["items"], index: 2 } as Op,
+      [section("sec_menubread", "pg_menu")],
+    ],
+  ],
+  moveItem: [
+    [
+      { type: "moveItem", sectionId: "sec_menubread", path: ["items"], from: 2, to: 0 } as Op,
+      [section("sec_menubread", "pg_menu"), factRef("fact_loafprice", "sec_menubread", "pg_menu")],
+    ],
+    [
+      { type: "moveItem", sectionId: "sec_menubread", path: ["items"], from: 1, to: 2 } as Op,
+      [section("sec_menubread", "pg_menu")],
+    ],
+  ],
+  setLayout: [
+    [
+      { type: "setLayout", sectionId: "sec_menubread", layout: "split" } as Op,
+      [
+        section("sec_menubread", "pg_menu"),
+        factRef("fact_loafprice", "sec_menubread", "pg_menu"),
+        factRef("fact_breadhead", "sec_menubread", "pg_menu"),
+      ],
+    ],
+    [
+      { type: "setLayout", sectionId: "sec_menubread", layout: "stacked" } as Op,
+      [section("sec_menubread", "pg_menu")],
+    ],
+    [
+      {
+        type: "setLayout",
+        sectionId: "sec_homehero",
+        layout: "split",
+        props: {
+          heading: "Fresh bread",
+          body: "",
+          picture: { alt: "" },
+          style: { spacing: "normal", highlight: false },
+          side: "left",
+        },
+      } as Op,
+      [section("sec_homehero", "pg_home")],
+    ],
+  ],
 };
 
 const cases = opTypes.flatMap((type) =>
@@ -259,6 +350,28 @@ describe("touches", () => {
       ["fact", "sectionId"],
     ],
     ["fact", { type: "confirmFact", factId: "fact_gone" } as Op, ["factId"]],
+    ["asset", { type: "removeAsset", assetId: "ast_gone" } as Op, ["assetId"]],
+    [
+      "section",
+      { type: "setProp", sectionId: "sec_gone", path: ["heading"], value: "A" } as Op,
+      ["sectionId"],
+    ],
+    [
+      "section",
+      { type: "insertItem", sectionId: "sec_gone", path: ["items"], index: 0 } as Op,
+      ["sectionId"],
+    ],
+    [
+      "section",
+      { type: "removeItem", sectionId: "sec_gone", path: ["items"], index: 0 } as Op,
+      ["sectionId"],
+    ],
+    [
+      "section",
+      { type: "moveItem", sectionId: "sec_gone", path: ["items"], from: 0, to: 1 } as Op,
+      ["sectionId"],
+    ],
+    ["section", { type: "setLayout", sectionId: "sec_gone", layout: "split" } as Op, ["sectionId"]],
   ])("answers unknown-node, never throwing, for a %s the site does not have", (kind, op, path) => {
     const result = touches(op, site);
     expect(result).toMatchObject({

@@ -1,13 +1,14 @@
 // Applying an operation: read it, then hand it to the handler for its type.
 //
-// Adding an operation (M1-T09) is adding its schema to `schema.ts`, a handler
-// here, and a case in `touches.ts`; the type of `handlers` makes a missing
-// handler a type error. Nothing else changes.
+// Adding an operation is adding its schema to `schema.ts`, a handler here, and a
+// case in `touches.ts`; the type of `handlers` makes a missing handler a type
+// error (docs/site-model.md, "Adding an operation").
 
 import type { BlockRegistry } from "../registry";
 import { fail, type Result } from "../schema/result";
 import type { Site } from "../schema/site";
 import { addAsset, confirmFact, flagUnconfirmed, removeAsset } from "./asset-ops";
+import { insertItem, moveItem, removeItem, setLayout, setProp } from "./content-ops";
 import { faultError, type OpError } from "./errors";
 import { addPage, movePage, removePage, updatePage } from "./page-ops";
 import { readOp } from "./read-op";
@@ -20,11 +21,12 @@ import {
   replaceShared,
   setHidden,
 } from "./section-ops";
-import { setBrand, setBrief, setSiteName } from "./site-ops";
+import { setBrand, setBrief, setSiteLanguage, setSiteName } from "./site-ops";
 import type { Applied, OpContext, OpHandler } from "./types";
 
 const handlers: { [T in OpType]: OpHandler<T> } = {
   setSiteName,
+  setSiteLanguage,
   setBrief,
   setBrand,
   addPage,
@@ -41,10 +43,15 @@ const handlers: { [T in OpType]: OpHandler<T> } = {
   removeAsset,
   flagUnconfirmed,
   confirmFact,
+  setProp,
+  insertItem,
+  removeItem,
+  moveItem,
+  setLayout,
 };
 
 /** Hands a read operation to the handler for its type. */
-function dispatch(site: Site, op: Op, context: OpContext): Result<Applied, OpError> {
+export function dispatch(site: Site, op: Op, context: OpContext): Result<Applied, OpError> {
   // `handlers` holds the handler for each type, so the one for `op.type` takes `op`;
   // TypeScript cannot relate the two through the union by itself.
   const handler = handlers[op.type] as OpHandler<OpType>;
@@ -70,8 +77,9 @@ function dispatch(site: Site, op: Op, context: OpContext): Result<Applied, OpErr
  *   block and place. Rules across nodes that a later operation in the same
  *   change may restore (links, pictures in use, one home page, fonts) are the
  *   invariants', checked after a whole transaction.
- * - **The actor** decides what is the owner's alone: the AI cannot change a
- *   locked look, nor the lock.
+ * - **The actor** decides only what is refused, never what an accepted
+ *   operation does: the AI cannot change a locked look, nor the lock, nor
+ *   confirm a detail to check.
  * - **Never throws**, whatever the operation holds; anything unexpected is a
  *   `fault` error.
  */

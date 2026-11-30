@@ -1,4 +1,4 @@
-// The site's own settings: its name, the brief and the look.
+// The site's own settings: its name, its language, the brief and the look.
 
 import { ok } from "../schema/result";
 import { refuse } from "./errors";
@@ -9,6 +9,12 @@ export const setSiteName: OpHandler<"setSiteName"> = (site, op) =>
   ok({
     site: { ...site, name: op.name },
     inverse: [{ type: "setSiteName", name: site.name }],
+  });
+
+export const setSiteLanguage: OpHandler<"setSiteLanguage"> = (site, op) =>
+  ok({
+    site: { ...site, language: op.language },
+    inverse: [{ type: "setSiteLanguage", language: site.language }],
   });
 
 export const setBrief: OpHandler<"setBrief"> = (site, op) =>

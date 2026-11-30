@@ -3,18 +3,27 @@
 
 import type { AssetId, FactId, PageId, SectionId } from "../ids";
 import { fail, ok, type Result } from "../schema/result";
-import type { Site } from "../schema/site";
+import type { Site, UnconfirmedFact } from "../schema/site";
+import { insertShift, moveShift, removeShift, shiftFacts, type Shift } from "./content";
+import { goesWithNewContent, goesWithSetProp } from "./content-ops";
 import { faultError, unknownNode, type OpError } from "./errors";
-import { findPage, findSection, placeOf, sectionPlaces, type SectionPlace } from "./locate";
+import {
+  findPage,
+  findSection,
+  placeOf,
+  sectionPlaces,
+  type FoundSection,
+  type SectionPlace,
+} from "./locate";
 import { readOp } from "./read-op";
 import type { Op } from "./schema";
 
 /**
  * A node an operation changes.
  *
- * - `site`: the site's own settings: its name and its list of pages (which pages
- *   there are, and their order in the menu). Adding, removing or moving a page
- *   changes it.
+ * - `site`: the site's own settings: its name, its language and its list of
+ *   pages (which pages there are, and their order in the menu). Adding, removing
+ *   or moving a page changes it.
  * - `brief` and `brand`: what the owner told us, and the look. Each is outside
  *   every page and section.
  * - `page`: one page's address, name or description, or its list of sections.
@@ -49,9 +58,45 @@ function factsIn(site: Site, places: ReadonlyMap<string, SectionPlace>): NodeRef
   });
 }
 
+const factRef = (fact: UnconfirmedFact, place: SectionPlace): NodeRef => ({
+  kind: "fact",
+  factId: fact.id,
+  sectionId: fact.sectionId,
+  place,
+});
+
+/** A section changed inside, and the details to check in it that change or go. */
+function sectionAndFacts(found: FoundSection, facts: readonly UnconfirmedFact[]): NodeRef[] {
+  const place = placeOf(found);
+  return [sectionRef(found.section.id, place), ...facts.map((fact) => factRef(fact, place))];
+}
+
+/** A list operation: its section, and the details that move or go with the entries. */
+function listChange(
+  site: Site,
+  sectionId: string,
+  path: readonly (string | number)[],
+  shift: Shift,
+): Result<NodeRef[], OpError> {
+  const found = findSection(site, sectionId);
+  if (!found) return unknownNode("section", sectionId, ["sectionId"]);
+  const shifted = shiftFacts(site, sectionId, [...path], shift);
+  const changed = new Set<UnconfirmedFact>([
+    ...shifted.removed.map((placed) => placed.fact),
+    ...shifted.moved,
+  ]);
+  return ok(
+    sectionAndFacts(
+      found,
+      site.unconfirmed.filter((fact) => changed.has(fact)),
+    ),
+  );
+}
+
 function touchesRead(op: Op, site: Site): Result<NodeRef[], OpError> {
   switch (op.type) {
     case "setSiteName":
+    case "setSiteLanguage":
       return ok([{ kind: "site" }]);
     case "setBrief":
       return ok([{ kind: "brief" }]);
@@ -133,6 +178,9 @@ function touchesRead(op: Op, site: Site): Result<NodeRef[], OpError> {
     case "addAsset":
       return ok([{ kind: "asset", assetId: op.asset.id }]);
     case "removeAsset":
+      if (!Object.hasOwn(site.assets, op.assetId)) {
+        return unknownNode("asset", op.assetId, ["assetId"]);
+      }
       return ok([{ kind: "asset", assetId: op.assetId }]);
     case "flagUnconfirmed": {
       const found = findSection(site, op.fact.sectionId);
@@ -148,6 +196,31 @@ function touchesRead(op: Op, site: Site): Result<NodeRef[], OpError> {
       const place = sectionPlaces(site).get(fact.sectionId);
       if (place === undefined) return unknownNode("section", fact.sectionId, ["factId"]);
       return ok([{ kind: "fact", factId: fact.id, sectionId: fact.sectionId, place }]);
+    }
+    case "setProp": {
+      const found = findSection(site, op.sectionId);
+      if (!found) return unknownNode("section", op.sectionId, ["sectionId"]);
+      return ok(sectionAndFacts(found, site.unconfirmed.filter(goesWithSetProp(op))));
+    }
+    case "insertItem":
+      return listChange(site, op.sectionId, op.path, insertShift(op.index));
+    case "removeItem":
+      return listChange(site, op.sectionId, op.path, removeShift(op.index));
+    case "moveItem":
+      return listChange(site, op.sectionId, op.path, moveShift(op.from, op.to));
+    case "setLayout": {
+      const found = findSection(site, op.sectionId);
+      if (!found) return unknownNode("section", op.sectionId, ["sectionId"]);
+      // Which details go when the content is made from what the layouts share
+      // depends on the layouts, which only applying reads: every detail in the
+      // section is listed, as it may go.
+      const goes =
+        op.props !== undefined
+          ? goesWithNewContent(op.sectionId, op.props)
+          : op.layout === found.section.layout
+            ? () => false
+            : (fact: UnconfirmedFact) => fact.sectionId === op.sectionId;
+      return ok(sectionAndFacts(found, site.unconfirmed.filter(goes)));
     }
   }
 }

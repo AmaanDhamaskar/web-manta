@@ -142,6 +142,7 @@ The owner is not a designer or a developer. The interface never asks them to thi
 
 - Never show JSON, a property name, a file path, a stack trace or an HTTP status code.
 - Colours are shown as swatches with names ("Main colour", "Button text"). A hex value is available on request, not by default.
+- The switch that stops the AI changing the look (the brand lock) is called **Keep my look**, in the look's settings and wherever it is mentioned; messages from the builder already point to it by that name.
 - Every AI change is followed by one or two sentences on what changed, and an **Undo** beside it.
 - Every error says what happened and what to do next, in that order. See the table in `docs/harness.md`.
 - Buttons say what they do ("Build my site", "Download"), not "Submit" or "OK".

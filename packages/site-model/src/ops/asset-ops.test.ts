@@ -203,9 +203,82 @@ describe("flagUnconfirmed", () => {
 
   it("refuses a detail when the list holds the most it can", () => {
     const site = makeBakerySite();
-    const many = Array.from({ length: 499 }, (_, index) => fact(`fact_n${index}`));
+    const many = Array.from({ length: 499 }, (_, index) =>
+      fact(`fact_n${index}`, "sec_homehero", ["body"]),
+    );
     const full = freezeDeep({ ...site, unconfirmed: [...site.unconfirmed, ...many] });
     expectRefused(full, { type: "flagUnconfirmed", fact: fact("fact_new") }, "limit-reached");
+    const one = freezeDeep({ ...site, unconfirmed: [...site.unconfirmed, ...many.slice(1)] });
+    expect(
+      applyOp(one, { type: "flagUnconfirmed", fact: fact("fact_new") }, testRegistry, "owner"),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("refuses a detail at the whole of a section's content: a detail is one part of it", () => {
+    const message = expectRefused(
+      frozen(),
+      { type: "flagUnconfirmed", fact: fact("fact_new", "sec_homehero", []) },
+      "invalid-op",
+      ["fact", "path"],
+    );
+    expect(message).toBe(
+      "A detail to check is one thing in a section, such as a price or an opening time, not the whole section. Choose that part of the section and try again.",
+    );
+  });
+
+  it("refuses a second detail at a place that already has one, from the owner and the AI", () => {
+    for (const actor of ["owner", "ai"] as const) {
+      const result = applyOp(
+        frozen(),
+        { type: "flagUnconfirmed", fact: fact("fact_new", "sec_menubread", ["items", 0, "price"]) },
+        testRegistry,
+        actor,
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        error: {
+          code: "already-flagged",
+          path: ["fact", "path"],
+          node: { kind: "fact", id: "fact_loafprice" },
+          message:
+            "That part of the section is already a detail to check, so nothing was changed. Nothing more needs doing.",
+        },
+      });
+    }
+    // The same path in another section, and a place inside the flagged one, are other places.
+    expect(
+      applyOp(
+        frozen(),
+        { type: "flagUnconfirmed", fact: fact("fact_new", "sec_homebaked", ["items", 0, "title"]) },
+        testRegistry,
+        "owner",
+      ).ok,
+    ).toBe(true);
+    expect(
+      applyOp(
+        frozen(),
+        { type: "flagUnconfirmed", fact: fact("fact_new", "sec_menubread", ["items", 0]) },
+        testRegistry,
+        "owner",
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("the AI may flag a detail, and undoing that (which confirms it) replays as the owner", () => {
+    const flagged = applyOp(
+      frozen(),
+      { type: "flagUnconfirmed", fact: fact("fact_new") },
+      testRegistry,
+      "ai",
+    );
+    if (!flagged.ok) throw new Error(flagged.error.message);
+    expect(flagged.value.inverse).toStrictEqual([{ type: "confirmFact", factId: "fact_new" }]);
+    expect(applyOp(flagged.value.site, flagged.value.inverse[0], testRegistry, "ai")).toMatchObject(
+      { ok: false, error: { code: "owner-only" } },
+    );
+    const undone = applyOp(flagged.value.site, flagged.value.inverse[0], testRegistry, "owner");
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(undone.value.site).toStrictEqual(makeBakerySite());
   });
 
   it("refuses a detail with no reason given", () => {
@@ -259,6 +332,26 @@ describe("confirmFact", () => {
     expect(confirmed.value.applied.inverse).toStrictEqual([
       { type: "flagUnconfirmed", fact: fact("fact_new"), index: 0 },
     ]);
+  });
+
+  it.each(["ai", "robot"])("refuses a confirmation from anyone but the owner (%s)", (actor) => {
+    const result = applyOp(
+      frozen(),
+      { type: "confirmFact", factId: "fact_loafprice" },
+      testRegistry,
+      actor as "ai",
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "owner-only",
+        path: ["factId"],
+        node: { kind: "fact", id: "fact_loafprice" },
+        message:
+          "Only you can confirm a detail to check, so the AI didn't confirm it. Check it yourself, and confirm it if it's right.",
+      },
+    });
+    if (!result.ok) expect(plainSentenceProblems(result.error.message)).toEqual([]);
   });
 
   it("refuses a detail the site does not have", () => {

@@ -28,6 +28,7 @@ const showcase = (id: string) =>
 /** One operation of every type, each valid against the bakery. */
 const samples: { [T in OpType]: { op: Extract<Op, { type: T }>; actor?: Actor } } = {
   setSiteName: { op: { type: "setSiteName", name: "Crumb" } },
+  setSiteLanguage: { op: { type: "setSiteLanguage", language: "cy-GB" } },
   setBrief: { op: { type: "setBrief", patch: { location: null, tone: "Calm" } } },
   setBrand: { op: { type: "setBrand", patch: { color: { accent: "#000000" } } }, actor: "ai" },
   addPage: {
@@ -129,6 +130,53 @@ const samples: { [T in OpType]: { op: Extract<Op, { type: T }>; actor?: Actor } 
   confirmFact: {
     op: { type: "confirmFact", factId: "fact_loafprice" } as Extract<Op, { type: "confirmFact" }>,
   },
+  setProp: {
+    op: {
+      type: "setProp",
+      sectionId: "sec_homehero",
+      path: ["heading"],
+      value: "Bread and cakes",
+    } as Extract<Op, { type: "setProp" }>,
+    actor: "ai",
+  },
+  insertItem: {
+    op: { type: "insertItem", sectionId: "sec_menubread", path: ["items"], index: 0 } as Extract<
+      Op,
+      { type: "insertItem" }
+    >,
+  },
+  removeItem: {
+    op: { type: "removeItem", sectionId: "sec_menubread", path: ["items"], index: 0 } as Extract<
+      Op,
+      { type: "removeItem" }
+    >,
+  },
+  moveItem: {
+    op: {
+      type: "moveItem",
+      sectionId: "sec_menubread",
+      path: ["items"],
+      from: 0,
+      to: 2,
+    } as Extract<Op, { type: "moveItem" }>,
+  },
+  setLayout: {
+    op: { type: "setLayout", sectionId: "sec_homebaked", layout: "split" } as Extract<
+      Op,
+      { type: "setLayout" }
+    >,
+  },
+};
+
+/** The sections whose content applying each sample reads: the ones it changes, copies or flags. */
+const reads: { [T in OpType]?: string[] } = {
+  duplicateSection: ["sec_menubread"],
+  flagUnconfirmed: ["sec_header"],
+  setProp: ["sec_homehero"],
+  insertItem: ["sec_menubread"],
+  removeItem: ["sec_menubread"],
+  moveItem: ["sec_menubread"],
+  setLayout: ["sec_homebaked"],
 };
 
 const cases = opTypes.map((type) => [type, samples[type]] as const);
@@ -495,28 +543,52 @@ describe("cost", () => {
     };
   }
 
-  it.each<[string, Op, string[]]>([
-    ["setHidden", { type: "setHidden", sectionId: "sec_homehero", hidden: true } as Op, []],
-    ["moveSection", samples.moveSection.op, []],
-    ["removePage", samples.removePage.op, []],
-    ["removeSection", samples.removeSection.op, []],
-    ["addSection", samples.addSection.op, []],
-    ["addPage", samples.addPage.op, []],
-    ["duplicateSection", samples.duplicateSection.op, ["sec_menubread"]],
-    [
-      "flagUnconfirmed",
-      {
-        type: "flagUnconfirmed",
-        fact: { id: "fact_new", sectionId: "sec_homehero", path: ["heading"], reason: "A guess." },
-      } as Op,
-      ["sec_homehero"],
-    ],
-    ["setSiteName", samples.setSiteName.op, []],
-  ])("%s never reads the content of sections it does not carry or copy", (_, op, except) => {
-    const result = applyOp(poisoned(except), op, testRegistry, "owner");
-    expect(result.ok).toBe(true);
-    expect(touches(op, poisoned(except)).ok).toBe(true);
-  });
+  it.each(cases)(
+    "%s never reads the content of sections other than the one it changes, copies or flags",
+    (type, { op, actor }) => {
+      const except = reads[type] ?? [];
+      const result = applyOp(poisoned(except), op, testRegistry, actor ?? "owner");
+      expect(result.ok).toBe(true);
+      expect(touches(op, poisoned(except)).ok).toBe(true);
+    },
+  );
+
+  it.each(["setProp", "insertItem", "removeItem", "moveItem", "setLayout"] as const)(
+    "%s reads the content of the section it changes: if that throws, it is a fault, never an exception",
+    (type) => {
+      const site = makeBakerySite();
+      const hostile = new Proxy(
+        {},
+        {
+          get() {
+            throw new Error("read");
+          },
+          ownKeys() {
+            throw new Error("read");
+          },
+          getPrototypeOf() {
+            throw new Error("read");
+          },
+          has() {
+            throw new Error("read");
+          },
+          getOwnPropertyDescriptor() {
+            throw new Error("read");
+          },
+        },
+      );
+      const poison = (section: Section): Section => ({ ...section, props: hostile });
+      const broken: Site = {
+        ...site,
+        pages: site.pages.map((page) => ({ ...page, sections: page.sections.map(poison) })),
+      };
+      let result: unknown;
+      expect(() => {
+        result = applyOp(broken, samples[type].op, testRegistry, "owner");
+      }).not.toThrow();
+      expect(result).toMatchObject({ ok: false, error: { code: "fault" } });
+    },
+  );
 });
 
 describe("every error", () => {
@@ -550,6 +622,19 @@ describe("every error", () => {
       op: { ...samples.addSection.op, section: { ...showcase("sec_new"), layout: "wide" } },
     },
     "brand-locked": { site: locked(), op: samples.setBrand.op, actor: "ai" },
+    "owner-only": { site: bakerySite, op: samples.confirmFact.op, actor: "ai" },
+    "already-flagged": {
+      site: bakerySite,
+      op: {
+        type: "flagUnconfirmed",
+        fact: {
+          id: "fact_again",
+          sectionId: "sec_menubread",
+          path: ["items", 0, "price"],
+          reason: "A guess.",
+        },
+      },
+    },
     fault: {
       site: bakerySite,
       op: Object.defineProperty({ type: "setSiteName" }, "name", {

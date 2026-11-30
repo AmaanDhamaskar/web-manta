@@ -1,5 +1,5 @@
 // Finding nodes in a site and replacing them without changing the site given.
-// Shared by every operation (and by those M1-T09 adds inside a section): a
+// Shared by every operation, those inside a section included: a
 // section is found wherever it lives (on a page, or as the shared header or
 // footer) and put back in the same place, copying only the path to it.
 //

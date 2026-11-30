@@ -114,8 +114,10 @@ export {
 export type { FieldDescription, FieldKind, FieldProblem } from "./schema/fields";
 
 // Operations: the only way to change a site. `applyOp` returns a new site and the
-// operations that undo it; `touches` says which nodes an operation changes.
+// operations that undo it; `touches` says which nodes an operation changes;
+// `factsClearedBy` lists the details to check an owner's edit clears.
 export { applyOp } from "./ops/apply";
+export { factsClearedBy } from "./ops/clears";
 export { touches } from "./ops/touches";
 export type { NodeRef } from "./ops/touches";
 export type { SectionPlace } from "./ops/locate";
@@ -131,6 +133,8 @@ export {
   confirmFactOpSchema,
   duplicateSectionOpSchema,
   flagUnconfirmedOpSchema,
+  insertItemOpSchema,
+  moveItemOpSchema,
   movePageOpSchema,
   moveSectionOpSchema,
   opSchema,
@@ -138,12 +142,16 @@ export {
   opVariants,
   pagePatchSchema,
   removeAssetOpSchema,
+  removeItemOpSchema,
   removePageOpSchema,
   removeSectionOpSchema,
   replaceSharedOpSchema,
   setBrandOpSchema,
   setBriefOpSchema,
   setHiddenOpSchema,
+  setLayoutOpSchema,
+  setPropOpSchema,
+  setSiteLanguageOpSchema,
   setSiteNameOpSchema,
   sharedSlotSchema,
   updatePageOpSchema,

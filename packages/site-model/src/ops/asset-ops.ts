@@ -5,7 +5,7 @@
 
 import type { Asset } from "../schema/asset";
 import { limits } from "../schema/limits";
-import { hasPath } from "../schema/path";
+import { hasPath, pathsEqual } from "../schema/path";
 import { ok } from "../schema/result";
 import { refuse, unknownNode } from "./errors";
 import { findSection, inserted, removed } from "./locate";
@@ -51,7 +51,8 @@ const factCount = (count: number) => (count === 1 ? "1 entry" : `${count} entrie
 
 /**
  * Marks something in a section as a detail to check: the section must be in the
- * site and the path must lead to a value in its properties.
+ * site, the path must name one part of its content (not the whole) and lead to a
+ * value there, and no other detail may be at that place already.
  */
 export const flagUnconfirmed: OpHandler<"flagUnconfirmed"> = (site, op) => {
   const { fact } = op;
@@ -67,12 +68,30 @@ export const flagUnconfirmed: OpHandler<"flagUnconfirmed"> = (site, op) => {
   if (!found) {
     return unknownNode("section", fact.sectionId, ["fact", "sectionId"]);
   }
+  if (fact.path.length === 0) {
+    return refuse(
+      "invalid-op",
+      "A detail to check is one thing in a section, such as a price or an opening time, not the whole section. Choose that part of the section and try again.",
+      ["fact", "path"],
+    );
+  }
   if (!hasPath(found.section.props, fact.path)) {
     return refuse(
       "unknown-node",
       "The part of the section this detail is about isn't there any more. Choose something in the section and try again.",
       ["fact", "path"],
       { kind: "section", id: fact.sectionId },
+    );
+  }
+  const twin = site.unconfirmed.find(
+    (existing) => existing.sectionId === fact.sectionId && pathsEqual(existing.path, fact.path),
+  );
+  if (twin !== undefined) {
+    return refuse(
+      "already-flagged",
+      "That part of the section is already a detail to check, so nothing was changed. Nothing more needs doing.",
+      ["fact", "path"],
+      { kind: "fact", id: twin.id },
     );
   }
   if (site.unconfirmed.length >= limits.unconfirmed) {
@@ -95,12 +114,24 @@ export const flagUnconfirmed: OpHandler<"flagUnconfirmed"> = (site, op) => {
   });
 };
 
-/** Clears a detail to check. The inverse puts it back at the same place in the list. */
-export const confirmFact: OpHandler<"confirmFact"> = (site, op) => {
+/**
+ * Clears a detail to check. A detail says the owner hasn't confirmed something,
+ * so only the owner can: anything else (the AI) is refused. The inverse puts it
+ * back at the same place in the list.
+ */
+export const confirmFact: OpHandler<"confirmFact"> = (site, op, { actor }) => {
   const index = site.unconfirmed.findIndex((fact) => fact.id === op.factId);
   const fact = site.unconfirmed[index];
   if (fact === undefined) {
     return unknownNode("fact", op.factId, ["factId"]);
+  }
+  if (actor !== "owner") {
+    return refuse(
+      "owner-only",
+      "Only you can confirm a detail to check, so the AI didn't confirm it. Check it yourself, and confirm it if it's right.",
+      ["factId"],
+      { kind: "fact", id: fact.id },
+    );
   }
   return ok({
     site: { ...site, unconfirmed: removed(site.unconfirmed, index) },
