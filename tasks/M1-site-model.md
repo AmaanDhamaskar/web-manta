@@ -268,7 +268,7 @@ Deliver:
 - A project id that is not one this store made is refused before any path is built from it.
 Accept:
 - Tests against a temporary data directory for every method: success, and each failure (unknown project, damaged `site.json`, damaged line in `history.jsonl`, a file over the size limit, a refused transaction leaves the files untouched).
-- Apply three transactions, undo twice, redo once, save a version, restore it, then make a new store on the same directory: the site, the cursor and the versions are what they were, and the files are what `docs/architecture.md` and `docs/site-model.md` say.
+- Apply three transactions, undo twice, redo once, save a version, make one more change, restore the version (restoring it with nothing changed since is refused as no change, by the site model's rule; test that too), then make a new store on the same directory: the site, the cursor and the versions are what they were, and the files are what `docs/architecture.md` and `docs/site-model.md` say.
 - A test stops a write half-way at each step (log line appended but site not written; temporary file written but not renamed; a torn last log line) and the project loads in a state the document names, with nothing the person was told had succeeded lost.
 - A last log line that cannot be replayed on start is moved to the side file and the project works; tested.
 - A path-traversal attempt in a project id is refused; tested with `..`, a separator, an absolute path, an empty id and a very long id.
@@ -279,7 +279,7 @@ Accept:
 Not here: pictures (M1-T12); HTTP (M1-T13); AI runs (M3); any UI.
 
 ### M1-T12 · Pictures in the store
-Owns: `apps/builder/src/server/store/assets/**`, `apps/builder/src/server/images/**`, `packages/site-model/src/store.ts` (the picture methods only), `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (a dependency, if one is chosen), `package-lock.json`, `docs/architecture.md` (State and persistence: assets), `docs/decisions.md` (entries)
+Owns: `apps/builder/src/server/store/assets/**`, `apps/builder/src/server/images/**`, `apps/builder/src/server/store/file-store.ts` and `apps/builder/src/server/store/index.ts` (the picture methods, and the five points from M1-T04's review below) with the test files beside them, `apps/builder/src/server/store/fs-seam.ts` (only if pictures need a call it lacks), `packages/site-model/src/store.ts` (the picture methods only), `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (a dependency, if one is chosen), `package-lock.json`, `docs/architecture.md` (State and persistence: assets), `docs/decisions.md` (entries)
 Depends on: M1-T04
 Parallel: no
 Read first: `docs/site-model.md` (the `Asset` shape, `addAsset` and `removeAsset` under Operations); `apps/builder/src/server/store/` as M1-T04 left it; the `docs/decisions.md` entry for M1-T04
@@ -290,6 +290,12 @@ Deliver:
 - Width and height are read from the file's header by a small reader in the app, or by a pinned dependency there; not in `site-model`. A file whose header lies or is cut short is refused.
 - The hash is computed in the app's store. A file is stored once per hash under `assets/`, written atomically, and is not deleted while any asset in the site, in a saved version, or reachable by undo still uses it (decide and document when, if ever, v0 deletes a file).
 - A limit on a picture's size in bytes and in pixels, applied before the whole file is held twice in memory.
+- **Five small points from M1-T04's first review** (the reviewer's words, shortened; each code change needs a test that fails without it):
+  1. `file-store.ts`: notices about a change set aside or a history reset are lost if loading fails after the recovery step but before returning (the final stat, or the site write after a set-aside); the next opening finds a clean log, so the person is never told. Tell from the state on disk (a side file or damaged file newer than the last telling), or keep the notices in memory until they have been returned once.
+  2. `file-store.ts`: a create stopped part-way leaves a folder in `tmp/` for good; nothing clears it. Clear old `tmp/` entries on start or on the next create; the stray temporary files the store already clears on opening must also cover `assets/`.
+  3. Creating `projects/`, `trash/` and `tmp/` for the first time is not followed by a flush of the data folder; add it.
+  4. The store's process memory is shared across stores on one folder even when their limits, migrations or registry differ (only tests build stores like this). Key the memory by what differs, or refuse the second store plainly, or document it; decide.
+  5. The cache checks only `history.jsonl` for changes behind the store's back; a `site.json` replaced from a backup is served stale and overwritten by the next change. v0 assumes no outside writer: document it under State and persistence, or check `site.json` too if that is cheap.
 Accept:
 - Tests against a temporary data directory: each accepted type is stored with the right type, width, height and hash; the same bytes uploaded twice give one file and two assets (or one: decide and test); a non-image, an image with a false extension, a cut-short file, an oversized file and a file with enormous declared dimensions are each refused with a clear message, and nothing is written.
 - Adding a picture, undoing it and redoing it leaves the site and the files as the document says; the file is still there after the undo.
@@ -302,6 +308,7 @@ Owns: `apps/builder/src/app/api/projects/**`, `apps/builder/src/server/origin.ts
 Depends on: M1-T04, M1-T12
 Parallel: no
 Read first: `docs/architecture.md` (State and persistence); `apps/builder/src/server/store/` as M1-T04 and M1-T12 left it; `docs/site-model.md` (Transactions and history: Errors); the Next.js documentation for route handlers in the installed version (16.4.6: look it up, do not rely on memory)
+From M1-T04's review: a Vitest test that imports `@/server/store` fails with "Cannot find package 'server-only'"; `vi.mock("server-only", () => ({}))` in the test file fixes it (the guard itself works: a client component importing the store fails the build). A `StoreError`'s `detail` is for the server log only and is never sent. The store's messages for a full history, a damaged project and a long history tell the person they can start a new site from a saved version: this task adds that route (read the version, create a project from its site; pictures must come across with it), so the messages are not dead ends. Store methods are not re-entrant on one project: never call the store from inside another store call's callback.
 Goal: The API the editor will use, over the store.
 Deliver:
 - Route handlers: list, create, read and delete projects; post a transaction; undo; redo; list, create and restore versions; upload and serve a picture.
