@@ -40,11 +40,12 @@ Run from the repository root. Keep this table current.
 | --- | --- |
 | `npm run dev` | Start the builder at `http://localhost:3000` |
 | `npm run build` | Production build of the builder (`next build`) |
-| `npm run verify` | Lint (with the format check), typecheck, unit tests, build; stops at the first failure. Must pass before any commit |
+| `npm run verify` | Lint (with the format check), typecheck, unit tests, build; stops at the first failure. Must pass before any commit. Takes about four minutes |
 | `npm run lint` | ESLint, including the package boundary rules, then `prettier --check` |
 | `npm run format` | Rewrite files in Prettier's format. Left alone: `docs/`, `tasks/`, `README.md` and `CLAUDE.md` at the root, `.claude/`, `apps/builder/src/stageshow/`, the lockfile |
 | `npm run typecheck` | `tsc` in every workspace, and over `tooling/`, `scripts/` and the root config files |
 | `npm run test` | Unit and integration tests in every workspace, once (Vitest). One project: `npm run test -- --project site-model` |
+| `HISTORY_RUNS=5000 npm run test -- --project site-model src/history/property` | The site model's history property test at a raised run count (1,000 runs are part of `npm run test`; about 13 minutes at 5,000). `HISTORY_SEED=<n>` replays a failure |
 | `npm run e2e` | Browser tests against the mock provider (Playwright). Extra arguments pass through: `npm run e2e -- --trace on` |
 | `npm run eval -- --provider mock` | Harness evaluation suite (no suites yet); `anthropic` and `openai` need `LIVE=1` and keys |
 

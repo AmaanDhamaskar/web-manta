@@ -14,6 +14,17 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T11 approved in its second round; M1-T10 and M1-T11 committed together
+Decided by: orchestrator
+Choice: M1-T11's second review approved it, and M1-T10's work was committed with it as `0c4e50b` (M1-T10 itself was never approved: five rounds, then the new task, as the process says). My own `npm run verify` passed first (81 test files, 2,690 tests; about four minutes).
+- **Accepted in M1-T11:** the exemption for a section that shares its id is keyed by its rank among the sections using that id, not by its place on the page as the task block proposed: the implementer showed, and the reviewer confirmed, that place keying let the AI put a link to a missing page into the copy that fits. The page step of the id-used-twice message keeps "if that would leave your site without a home page".
+- **Left open on purpose, on damaged files only:** a page move in the same change that changes which section holds the rank of the one that does not fit lets a link or picture that leads nowhere into another section using that id, for the AI without `final`. It shows as an ordinary problem and can be undone. M1-T11's second review found this slightly wider than the documents say; correcting the two sentences is M1-T08 item 16.
+- **Assigned to M1-T08:** item 9 is turned round (choosing a layout for a section whose layout is gone stays accepted; it is the fix, and the history asks for the owner's `final`); item 15 is to make the messages lead out when parts of a damaged site share an id, for sections and pages, without refusing edits by id; item 16 as above.
+- **Carried forward:** M1-T04's block now lists what the store must do (order of writes, recovery with a side file, unique ids, `final` only from the owner, cutting the problems list). M3, M4 and M5 each have a note. `CLAUDE.md`'s commands table has the raised-count command and says how long verify takes.
+- **Not covered by the property test, stated so no one assumes it:** it never changes the registry and never sends `final`. Those paths are covered by the unit tests and by the reviewers' random walks, which are not in the repository.
+Why: The process's step 7 (verify, commit, push, mark done) follows an approval; the approval that covers the working tree is M1-T11's.
+Rules out / revisit when: nothing.
+
 ## 2026-11-30 · A section that does not fit and shares its id is known by its rank among the sections using the id
 Decided by: M1-T11
 Choice:

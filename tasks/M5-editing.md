@@ -9,6 +9,8 @@ Every change in this milestone is a transaction through the store. No task may w
 > - No `setProp` is sent when nothing changed (it would clear the flag on that text).
 > - A number field turns `-0` into `0` before it builds an operation; the site model refuses `-0`.
 > - The control that locks the look is called "Keep my look" (`docs/ui-guidelines.md`, section 9); the site model's messages point to it by that name.
+> - **From M1-T10 and M1-T11: a change that can't be undone.** On a site that is not whole (read with problems, or whose blocks changed), some fixes are refused with `would-not-undo` unless the owner confirms. Build one confirmation for it: say in plain words that this change can't be undone **and that nothing done before it can be undone afterwards either**, then send the same change again with `final: true` (for bringing back a version, `final` goes in the stamp). Never send `final` without that confirmation, and never for the AI. A whole site never needs it. When the confirmed change replaces a header or footer, or brings back a version, links and pictures that lead nowhere may then show as ordinary problems; let the person drop or re-aim them. To swap a page section that no longer fits for another kind, remove it (with `final`) and add the new one with links that lead somewhere: a new section's links are checked like any other.
+> - **"Make this the home page"** sends both address changes in one transaction (the old home page gets an address, the new one the empty address); one at a time is refused.
 
 ---
 

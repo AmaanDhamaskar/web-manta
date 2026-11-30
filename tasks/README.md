@@ -57,9 +57,9 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M1-T02 Operations on the site, its pages and its sections | done | 7aab7a8 |
 | M1-T09 Operations inside a section (split from M1-T02 before it started) | done | fa6e713 |
 | M1-T03 Invariants, the walker and scope | done | 4f10aac |
-| M1-T10 Transactions and history (split from M1-T03 before it started) | five review rounds, not approved; one major left, moved to M1-T11 | |
-| M1-T11 A section that does not fit and shares its id (what M1-T10's fifth review left open) | in progress | |
-| M1-T04 Project store and API | todo | |
+| M1-T10 Transactions and history (split from M1-T03 before it started) | done (five review rounds without approval; finished by M1-T11) | `0c4e50b` |
+| M1-T11 A section that does not fit and shares its id (what M1-T10's fifth review left open) | done | `0c4e50b` |
+| M1-T04 Project store and API | in progress | |
 | M1-T08 Site-model clean-up before the gate (small points left by reviews) | todo | |
 | **Gate M1** | todo | |
 
