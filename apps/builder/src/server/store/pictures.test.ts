@@ -4,7 +4,7 @@
 // hash, added to the site by an `addAsset` transaction like any other change,
 // read back byte for byte, and never left half written.
 import { createHash } from "node:crypto";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   asciiBytes,
   concat,
+  exifSegmentOf,
   gifWithFrames,
   makeAnimatedGif,
   makeGif,
@@ -31,6 +32,8 @@ import {
   makeWebp,
   pngDeclaring,
   pngExif,
+  pngExifOf,
+  phoneTiff,
   webpAnimated1x1,
   webpDeclaring,
   webpLossy1x1,
@@ -98,6 +101,34 @@ describe("adding a picture", () => {
     [
       "a PNG turned a quarter by its eXIf orientation",
       makePng(30, 20, { before: [pngExif(6)] }),
+      "image/png",
+      20,
+      30,
+    ],
+    [
+      "a phone's JPEG, Make and Model before its orientation, little-endian",
+      makeJpeg(40, 30, { extra: exifSegmentOf(phoneTiff(6, "II")) }),
+      "image/jpeg",
+      30,
+      40,
+    ],
+    [
+      "a phone's JPEG, Make and Model before its orientation, big-endian",
+      makeJpeg(40, 30, { extra: exifSegmentOf(phoneTiff(8, "MM")) }),
+      "image/jpeg",
+      30,
+      40,
+    ],
+    [
+      "a phone's JPEG, Make and Model and an orientation that doesn't turn it",
+      makeJpeg(40, 30, { extra: exifSegmentOf(phoneTiff(3, "II")) }),
+      "image/jpeg",
+      40,
+      30,
+    ],
+    [
+      "a PNG whose eXIf has Make and Model before its orientation",
+      makePng(30, 20, { before: [pngExifOf(phoneTiff(6, "MM"))] }),
       "image/png",
       20,
       30,
@@ -240,6 +271,63 @@ describe("adding a picture", () => {
     expect((await pictureFiles(id)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
+  it("writes the file again when the copy there can't be read, so adding it again repairs it", async () => {
+    let failRead: string | undefined;
+    const calls: string[][] = [];
+    const fs: StoreFs = {
+      ...nodeStoreFs,
+      readLimited: async (at, limit) => {
+        if (at === failRead) throw ioError("EIO");
+        return nodeStoreFs.readLimited(at, limit);
+      },
+      rename: async (from, to) => {
+        calls.push([from, to]);
+        return nodeStoreFs.rename(from, to);
+      },
+    };
+    const store = makeStore(dataDir, { fs });
+    const id = await newProject(store);
+    const data = makeJpeg(16, 16);
+    const first = value(await store.addPicture(id, { bytes: data, name: "a.jpg" }));
+    const file = path.join(assetsPath(id), assetFileName(first.asset));
+    calls.length = 0;
+    failRead = file;
+    const again = value(await store.addPicture(id, { bytes: data, name: "a.jpg" }));
+    expect(again.asset.hash).toBe(first.asset.hash);
+    // Written through a temporary file renamed over it.
+    expect(calls.filter(([, to]) => to === file)).toHaveLength(1);
+    failRead = undefined;
+    expect(new Uint8Array(value(await store.readPicture(id, first.asset.hash)).data)).toEqual(data);
+    expect((await pictureFiles(id)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("moves a folder in a picture's place aside, keeping it, and writes the file", async () => {
+    const store = makeStore(dataDir);
+    const id = await newProject(store);
+    const data = makeJpeg(16, 16);
+    const first = value(await store.addPicture(id, { bytes: data, name: "a.jpg" }));
+    const name = assetFileName(first.asset);
+    const file = path.join(assetsPath(id), name);
+    await rm(file);
+    await mkdir(file);
+    await writeFile(path.join(file, "kept.txt"), "something");
+    expect(errorOf(await store.readPicture(id, first.asset.hash)).code).toBe("damaged-picture");
+
+    value(await store.addPicture(id, { bytes: data, name: "a.jpg" }));
+    expect(new Uint8Array(await readFile(file))).toEqual(data);
+    const aside = (await pictureFiles(id)).filter((entry) => entry.endsWith(".aside"));
+    expect(aside).toHaveLength(1);
+    expect(aside[0]?.startsWith(`.${name}.`)).toBe(true);
+    expect(await readFile(path.join(assetsPath(id), aside[0] as string, "kept.txt"), "utf8")).toBe(
+      "something",
+    );
+    // Opening the project again leaves it where it is.
+    expect(value(await makeStore(dataDir).readProject(id)).site.assets).toEqual(
+      expect.objectContaining({ [first.asset.id]: first.asset }),
+    );
+    expect((await pictureFiles(id)).filter((entry) => entry.endsWith(".aside"))).toEqual(aside);
+  });
+
   it("keeps the person's name for it, tidied: the last part, no control characters, cut to fit", async () => {
     const store = makeStore(dataDir);
     const id = await newProject(store);
@@ -379,7 +467,7 @@ describe("what is refused, writing nothing", () => {
       ]),
       "big.gif",
       "too-large",
-      pictureTooManyPixels(storeLimits.pictureSide, storeLimits.picturePixels),
+      messages.pictureFrameTooLarge,
     ],
     [
       "a small GIF whose second frame has too many pixels",
@@ -389,7 +477,17 @@ describe("what is refused, writing nothing", () => {
       ]),
       "big.gif",
       "too-large",
-      pictureTooManyPixels(storeLimits.pictureSide, storeLimits.picturePixels),
+      messages.pictureFrameTooLarge,
+    ],
+    [
+      "a GIF shown at 10 × 10 with a later 9,000 × 9,000 frame",
+      gifWithFrames(10, 10, [
+        { width: 10, height: 10 },
+        { width: 9000, height: 9000 },
+      ]),
+      "moving.gif",
+      "too-large",
+      messages.pictureFrameTooLarge,
     ],
     [
       "an arithmetic-coded JPEG",
@@ -985,6 +1083,7 @@ describe("limits and words", () => {
       messages.pictureDamaged,
       messages.unknownPicture,
       messages.pictureLost,
+      messages.pictureFrameTooLarge,
       messages.versionPictureLost,
       pictureTooBig(storeLimits.pictureBytes),
       pictureTooBig(1536 * 1024),

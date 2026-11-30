@@ -11,6 +11,7 @@
 //     history.set-aside.untold  there while the person hasn't been told a change was set aside
 //     history.reset.untold      there while the person hasn't been told the history was reset
 //     assets/<hash>.<ext>       each picture's file, once per hash, as uploaded; never deleted
+//     assets/.<hash>.<ext>.<random>.aside   something not a file found in a picture's place, moved aside and kept
 //   <dataDir>/trash/<projectId>.<time>.<random>/   deleted projects, kept
 //   <dataDir>/tmp/<projectId>.<random>/   a project being made, before it appears;
 //                                         one left by a create that stopped is cleared by the next
@@ -1087,8 +1088,18 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     const file = pictureFile(dir, asset);
     // A file already there is kept only when it is this picture, byte for
     // byte (checked by its hash): adding a picture again is how a person
-    // repairs one whose copy was damaged.
-    if (!(await holdsPicture(file, asset))) {
+    // repairs one whose copy was damaged, or can't be read.
+    const there = await holdsPicture(file, asset);
+    if (there !== "holds") {
+      if (there === "not-a-file") {
+        // Something that is not a file (a folder, say) is in the picture's
+        // place, which a file can't be renamed over: it is moved aside and
+        // kept, as everything the store moves out of the way is.
+        await fs.rename(
+          file,
+          path.join(assetsDir, `.${path.basename(file)}.${randomPart()}.aside`),
+        );
+      }
       const temp = path.join(assetsDir, `.${path.basename(file)}.${randomPart()}.tmp`);
       try {
         await fs.writeNew(temp, data);
@@ -1101,12 +1112,26 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     await fs.syncDir(assetsDir);
   }
 
-  /** Whether `file` is there and holds exactly the picture's bytes. */
-  async function holdsPicture(file: string, asset: Asset): Promise<boolean> {
+  /**
+   * What is at a picture's place: a file holding exactly its bytes; something
+   * else that a file can be renamed over (nothing, a file of other bytes, or
+   * one that can't be read just now, which writing it again repairs); or
+   * something that is not a file.
+   */
+  async function holdsPicture(
+    file: string,
+    asset: Asset,
+  ): Promise<"holds" | "replace" | "not-a-file"> {
     const there = await fs.stat(file);
-    if (there?.isFile !== true || there.size !== asset.bytes) return false;
-    const read = await fs.readLimited(file, asset.bytes);
-    return read.kind === "ok" && sha256(read.data) === asset.hash;
+    if (there === undefined) return "replace";
+    if (!there.isFile) return "not-a-file";
+    if (there.size !== asset.bytes) return "replace";
+    try {
+      const read = await fs.readLimited(file, asset.bytes);
+      return read.kind === "ok" && sha256(read.data) === asset.hash ? "holds" : "replace";
+    } catch {
+      return "replace";
+    }
   }
 
   /** A picture's file, read back and checked to be what was uploaded: its size and its hash. */
@@ -1461,14 +1486,25 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
         const header = readPictureHeader(data);
         if (header.kind === "refused") throw refusedPicture(header);
         const { type, width, height } = header;
-        // The size shown, and what any of a GIF's frames asks a decoder for.
-        const side = Math.max(width, height, header.frames?.side ?? 0);
-        const pixels = Math.max(width * height, header.frames?.pixels ?? 0);
-        if (side > limits.pictureSide || pixels > limits.picturePixels) {
+        // The size shown first; then what any of a GIF's frames asks a decoder
+        // for, which can be more than the size shown (a later frame reaching
+        // past its edges) and is refused with words that are true of it.
+        if (Math.max(width, height) > limits.pictureSide || width * height > limits.picturePixels) {
           throw failure(
             "too-large",
             pictureTooManyPixels(limits.pictureSide, limits.picturePixels),
             `addPicture: ${width}x${height}`,
+          );
+        }
+        const frames = header.frames;
+        if (
+          frames !== undefined &&
+          (frames.side > limits.pictureSide || frames.pixels > limits.picturePixels)
+        ) {
+          throw failure(
+            "too-large",
+            messages.pictureFrameTooLarge,
+            `addPicture: ${width}x${height}, a frame to ${frames.side} (${frames.pixels} pixels)`,
           );
         }
         const hash = sha256(data);

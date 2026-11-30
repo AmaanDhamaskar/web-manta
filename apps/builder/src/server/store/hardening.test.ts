@@ -536,7 +536,11 @@ describe("messages for what doesn't pass with time (point 8)", () => {
   it("say what to do when trying again keeps failing", () => {
     for (const message of [messages.projectUnreadable, messages.openWriteFailed]) {
       expect(message).toContain("If it keeps happening, restart the builder.");
-      expect(message).toContain("if you saved a version of this site, you can carry on from that.");
+      expect(message).toContain(
+        "may be damaged or locked against changes; once that's put right, you can carry on from a version you saved of this site.",
+      );
+      // Not offered as a way on while the place is locked: a new site from a version is written there too.
+      expect(message).not.toContain("locked against changes: if you saved a version");
     }
   });
 

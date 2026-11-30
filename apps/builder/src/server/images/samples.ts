@@ -130,6 +130,114 @@ export function tiffWithOrientation(
   return [...text(order), ...u16(42), ...u32(8), ...entries, ...u32(0)];
 }
 
+/** One entry of a TIFF directory: its tag, type, count, and value field (four bytes, as written). */
+export interface TiffEntry {
+  tag: number;
+  type: number;
+  count: number;
+  /** The value field's four bytes, in the file's byte order already (`value16` and `offsetTo` help). */
+  value: readonly number[];
+}
+
+/**
+ * TIFF data shaped like a phone camera's: the first directory holds Make and
+ * Model (text, held after the directory, so their value fields are offsets),
+ * then the orientation as a SHORT with one value, then the date; tags in
+ * ascending order, as the TIFF rules ask. The orientation is left out when it
+ * is undefined.
+ */
+export function phoneTiff(orientation: number | undefined, order: "II" | "MM"): number[] {
+  const u16 = order === "II" ? le16 : be16;
+  const u32 = order === "II" ? le32 : be32;
+  const make = [...text("Pixelbrand"), 0];
+  const model = [...text("Phone 9 Pro"), 0];
+  const date = [...text("2026:11:30 09:15:00"), 0];
+  const count = orientation === undefined ? 3 : 4;
+  // The header (8), the count (2), the entries (12 each), the next directory's offset (4).
+  const dataStart = 8 + 2 + 12 * count + 4;
+  const entries: number[][] = [
+    [...u16(0x010f), ...u16(2), ...u32(make.length), ...u32(dataStart)],
+    [...u16(0x0110), ...u16(2), ...u32(model.length), ...u32(dataStart + make.length)],
+    ...(orientation === undefined
+      ? []
+      : [[...u16(0x0112), ...u16(3), ...u32(1), ...u16(orientation), 0, 0]]),
+    [
+      ...u16(0x0132),
+      ...u16(2),
+      ...u32(date.length),
+      ...u32(dataStart + make.length + model.length),
+    ],
+  ];
+  return [
+    ...text(order),
+    ...u16(42),
+    ...u32(8),
+    ...u16(count),
+    ...entries.flat(),
+    ...u32(0),
+    ...make,
+    ...model,
+    ...date,
+  ];
+}
+
+/**
+ * TIFF data whose first directory holds the entries given (each a tag, a type,
+ * a count and the value field's four bytes), at the directory offset given (8,
+ * right after the header, unless told), with `between` bytes after the header.
+ */
+export function tiffWithEntries(
+  order: "II" | "MM",
+  entries: readonly TiffEntry[],
+  options: { offset?: number; between?: readonly number[] } = {},
+): number[] {
+  const u16 = order === "II" ? le16 : be16;
+  const u32 = order === "II" ? le32 : be32;
+  return [
+    ...text(order),
+    ...u16(42),
+    ...u32(options.offset ?? 8),
+    ...(options.between ?? []),
+    ...u16(entries.length),
+    ...entries.flatMap((entry) => [
+      ...u16(entry.tag),
+      ...u16(entry.type),
+      ...u32(entry.count),
+      ...entry.value,
+    ]),
+    ...u32(0),
+  ];
+}
+
+/** A value field holding one 16-bit value, in the byte order given (then two bytes of padding). */
+export const value16 = (value: number, order: "II" | "MM"): number[] => [
+  ...(order === "II" ? le16(value) : be16(value)),
+  0,
+  0,
+];
+
+/** A value field holding one 32-bit value, in the byte order given. */
+export const value32 = (value: number, order: "II" | "MM"): number[] =>
+  order === "II" ? le32(value) : be32(value);
+
+/** An APP1 segment holding the given TIFF data after the six bytes given ("Exif\0\0" unless told). */
+export function exifSegmentOf(tiff: readonly number[], prefix = [...text("Exif"), 0, 0]): number[] {
+  return segment(0xe1, [...prefix, ...tiff]);
+}
+
+/** A JPEG comment segment (COM) holding the bytes given. */
+export const commentSegment = (data: readonly number[]): number[] => segment(0xfe, data);
+
+/** A PNG `eXIf` chunk holding the given TIFF data, with its CRC broken when asked. */
+export function pngExifOf(tiff: readonly number[], options: { badCrc?: boolean } = {}): Uint8Array {
+  const chunk = pngChunk("eXIf", tiff);
+  if (options.badCrc === true) {
+    const last = chunk.length - 1;
+    chunk[last] = (chunk[last] as number) ^ 0xff;
+  }
+  return chunk;
+}
+
 /** An APP1 segment holding EXIF data with only an orientation (none when undefined), in either byte order. */
 export function exifSegment(orientation: number | undefined, order: "II" | "MM" = "MM"): number[] {
   return segment(0xe1, [...text("Exif"), 0, 0, ...tiffWithOrientation(orientation, order)]);

@@ -8,8 +8,9 @@
 //
 // The first `eXIf` chunk before the image data holds EXIF data (a TIFF header,
 // with no "Exif\0\0" before it); an orientation of 5 to 8 there swaps width and
-// height, as Chromium shows it. An `eXIf` after the image data, or one that
-// starts with "Exif\0\0", is ignored, as Chromium ignores it.
+// height, as Chromium shows it. An `eXIf` after the image data, one that
+// starts with "Exif\0\0", or one whose CRC doesn't match, is ignored, as
+// Chromium ignores it.
 
 import { ascii, startsWith, u32be, u8, type Bytes } from "./bytes";
 import { crc32 } from "./crc32";
@@ -33,6 +34,11 @@ const depths: Readonly<Record<number, readonly number[]>> = {
 };
 
 const chunkType = /^[A-Za-z]{4}$/u;
+
+/** Whether the chunk at `at`, holding `size` bytes of data, has a CRC (over its type and data) that matches. */
+function crcMatches(data: Bytes, at: number, size: number): boolean {
+  return crc32(data.subarray(at + 4, at + 8 + size)) === u32be(data, at + 8 + size);
+}
 
 export function readPng(data: Bytes): HeaderRead {
   // The IHDR chunk: length (4), type (4), 13 bytes of data, CRC (4).
@@ -81,7 +87,9 @@ export function readPng(data: Bytes): HeaderRead {
     }
     if (!chunkType.test(name)) return damaged("png: chunk type is not four letters");
     if (name === "IDAT") images += 1;
-    if (name === "eXIf" && images === 0 && !exifSeen) {
+    // An eXIf whose CRC doesn't match is ignored, as if it weren't there, as
+    // Chromium ignores it; only one whose CRC matches counts as the first.
+    if (name === "eXIf" && images === 0 && !exifSeen && crcMatches(data, at, size)) {
       exifSeen = true;
       orientation = tiffOrientation(data, at + 8, at + 8 + size);
     }

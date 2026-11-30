@@ -1,6 +1,6 @@
 // The orientation in EXIF data: a TIFF header, then the first directory's
 // entries, looking for tag 0x0112. A JPEG carries it in an APP1 segment after
-// "Exif\0\0"; a PNG in an `eXIf` chunk, with no such prefix. Every offset is
+// six bytes starting "Exif\0"; a PNG in an `eXIf` chunk, with no such prefix. Every offset is
 // checked to stay inside the given bytes, and at most `maxExifEntries` entries
 // are read.
 
@@ -39,9 +39,14 @@ export function tiffOrientation(data: Bytes, start: number, end: number): number
   return undefined;
 }
 
-/** Whether a JPEG APP1 segment's data (`start` to `end`) is EXIF: it starts with "Exif\0\0". */
+/**
+ * Whether a JPEG APP1 segment's data (`start` to `end`) is EXIF, as Chromium
+ * decides it: it starts with "Exif\0" (whatever the sixth byte is) and holds
+ * something after those six bytes. A segment of "Exif\0\0" alone is not EXIF,
+ * so a later one can still be.
+ */
 export const isExifSegment = (data: Bytes, start: number, end: number): boolean =>
-  end - start >= 6 && ascii(data, start, 6) === "Exif\0\0";
+  end - start > 6 && ascii(data, start, 5) === "Exif\0";
 
 /** An orientation that turns the picture a quarter turn, so that its width and height swap as it is shown. */
 export const turnsQuarter = (orientation: number | undefined): boolean =>

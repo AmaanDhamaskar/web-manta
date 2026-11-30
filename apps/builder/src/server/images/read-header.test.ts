@@ -5,9 +5,12 @@ import { maxJpegSegments } from "./jpeg";
 import { isSvg, readPictureHeader } from "./read-header";
 import {
   asciiBytes,
+  be32,
+  commentSegment,
   concat,
   be16,
   exifSegment,
+  exifSegmentOf,
   fromHex,
   gifWithFrames,
   le16,
@@ -21,8 +24,14 @@ import {
   pngChunk,
   pngDeclaring,
   pngExif,
+  pngExifOf,
   pngIhdr,
+  phoneTiff,
   repeated,
+  tiffWithEntries,
+  tiffWithOrientation,
+  value16,
+  value32,
   webpAlpha1x1,
   webpAnimated1x1,
   webpCanvas,
@@ -250,6 +259,129 @@ describe("sizes as Chromium shows them (M1-T12 review)", () => {
     noFrame.set(asciiBytes("XXXX"), 12 + 18 + 14);
     expect(readPictureHeader(noFrame)).toMatchObject({ reason: "damaged" });
     expect(readPictureHeader(webpDeclaring(5, 5))).toEqual(shown("image/webp", 5, 5));
+  });
+});
+
+describe("EXIF as phones and odd files write it (M1-T12's second review)", () => {
+  const orders = ["II", "MM"] as const;
+
+  it("finds the orientation after Make and Model, in either byte order, in a JPEG and a PNG", () => {
+    for (const order of orders) {
+      for (const orientation of [5, 6, 7, 8]) {
+        expect(
+          readPictureHeader(
+            makeJpeg(40, 30, { extra: exifSegmentOf(phoneTiff(orientation, order)) }),
+          ),
+        ).toEqual(shown("image/jpeg", 30, 40));
+        expect(
+          readPictureHeader(
+            makePng(30, 20, { before: [pngExifOf(phoneTiff(orientation, order))] }),
+          ),
+        ).toEqual(shown("image/png", 20, 30));
+      }
+      for (const orientation of [1, 3, undefined]) {
+        expect(
+          readPictureHeader(
+            makeJpeg(40, 30, { extra: exifSegmentOf(phoneTiff(orientation, order)) }),
+          ),
+        ).toEqual(shown("image/jpeg", 40, 30));
+      }
+    }
+  });
+
+  it("takes an orientation only as a SHORT with one value, as Chromium does", () => {
+    for (const order of orders) {
+      const entry = (type: number, count: number, value: number[]) =>
+        exifSegmentOf(tiffWithEntries(order, [{ tag: 0x0112, type, count, value }]));
+      // The control: a SHORT with one value turns it.
+      expect(
+        readPictureHeader(makeJpeg(40, 30, { extra: entry(3, 1, value16(6, order)) })),
+      ).toEqual(shown("image/jpeg", 30, 40));
+      // A LONG holding 6 (in little-endian order its first two bytes read 6 too).
+      expect(
+        readPictureHeader(makeJpeg(40, 30, { extra: entry(4, 1, value32(6, order)) })),
+      ).toEqual(shown("image/jpeg", 40, 30));
+      // A SHORT with two values, both 6.
+      const twoSixes = order === "II" ? [6, 0, 6, 0] : [0, 6, 0, 6];
+      expect(readPictureHeader(makeJpeg(40, 30, { extra: entry(3, 2, twoSixes) }))).toEqual(
+        shown("image/jpeg", 40, 30),
+      );
+    }
+  });
+
+  it("never reads a directory past the end of its EXIF segment, even where the file goes on", () => {
+    // TIFF data that is a header only, whose directory offset (12) points past
+    // the segment's end into the comment segment after it, which holds a whole
+    // directory with an orientation of 6.
+    const header = [...asciiBytes("MM"), ...be16(42), ...be32(12)];
+    const directory = tiffWithEntries("MM", [
+      { tag: 0x0112, type: 3, count: 1, value: value16(6, "MM") },
+    ]).slice(8);
+    const extra = [...exifSegmentOf(header), ...commentSegment(directory)];
+    expect(readPictureHeader(makeJpeg(40, 30, { extra }))).toEqual(shown("image/jpeg", 40, 30));
+    // The control: the same directory inside the segment turns it.
+    const inside = [...exifSegmentOf([...header.slice(0, 4), ...be32(8), ...directory])];
+    expect(readPictureHeader(makeJpeg(40, 30, { extra: inside }))).toEqual(
+      shown("image/jpeg", 30, 40),
+    );
+  });
+
+  it("refuses a directory offset inside the TIFF header (under 8)", () => {
+    // Offset 4: the directory would start on the offset's own bytes, reading a
+    // count of 4, and its second entry would be the orientation at byte 18.
+    const orientation = { tag: 0x0112, type: 3, count: 1, value: value16(6, "II") };
+    const filler = [0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58];
+    const at = (offset: number) =>
+      exifSegmentOf(tiffWithEntries("II", [orientation], { offset, between: filler }));
+    expect(readPictureHeader(makeJpeg(40, 30, { extra: at(4) }))).toEqual(
+      shown("image/jpeg", 40, 30),
+    );
+    // The control: the same bytes with the offset of the directory they hold (16) turn it.
+    expect(readPictureHeader(makeJpeg(40, 30, { extra: at(16) }))).toEqual(
+      shown("image/jpeg", 30, 40),
+    );
+  });
+
+  it("counts an APP1 starting “Exif\\0” with any sixth byte as EXIF, and skips one with nothing after its six bytes", () => {
+    const tiffOne = tiffWithOrientation(1);
+    // "Exif\0" and a sixth byte of 1, holding an orientation of 1: it is the first EXIF, so a later 6 is ignored.
+    const oddSixth = exifSegmentOf(tiffOne, [...asciiBytes("Exif"), 0, 1]);
+    expect(
+      readPictureHeader(makeJpeg(40, 30, { extra: [...oddSixth, ...exifSegment(6)] })),
+    ).toEqual(shown("image/jpeg", 40, 30));
+    // "Exif\0\0" with nothing after it is not EXIF, so the later 6 is the first.
+    const prefixOnly = exifSegmentOf([]);
+    expect(
+      readPictureHeader(makeJpeg(40, 30, { extra: [...prefixOnly, ...exifSegment(6)] })),
+    ).toEqual(shown("image/jpeg", 30, 40));
+    // Seven bytes are enough to count, even when they are not TIFF data.
+    const shortTiff = exifSegmentOf([...asciiBytes("MM"), 0, 42, 0, 0, 0]);
+    expect(
+      readPictureHeader(makeJpeg(40, 30, { extra: [...shortTiff, ...exifSegment(6)] })),
+    ).toEqual(shown("image/jpeg", 40, 30));
+    // A fifth byte that isn't zero is not EXIF.
+    const notExif = exifSegmentOf(tiffOne, [...asciiBytes("Exif"), 1, 0]);
+    expect(readPictureHeader(makeJpeg(40, 30, { extra: [...notExif, ...exifSegment(6)] }))).toEqual(
+      shown("image/jpeg", 30, 40),
+    );
+  });
+
+  it("ignores a PNG eXIf whose CRC doesn't match", () => {
+    const tiffSix = tiffWithOrientation(6);
+    expect(
+      readPictureHeader(makePng(30, 20, { before: [pngExifOf(tiffSix, { badCrc: true })] })),
+    ).toEqual(shown("image/png", 30, 20));
+    expect(readPictureHeader(makePng(30, 20, { before: [pngExifOf(tiffSix)] }))).toEqual(
+      shown("image/png", 20, 30),
+    );
+    // Ignored as if it weren't there: a matching one after it is the first.
+    expect(
+      readPictureHeader(
+        makePng(30, 20, {
+          before: [pngExifOf(tiffWithOrientation(1), { badCrc: true }), pngExifOf(tiffSix)],
+        }),
+      ),
+    ).toEqual(shown("image/png", 20, 30));
   });
 });
 

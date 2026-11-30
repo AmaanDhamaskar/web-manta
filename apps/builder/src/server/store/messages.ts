@@ -13,7 +13,7 @@ const carryOnFromVersion = "If you saved a version of it, you can carry on from 
 
 /** For a site that can't be read or tidied: a cause that passes, or one that doesn't (a damaged disk, one that can't be written to). */
 const ifItKeepsHappening =
-  "If it keeps happening, restart the builder. If that doesn't help, the place it keeps your sites may be damaged or locked against changes: if you saved a version of this site, you can carry on from that.";
+  "If it keeps happening, restart the builder. If that doesn't help, the place it keeps your sites may be damaged or locked against changes; once that's put right, you can carry on from a version you saved of this site.";
 
 export const messages = {
   unknownProject:
@@ -58,6 +58,8 @@ export const messages = {
     "This picture couldn't be added, because it's damaged or wasn't copied in full. Nothing was changed. Check that it opens on your computer, then add it again.",
   unknownPicture:
     "This picture couldn't be found in this site. It may have been removed. Reload the page to see your site as it's saved.",
+  pictureFrameTooLarge:
+    "This picture couldn't be added, because part of it is drawn far outside its edges, further than the builder can take. Nothing was changed. Open it in a program that edits pictures, save it again, then add it again.",
   pictureLost:
     "This picture couldn't be shown, because the copy the builder keeps of it is missing or damaged. Your site hasn't changed. Add the picture again from your computer.",
   versionPictureLost:

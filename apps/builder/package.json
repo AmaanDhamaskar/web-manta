@@ -4,9 +4,9 @@
   "private": true,
   "description": "The builder: editor, live preview and the server routes that call the models.",
   "scripts": {
-    "dev": "next dev --port 3000",
+    "dev": "next dev --port 3000 --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start --port 3000",
+    "start": "next start --port 3000 --hostname 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit -p tsconfig.json",
     "test": "vitest run --config ../../vitest.config.mts --project builder",
     "e2e": "playwright test"
@@ -24,7 +24,8 @@
     "postcss": "8.5.34",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
