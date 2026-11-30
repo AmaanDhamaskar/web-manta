@@ -8,7 +8,7 @@ import * as z from "zod";
 import { emailAddressSchema, webAddressSchema } from "./addresses";
 import { fieldMeta, freshStart, type FieldMeta } from "./labels";
 import { limits } from "./limits";
-import type { Path, PathLookup, PathSegment } from "./path";
+import { getAtPath, type Path, type PathLookup, type PathSegment } from "./path";
 import { imageSchema, linkSchema } from "./values";
 
 /**
@@ -92,6 +92,8 @@ interface Unwrapped {
   /** The checks on every level, wrappers included, and the core itself if it is one (a format). */
   checks: z.core.$ZodCheck[];
   meta: FieldMeta;
+  /** A transform was crossed: the core reads the input, and what comes after it reads its output. */
+  piped: boolean;
 }
 
 function unwrap(schema: z.ZodType): Unwrapped {
@@ -99,6 +101,7 @@ function unwrap(schema: z.ZodType): Unwrapped {
   const unsupported: string[] = [];
   const checks: z.core.$ZodCheck[] = [];
   let optional = false;
+  let piped = false;
   let current: z.ZodType = schema;
   for (;;) {
     metas.push(fieldMeta.get(current) ?? {});
@@ -137,6 +140,7 @@ function unwrap(schema: z.ZodType): Unwrapped {
       unsupported.push(
         "a transform, which changes the value as it is read; use .refine() with a message to check the value instead",
       );
+      piped = true;
       current = current.in as z.ZodType;
     } else {
       break;
@@ -146,7 +150,7 @@ function unwrap(schema: z.ZodType): Unwrapped {
   // The outermost wrapper speaks last: a label on `field(x).exactOptional()`'s inner
   // schema and one on `field(x.exactOptional())` both count, and the outer one wins.
   const meta = metas.reduceRight<FieldMeta>((merged, own) => ({ ...merged, ...own }), {});
-  return { core: current, optional, unsupported, checks, meta };
+  return { core: current, optional, unsupported, checks, meta, piped };
 }
 
 /**
@@ -456,11 +460,11 @@ export function describeFieldAt(
  * position (a whole number that is not negative: `-1`, `1.5` or `null` lead
  * nowhere, as in every path lookup here), the list's starting item (what "Add an
  * item" or `insertItem` adds there); for a path ending in a property name, the
- * optional field's starting
- * value (what switching it on fills in). Not found where the schema has no such
- * field, or where the field is neither a list's item nor optional. Every list and
- * optional field of a block that `createRegistry` accepted has one, and it passes
- * the field's own schema exactly as written.
+ * optional field's starting value (what switching it on fills in). Not found
+ * where the schema has no such field, or where the field is neither a list's
+ * item nor optional. Every list and optional field of a block that
+ * `createRegistry` accepted has one, and it passes the field's own schema
+ * exactly as written.
  */
 export function startingValueAt(schema: z.ZodType, path: readonly PathSegment[]): PathLookup {
   const trail = schemasAlong(schema, path);
@@ -495,6 +499,239 @@ export function labelAlong(
     }
   }
   return undefined;
+}
+
+/** A limit on a value or a length, and whether the limit itself is allowed. */
+export interface Bound {
+  value: number;
+  inclusive: boolean;
+}
+
+/** The range of each of Zod's number formats (`z.int()` is "safeint"). */
+const numberFormatRanges: Readonly<Record<string, readonly [number, number]>> =
+  z.core.util.NUMBER_FORMAT_RANGES;
+
+/**
+ * The bound one check sets in one direction, if it sets one there: a finite
+ * number. A whole number's format (`z.int()`, `.int()`) sets its own range.
+ */
+function boundOfCheck(
+  check: z.core.$ZodCheck,
+  direction: "upper" | "lower",
+  measure: "length" | "value",
+): Bound | undefined {
+  const def = check._zod.def as {
+    check?: string;
+    format?: unknown;
+    maximum?: unknown;
+    minimum?: unknown;
+    length?: unknown;
+    value?: unknown;
+    inclusive?: unknown;
+  };
+  let value: unknown;
+  let inclusive = true;
+  if (measure === "length") {
+    if (def.check === "length_equals") value = def.length;
+    else if (def.check === (direction === "upper" ? "max_length" : "min_length")) {
+      value = direction === "upper" ? def.maximum : def.minimum;
+    }
+  } else if (def.check === (direction === "upper" ? "less_than" : "greater_than")) {
+    value = def.value;
+    inclusive = def.inclusive !== false;
+  } else if (
+    def.check === "number_format" &&
+    typeof def.format === "string" &&
+    Object.hasOwn(numberFormatRanges, def.format)
+  ) {
+    const range = numberFormatRanges[def.format];
+    value = direction === "upper" ? range?.[1] : range?.[0];
+  }
+  return typeof value === "number" && Number.isFinite(value) ? { value, inclusive } : undefined;
+}
+
+/** Whether `bound` lets fewer values through than `than` in that direction. */
+export function isTighter(
+  bound: Bound,
+  than: Bound | undefined,
+  direction: "upper" | "lower",
+): boolean {
+  if (than === undefined) return true;
+  if (bound.value !== than.value) {
+    return direction === "upper" ? bound.value < than.value : bound.value > than.value;
+  }
+  return !bound.inclusive && than.inclusive;
+}
+
+/**
+ * Whether a check may not run: it carries a `when` Zod would call that is not
+ * Zod's own for that kind of check, so it limits only when that `when` says so.
+ */
+function mayNotRun(check: z.core.$ZodCheck): boolean {
+  const def = check._zod.def as { check?: string; format?: string; when?: unknown };
+  return def.when ? zodsOwnWhen.get(checkKey(def))?.has(def.when) !== true : false;
+}
+
+/**
+ * The options of a union that may have read the value `here`: for a
+ * discriminated union, the one option whose discriminator accepts the value's own
+ * tag, where exactly one does (Zod then reads that option alone); otherwise every
+ * option.
+ */
+function optionsThatRead(union: z.ZodUnion, here: PathLookup): readonly z.ZodType[] {
+  const options = union.options as readonly z.ZodType[];
+  if (!(union instanceof z.ZodDiscriminatedUnion) || !here.found) return options;
+  const { discriminator } = union._zod.def as { discriminator?: unknown };
+  if (typeof discriminator !== "string") return options;
+  const tag = getAtPath(here.value, [discriminator]);
+  if (!tag.found) return options;
+  const chosen = options.filter(
+    (option) =>
+      option._zod.propValues?.[discriminator]?.has(tag.value as z.core.util.Primitive) === true,
+  );
+  return chosen.length === 1 ? chosen : options;
+}
+
+/**
+ * What a certain lookup found at a path: the field, certainly nothing (the schema
+ * has no such place, so no value there was read), or something it cannot be sure
+ * of.
+ */
+type CertainLookup =
+  { kind: "field"; schema: z.ZodType } | { kind: "absent" } | { kind: "unknown" };
+
+const absent: CertainLookup = { kind: "absent" };
+const unknownField: CertainLookup = { kind: "unknown" };
+
+/** The kinds of value that hold nothing inside them, so no path goes further into one. */
+const leafTypes: ReadonlySet<string> = new Set([
+  "string",
+  "number",
+  "int",
+  "boolean",
+  "bigint",
+  "symbol",
+  "null",
+  "undefined",
+  "void",
+  "never",
+  "nan",
+  "date",
+  "enum",
+  "literal",
+  "template_literal",
+]);
+
+/**
+ * One step down a core that is not a union, for a certain lookup: into a group's
+ * own field, a list's item or a record's entry; certainly nowhere for a key a
+ * group without a catchall does not name (Zod refuses or drops it), a step a list
+ * cannot take, or any step into a value with nothing inside; and unknown into
+ * anything the lookup cannot see into (a key a catchall reads, a lazy schema, an
+ * intersection, a tuple, a map, any other kind).
+ */
+function certainStep(core: z.ZodType, segment: PathSegment): CertainLookup {
+  if (core instanceof z.ZodObject) {
+    if (typeof segment === "string" && Object.hasOwn(core.shape, segment)) {
+      return {
+        kind: "field",
+        schema: (core.shape as Record<string, z.ZodType>)[segment] as z.ZodType,
+      };
+    }
+    const { catchall } = objectDefOf(core);
+    return catchall === undefined || catchall instanceof z.ZodNever ? absent : unknownField;
+  }
+  if (core instanceof z.ZodArray) {
+    return isListPosition(segment) ? { kind: "field", schema: core.element as z.ZodType } : absent;
+  }
+  if (core instanceof z.ZodRecord) {
+    return typeof segment === "string"
+      ? { kind: "field", schema: core.valueType as z.ZodType }
+      : unknownField;
+  }
+  return leafTypes.has(defOf(core).type) ? absent : unknownField;
+}
+
+/**
+ * The field at `path` in `here`, only where the path leads to one field for
+ * certain: through a union, the one option that reaches the rest of the path (for
+ * a discriminated union, among the options its discriminator allows for the
+ * value's own tag) while every other option certainly does not; an option the
+ * lookup cannot see into, or one that is itself uncertain, makes the union
+ * uncertain, so there is never a guess among options. Never through a transform,
+ * whose two sides read different values. Unknown past the depth and field limits
+ * of the other readers.
+ */
+function certainFieldAt(
+  schema: z.ZodType,
+  path: readonly PathSegment[],
+  here: PathLookup,
+  unionDepth: number,
+  budget: Budget,
+): CertainLookup {
+  let current = schema;
+  let at = here;
+  for (const [index, segment] of path.entries()) {
+    budget.left -= 1;
+    if (budget.left < 0) return unknownField;
+    const { core, piped } = unwrap(current);
+    if (piped) return unknownField;
+    if (core instanceof z.ZodUnion) {
+      if (unionDepth >= maxSchemaDepth) return unknownField;
+      const rest = path.slice(index);
+      const found = optionsThatRead(core, at).map((option) =>
+        certainFieldAt(option, rest, at, unionDepth + 1, budget),
+      );
+      if (found.some((lookup) => lookup.kind === "unknown")) return unknownField;
+      const fields = found.filter((lookup) => lookup.kind === "field");
+      if (fields.length > 1) return unknownField;
+      return fields[0] ?? absent;
+    }
+    const next = certainStep(core, segment);
+    if (next.kind !== "field") return next;
+    current = next.schema;
+    at = at.found ? getAtPath(at.value, [segment]) : at;
+  }
+  return unwrap(current).piped ? unknownField : { kind: "field", schema: current };
+}
+
+/**
+ * The tightest limit of the field at `path` in `value` (the value that was
+ * parsed: `readExactly` passes its private copy, never the caller's value, whose
+ * getters could answer differently), in one direction, when an issue's limit
+ * (`issued`) is certainly one of that field's own: the field is
+ * found for certain (`certainFieldAt`) and one of its own checks sets exactly
+ * that limit. Read from every check on the field (wrappers too) that certainly
+ * runs: on its length (`.max()`, `.min()`, `.length()` on text and lists) or on
+ * its value (`.max()`, `.min()`, strict bounds and a whole number's own range on a
+ * number). A value that fails a looser limit fails this one too, so a message
+ * that names it is what the person must meet. Undefined where any of that is
+ * uncertain: the message then names the issue's own limit.
+ */
+export function ownLimitAt(
+  schema: z.ZodType,
+  value: unknown,
+  path: readonly PathSegment[],
+  direction: "upper" | "lower",
+  measure: "length" | "value",
+  issued: Bound,
+): Bound | undefined {
+  const at = certainFieldAt(schema, path, { found: true, value }, 0, {
+    left: limits.schemaFields,
+  });
+  if (at.kind !== "field") return undefined;
+  const bounds = unwrap(at.schema).checks.flatMap((check) => {
+    const bound = mayNotRun(check) ? undefined : boundOfCheck(check, direction, measure);
+    return bound === undefined ? [] : [bound];
+  });
+  const carries = bounds.some(
+    (bound) => bound.value === issued.value && bound.inclusive === issued.inclusive,
+  );
+  if (!carries) return undefined;
+  return bounds.reduce<Bound | undefined>(
+    (tightest, bound) => (isTighter(bound, tightest, direction) ? bound : tightest),
+    undefined,
+  );
 }
 
 export interface FieldProblem {
@@ -552,9 +789,13 @@ const checkKey = (def: { check?: string; format?: string }): string =>
  * (`min_length`, `max_length`, `length_equals`: `.min()`, `.max()` and `.length()`
  * on text and on lists) carry one, the same function for all three, which runs the
  * check on any value that has a length; patterns, number bounds, whole numbers,
- * steps and `.refine()` carry none. (Zod's size checks carry another, but no kind
- * the allow-list accepts has a size.) Copied onto any other kind of check, the
- * length function switches it off, since a number or a group has no length.
+ * steps and `.refine()` carry none. (Zod's size checks carry another, but the
+ * allow-list accepts no size check, and judges the kind of check before its
+ * `when`.) Copied onto another kind of check, the length function switches the
+ * check off where the value has no length (numbers, on/off, groups, pictures,
+ * links); on text and lists (a `.regex()`, a `.refine()` on text or a list) the
+ * check still runs, and the `when` is refused there only because it is not Zod's
+ * own for that kind of check.
  */
 const zodsOwnWhen: ReadonlyMap<string, ReadonlySet<unknown>> = (() => {
   const found = new Map<string, Set<unknown>>();
@@ -587,10 +828,16 @@ const zodsOwnWhen: ReadonlyMap<string, ReadonlySet<unknown>> = (() => {
 })();
 
 /**
- * The checks whose `when` Zod calls even when it is falsy: on a list, a length
- * check before the list is parsed (Zod 4.6.7's `capSize`, which checks a list
- * longer than its limit first, matching checks by this same pattern). Elsewhere
- * Zod runs a check whose `when` is falsy as one with none.
+ * The checks whose falsy `when` is refused: every length check of a list. Zod
+ * 4.6.7 calls a falsy `when` only on some of them: before parsing a list, its
+ * `capSize` reads the list's leading run of length checks (by this same pattern,
+ * stopping at the first check of another kind) and, for a list longer than the
+ * limit of a `.max()` or `.length()` in that run, calls that check's `when`, so
+ * reading fails. A `.min()`, or a length check after a check of another kind, is
+ * never called that way, and Zod runs it as one with no `when`; it is refused
+ * all the same, since one rule for a list's length checks is simpler to state and
+ * to check, and a falsy `when` is never needed. Elsewhere Zod runs a check whose
+ * `when` is falsy as one with none, and it is accepted.
  */
 const calledEvenIfFalsy = (key: string, kind: FieldKind): boolean =>
   checkingKind(kind) === "list" && /_(length|size)$|_equals$/u.test(key);
@@ -611,22 +858,98 @@ function hasForeignWhen(
   return when ? true : calledEvenIfFalsy(key, kind);
 }
 
-/** Why a check stops a field from being stored exactly as written, or from failing in plain words; null if it is allowed. */
-function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string | null {
-  const def = check._zod.def as {
-    check?: string;
-    format?: string;
-    inclusive?: boolean;
-    type?: string;
-    error?: unknown;
-    when?: unknown;
-  };
+/** The definition of a check, as much of it as the judgement reads. */
+interface CheckDef {
+  check?: string;
+  format?: string;
+  inclusive?: boolean;
+  type?: string;
+  error?: unknown;
+  when?: unknown;
+  minimum?: unknown;
+  maximum?: unknown;
+  length?: unknown;
+}
+
+/**
+ * Why a check stops a field from being stored exactly as written, or from failing
+ * in plain words; empty if it is allowed. The kind of check is judged first, so a
+ * check this package does not accept on that kind of field is refused for what it
+ * is, whatever its `when`, with that one reason; an accepted kind of check has its
+ * `when` and its limit judged, each with its own reason, so a limit that cannot
+ * be used is reported whatever the `when`.
+ */
+function judgeCheck(check: z.core.$ZodCheck, kind: FieldKind): string[] {
+  const def = check._zod.def as CheckDef;
+  const ofKind = judgeKindOfCheck(check, def, kind);
+  if (ofKind !== null) return [ofKind];
+  const reasons: string[] = [];
   // Zod runs a check with a `when` only when that function says so, whatever the
   // check is: `.max(5, { when: () => false })` limits nothing, and Zod's own length
   // `when` copied onto a number's `.max()` switches it off.
   if (hasForeignWhen(def, kind)) {
-    return "has a check with a when option that is not Zod's own for that check, which can stop it from running or make reading fail; use the same check without its when option";
+    reasons.push(
+      "has a check with a when option that is not Zod's own for that check, which can stop it from running or make reading fail; use the same check without its when option",
+    );
   }
+  const limit = judgeLengthLimit(def, kind);
+  if (limit !== null) reasons.push(limit);
+  return reasons;
+}
+
+/** The method that builds each length check, as a block author writes it. */
+const lengthMethod: Readonly<Record<string, string>> = {
+  min_length: ".min()",
+  max_length: ".max()",
+  length_equals: ".length()",
+};
+
+/**
+ * Whether a number can be a limit on a length: a whole number from 0 to
+ * `Number.MAX_SAFE_INTEGER`. Past that, whole numbers are not exact (2^53 and
+ * 2^53 + 1 are the same number), and no text or list comes near it.
+ */
+const isUsableLengthLimit = (limit: unknown): boolean =>
+  typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 0;
+
+/**
+ * Why a length check's limit cannot be used (`.max(Infinity)`, `.max(2.5)`,
+ * `.min(-1)`, `.length(NaN)`, `.max(1e308)`); null for any other check, and for a
+ * limit that is a whole number from 0 to `Number.MAX_SAFE_INTEGER`.
+ */
+function judgeLengthLimit(def: CheckDef, kind: FieldKind): string | null {
+  const method = def.check === undefined ? undefined : lengthMethod[def.check];
+  if (method === undefined) return null;
+  const limit =
+    def.check === "min_length"
+      ? def.minimum
+      : def.check === "max_length"
+        ? def.maximum
+        : def.length;
+  if (isUsableLengthLimit(limit)) return null;
+  const instead =
+    checkingKind(kind) === "list"
+      ? `a whole number of items, no more than ${limits.listItems}`
+      : "a whole number of characters";
+  const found =
+    typeof limit === "number"
+      ? `of ${String(limit)}, which is not a whole number from 0 to ${Number.MAX_SAFE_INTEGER}`
+      : `that is ${notANumber(limit)}, not a number`;
+  return `has a limit in ${method} ${found}; use ${method} with ${instead}`;
+}
+
+/** What a limit that is not a number is, in words a block author recognises. */
+function notANumber(limit: unknown): string {
+  if (typeof limit === "bigint") return `the bigint ${String(limit)}n`;
+  if (typeof limit === "string") return `the text ${JSON.stringify(limit)}`;
+  if (typeof limit === "boolean") return `the value ${String(limit)}`;
+  if (limit === null) return "null";
+  if (limit === undefined) return "missing";
+  return `a value of type ${typeof limit}`;
+}
+
+/** Why a kind of check is not accepted on this kind of field; null if it is. */
+function judgeKindOfCheck(check: z.core.$ZodCheck, def: CheckDef, kind: FieldKind): string | null {
   const name = def.check === "string_format" ? def.format : def.check;
   if (def.check === "overwrite") {
     return checkingKind(kind) === "text"
@@ -685,6 +1008,8 @@ function unsupportedReason(core: z.ZodType): string {
  * - a number with `.min()`, `.max()`, `.int()`, `.step()` / `.multipleOf()`;
  * - on/off: a boolean; a choice made with `choice()` (every value labelled);
  * - a group: a strict object; a list: an array with `.max()` of at most 100;
+ * - every limit of a text's or a list's `.min()`, `.max()` or `.length()` a whole
+ *   number from 0 to `Number.MAX_SAFE_INTEGER`;
  * - the shared `linkSchema`, `imageSchema`, `richTextSchema` (with `.max()`),
  *   `webAddressSchema` and `emailAddressSchema`;
  * - `.exactOptional()`, and `.refine()` with a message, on any of these;
@@ -701,7 +1026,9 @@ function unsupportedReason(core: z.ZodType): string {
  * text than `z.string()`, strict bounds (`.positive()`, `.lt()`), `.superRefine()`,
  * rules without a message, any check with a `when` option Zod acts on that is not
  * the one Zod itself gives that kind of check (its length checks' own, told apart
- * by identity and accepted only on a length check), unions, literals,
+ * by identity and accepted only on a length check), a falsy `when` on any length
+ * check of a list, a length limit that is not a whole number from 0 to
+ * `Number.MAX_SAFE_INTEGER` (`.max(Infinity)`, `.max(2.5)`), unions, literals,
  * records, any other kind, any check kind it does not know, a field under a symbol
  * key, a whole schema that is not a group, a list's item or optional field with no
  * starting value, more than 16 levels, and more than `limits.schemaFields` fields.
@@ -799,8 +1126,7 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
         : new Set();
     for (const check of checks) {
       if (own.has(check)) continue;
-      const problem = judgeCheck(check, kind);
-      if (problem) problems.push({ where: here, problem });
+      for (const problem of judgeCheck(check, kind)) problems.push({ where: here, problem });
     }
     if (kind === "link" || kind === "image") return;
     if (checkingKind(kind) === "text" && !(core instanceof z.ZodString)) {
@@ -809,8 +1135,8 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
       // refused here, as an unknown check is.
       const asCheck = core._zod.traits.has("$ZodCheck")
         ? judgeCheck(core as unknown as z.core.$ZodCheck, kind)
-        : null;
-      if (asCheck === null) {
+        : [];
+      if (asCheck.length === 0) {
         problems.push({
           where: here,
           problem: `is a kind of text this package does not know (${core.constructor.name}), so it cannot be checked; use z.string() with .max(), and .regex() or .refine() with a message for anything more`,
@@ -856,7 +1182,9 @@ export function findFieldProblems(schema: z.ZodType): FieldProblem[] {
           where: here,
           problem: "has no upper limit on its number of items; use .max()",
         });
-      } else if (maxItems > limits.listItems) {
+      } else if (isUsableLengthLimit(maxItems) && maxItems > limits.listItems) {
+        // A limit that is not a whole number is reported with its check, above,
+        // whatever that check's when.
         problems.push({
           where: here,
           problem: `allows more than ${limits.listItems} items, more than a path can address; use .max(${limits.listItems}) or less`,

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 
+import { parseTransaction } from "../history/schema";
+import { readOperation } from "../ops/read-op";
+import { opSchema } from "../ops/schema";
 import { field } from "./labels";
 import { explainIssues, parseWith, type Problem } from "./problems";
+import { richTextSchema } from "./values";
 
 const schema = z.strictObject({
   title: field(z.string().min(1).max(10), { label: "Title", help: "A short name." }),
@@ -235,6 +239,323 @@ describe("bounds that leave out the limit itself", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error[0]?.message).toBe(message);
+  });
+});
+
+describe("a bound's message names the field's own limit", () => {
+  const item = field(z.boolean(), { label: "Entry", help: "E.", start: false });
+  const limited = z.strictObject({
+    position: field(z.int().min(0).max(30), { label: "Position", help: "P." }),
+    body: field(richTextSchema.max(200), { label: "Body", help: "B." }),
+    entries: field(z.array(item).max(100).max(2), { label: "Entries", help: "E." }),
+    short: field(z.string().max(5000).length(4), { label: "Code", help: "C." }),
+    long: field(z.string().min(1).min(3).max(9), { label: "Word", help: "W." }),
+    price: field(z.number().max(20).lt(10), { label: "Price", help: "P." }),
+    edge: field(z.number().max(10).lt(10), { label: "Edge", help: "E." }),
+    // A limit on a wrapper is the field's own too: Zod runs it.
+    note: field(z.string().max(5000), { label: "Note", help: "N." })
+      .exactOptional()
+      .check(z.maxLength(200)),
+  });
+  const good = {
+    position: 0,
+    body: "Hi",
+    entries: [],
+    short: "abcd",
+    long: "word",
+    price: 1,
+    edge: 1,
+  };
+  const problemsOf = (change: Record<string, unknown>) => {
+    const result = parseWith(limited, { ...good, ...change }, "section");
+    return result.ok ? [] : result.error.map((problem) => [problem.code, problem.message]);
+  };
+
+  it.each([
+    // Past the safe whole numbers, Zod's own range for z.int() fails too.
+    [{ position: 2 ** 53 }, "too-high", "“Position” is too high. Use 30 or less."],
+    [{ position: 1e300 }, "too-high", "“Position” is too high. Use 30 or less."],
+    [{ position: -(2 ** 53) }, "too-low", "“Position” is too low. Use 0 or more."],
+    [{ position: 31 }, "too-high", "“Position” is too high. Use 30 or less."],
+    // Over the shared limit of formatted text, and the field's own.
+    [
+      { body: "x".repeat(5001) },
+      "too-long",
+      "“Body” is too long. Shorten it to 200 characters or fewer.",
+    ],
+    [
+      { body: "x".repeat(201) },
+      "too-long",
+      "“Body” is too long. Shorten it to 200 characters or fewer.",
+    ],
+    // Zod reads a long list against its first limit only, and stops.
+    [
+      { entries: Array.from({ length: 150 }, () => true) },
+      "too-many",
+      "“Entries” has too many entries. Remove some so there are 2 or fewer.",
+    ],
+    [
+      { short: "x".repeat(5001) },
+      "too-long",
+      "“Code” is too long. Shorten it to 4 characters or fewer.",
+    ],
+    [{ long: "" }, "too-short", "“Word” is too short. Use at least 3 characters."],
+    [{ price: 30 }, "too-high", "“Price” is too high. Use a number below 10."],
+    [{ edge: 11 }, "too-high", "“Edge” is too high. Use a number below 10."],
+    [
+      { note: "x".repeat(5001) },
+      "too-long",
+      "“Note” is too long. Shorten it to 200 characters or fewer.",
+    ],
+  ])("for %j, once", (change, code, message) => {
+    expect(problemsOf(change)).toEqual([[code, message]]);
+  });
+
+  it("still lists a limit on each field that fails one", () => {
+    expect(problemsOf({ position: 2 ** 53, body: "x".repeat(5001) })).toEqual([
+      ["too-high", "“Position” is too high. Use 30 or less."],
+      ["too-long", "“Body” is too long. Shorten it to 200 characters or fewer."],
+    ]);
+  });
+
+  it("lists any other problem every time it comes, even one that repeats", () => {
+    const twice = z.strictObject({
+      name: field(
+        z
+          .string()
+          .max(9)
+          .refine((text) => text !== "x", "Say something else.")
+          .refine((text) => text !== "x", "Say something else."),
+        { label: "Name", help: "N." },
+      ),
+    });
+    const result = parseWith(twice, { name: "x" }, "section");
+    expect(result.ok ? [] : result.error.map((problem) => problem.message)).toEqual([
+      "Say something else.",
+      "Say something else.",
+    ]);
+  });
+
+  it("names the field's own limit inside a list's entries, through explainIssues too", () => {
+    const menu = z.strictObject({
+      links: field(z.array(field(richTextSchema.max(20), { label: "Link", help: "L." })).max(3), {
+        label: "Links",
+        help: "L.",
+      }),
+    });
+    const value = { links: ["ok", "x".repeat(5001)] };
+    const result = menu.safeParse(value);
+    if (result.success) throw new Error("parsed");
+    expect(result.error.issues).toHaveLength(2);
+    expect(explainIssues(menu, value, result.error.issues, "section")).toEqual([
+      {
+        code: "too-long",
+        path: ["links", 1],
+        message: "“Link” is too long. Shorten it to 20 characters or fewer.",
+        field: "Link",
+      },
+    ]);
+  });
+});
+
+describe("a bound's message where the field is not certain", () => {
+  /** The messages of the problems at `path`. */
+  const at = (problems: readonly Problem[], path: readonly (string | number)[]) =>
+    problems
+      .filter((problem) => JSON.stringify(problem.path) === JSON.stringify(path))
+      .map((problem) => problem.message);
+  const messagesOf = (schema: z.ZodType, value: unknown, path: readonly (string | number)[]) => {
+    const result = parseWith(schema, value, "change");
+    return result.ok ? [] : at(result.error, path);
+  };
+
+  // Every operation has a position of its own, with its own limit; the first one
+  // with a position allows 30. The operation's own type says which one was read.
+  it.each([
+    ["insertItem", 101, "“Position” is too high. Use 100 or less."],
+    ["addSection", 41, "“Position” is too high. Use 40 or less."],
+    ["flagUnconfirmed", 501, "“Position” is too high. Use 500 or less."],
+    ["addPage", 31, "“Position” is too high. Use 30 or less."],
+    ["insertItem", 2 ** 53, "“Position” is too high. Use 100 or less."],
+    ["addPage", 2 ** 53, "“Position” is too high. Use 30 or less."],
+  ])("names the limit of the operation that was read: %s at %d", (type, index, message) => {
+    const op = { type, index };
+    expect(messagesOf(opSchema, op, ["index"])).toEqual([message]);
+    expect(messagesOf(z.array(opSchema), [op], [0, "index"])).toEqual([message]);
+    const transaction = parseTransaction({ kind: "change", ops: [op], inverse: [] });
+    expect(transaction.ok ? [] : at(transaction.error, ["ops", 0, "index"])).toEqual([message]);
+    const read = readOperation(op);
+    expect(read.ok ? [] : at(read.error.problems, ["index"])).toEqual([message]);
+  });
+
+  it("names the limits Zod gave where several options of a union reach the field", () => {
+    const count = (schema: z.ZodType) => field(schema, { label: "Count", help: "C." });
+    const either = z.union([
+      z.strictObject({ n: count(z.int().max(20).max(5)), flag: z.literal(true) }),
+      z.strictObject({ n: count(z.int().max(20).max(9)) }),
+    ]);
+    // Zod reports the second option's limits; the first also has a 20, and its 5
+    // would be a guess, and wrong.
+    expect(messagesOf(either, { n: 25 }, ["n"])).toEqual([
+      "“Count” is too high. Use 20 or less.",
+      "“Count” is too high. Use 9 or less.",
+    ]);
+  });
+
+  it("makes no guess past an option it cannot see into, or one that is itself uncertain", () => {
+    const count = (limit: number) => field(z.int().max(limit), { label: "Count", help: "C." });
+    const a = () => z.strictObject({ kind: z.literal("a"), n: count(30) });
+    const b = () => z.strictObject({ kind: z.literal("b"), n: count(100) });
+    // Zod reads the value with the lazy option, whose 30 the lookup cannot see.
+    expect(messagesOf(z.union([z.lazy(a), b()]), { kind: "a", n: 2 ** 53 }, ["n"])).toEqual([
+      "“Count” is too high. Use 9007199254740991 or less.",
+      "“Count” is too high. Use 30 or less.",
+    ]);
+    // The same where a catchall reads the key.
+    const caught = z.union([z.object({ kind: z.literal("a") }).catchall(count(30)), b()]);
+    expect(messagesOf(caught, { kind: "a", n: 2 ** 53 }, ["n"])).toEqual([
+      "“Count” is too high. Use 9007199254740991 or less.",
+      "“Count” is too high. Use 30 or less.",
+    ]);
+    // Inside the first option a plain union of a and b both reach the field; the
+    // second option's 7 would be a guess.
+    const nested = z.union([
+      z.strictObject({
+        items: field(z.array(z.union([a(), b()])).max(3), { label: "Items", help: "I." }),
+      }),
+      z.strictObject({
+        items: field(z.array(z.strictObject({ kind: z.literal("a"), n: count(7) })).max(3), {
+          label: "Items",
+          help: "I.",
+        }),
+        extra: z.literal(1),
+      }),
+    ]);
+    expect(messagesOf(nested, { items: [{ kind: "b", n: 2 ** 53 }] }, ["items", 0, "n"])).toEqual([
+      "“Count” is too high. Use 9007199254740991 or less.",
+      "“Count” is too high. Use 100 or less.",
+    ]);
+  });
+
+  it("follows a discriminated union into the option the value's own tag chose", () => {
+    const count = (schema: z.ZodType) => field(schema, { label: "Count", help: "C." });
+    const tagged = z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("a"), n: count(z.int().max(5)) }),
+      z.strictObject({ kind: z.literal("b"), n: count(z.int().max(9)) }),
+    ]);
+    expect(messagesOf(tagged, { kind: "b", n: 2 ** 53 }, ["n"])).toEqual([
+      "“Count” is too high. Use 9 or less.",
+    ]);
+  });
+
+  /**
+   * An operation whose `type` getter answers `first` on its first read and `later`
+   * after it (or throws, for `later` null), counting its reads.
+   */
+  const shifting = (first: string, later: string | null, index: number) => {
+    const counter = { reads: 0 };
+    const op = {
+      get type() {
+        counter.reads += 1;
+        if (counter.reads === 1) return first;
+        if (later === null) throw new Error("Read twice.");
+        return later;
+      },
+      index,
+    };
+    return { op, counter };
+  };
+
+  // The value is copied once, and the copy is what is parsed and what the limit is
+  // looked up in; the caller's value is not read again for it. Before this task a
+  // failed parse read the getter once, too (measured at 680019b): no more now.
+  it.each([
+    ["insertItem", "addPage", 101, "“Position” is too high. Use 100 or less."],
+    ["insertItem", "addPage", 2 ** 53, "“Position” is too high. Use 100 or less."],
+    ["insertItem", "addPage", 1e300, "“Position” is too high. Use 100 or less."],
+    ["addPage", "insertItem", 101, "“Position” is too high. Use 30 or less."],
+    ["addPage", "insertItem", 2 ** 53, "“Position” is too high. Use 30 or less."],
+    ["insertItem", null, 101, "“Position” is too high. Use 100 or less."],
+    ["insertItem", null, 2 ** 53, "“Position” is too high. Use 100 or less."],
+  ])(
+    "names the limit of the operation that was parsed when its type reads %s, then %s (%d)",
+    (first, later, index, message) => {
+      const direct = shifting(first, later, index);
+      expect(messagesOf(opSchema, direct.op, ["index"])).toEqual([message]);
+      expect(direct.counter.reads).toBe(1);
+      const listed = shifting(first, later, index);
+      expect(messagesOf(z.array(opSchema), [listed.op], [0, "index"])).toEqual([message]);
+      expect(listed.counter.reads).toBe(1);
+      const stored = shifting(first, later, index);
+      const transaction = parseTransaction({ kind: "change", ops: [stored.op], inverse: [] });
+      expect(transaction.ok ? [] : at(transaction.error, ["ops", 0, "index"])).toEqual([message]);
+      expect(stored.counter.reads).toBe(1);
+    },
+  );
+
+  it("names the issue's limit when the field found does not carry it", () => {
+    // Issues from an insertItem, explained with a value that says addPage: the
+    // field found there allows 30, and has no limit of 100.
+    const parsed = opSchema.safeParse({ type: "insertItem", index: 101 });
+    if (parsed.success) throw new Error("parsed");
+    const problems = explainIssues(
+      opSchema,
+      { type: "insertItem", index: 101 },
+      parsed.error.issues,
+      "change",
+      { type: "addPage", index: 101 },
+    );
+    expect(at(problems, ["index"])).toEqual(["“Position” is too high. Use 100 or less."]);
+  });
+
+  it("does not read a limit through a transform around the group that holds the field", () => {
+    const code = (schema: z.ZodType) => field(schema, { label: "Code", help: "C." });
+    const repeated = z
+      .strictObject({ code: code(z.string().max(10).max(3)) })
+      .transform((group) => ({ code: String(group.code).repeat(5) }))
+      // field() keeps no static type, so the second side is typed by hand.
+      .pipe(
+        z.strictObject({ code: code(z.string().max(10)) }) as unknown as z.ZodType<
+          unknown,
+          { code: string }
+        >,
+      );
+    expect(messagesOf(repeated, { code: "abc" }, ["code"])).toEqual([
+      "“Code” is too long. Shorten it to 10 characters or fewer.",
+    ]);
+  });
+
+  it("does not name a limit whose check may not run", () => {
+    const switchedOff = z.strictObject({
+      name: field(
+        z
+          .string()
+          .max(3, { when: () => false } as unknown as { abort?: boolean })
+          .max(10),
+        { label: "Name", help: "N." },
+      ),
+    });
+    expect(messagesOf(switchedOff, { name: "x".repeat(11) }, ["name"])).toEqual([
+      "“Name” is too long. Shorten it to 10 characters or fewer.",
+    ]);
+  });
+
+  it("does not read a limit through a transform, whose two sides read different text", () => {
+    const repeated = z.strictObject({
+      code: field(
+        z
+          .string()
+          .max(10)
+          .max(3)
+          .transform((text) => text.repeat(5))
+          .pipe(z.string().max(10)),
+        { label: "Code", help: "C." },
+      ),
+    });
+    // "abc" meets both limits before the transform; after it, 15 characters are over 10.
+    expect(messagesOf(repeated, { code: "abc" }, ["code"])).toEqual([
+      "“Code” is too long. Shorten it to 10 characters or fewer.",
+    ]);
   });
 });
 

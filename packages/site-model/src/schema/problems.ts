@@ -4,7 +4,7 @@
 
 import * as z from "zod";
 
-import { labelAlong } from "./fields";
+import { isTighter, labelAlong, ownLimitAt } from "./fields";
 import { getAtPath, type Path } from "./path";
 import { fail, ok, type Result } from "./result";
 import {
@@ -103,6 +103,46 @@ function codeOf(issue: z.core.$ZodIssue, value: unknown): ProblemCode {
   }
 }
 
+/** The limit a message names, and whether the limit itself is allowed. */
+interface Limit {
+  value: number | bigint;
+  inclusive: boolean;
+}
+
+/**
+ * The limit a bound's message names: the field's own tightest limit in that
+ * direction where the issue's limit is certainly one of that field's own
+ * (`ownLimitAt`), otherwise the issue's. A value can fail the shared limit of
+ * formatted text (5,000 characters) or the safe range of a whole number
+ * (9007199254740991) and the field's own smaller limit together; the message
+ * names the one the person must meet, so meeting it is enough. Where the field
+ * is uncertain (several options of a union reach the path, a transform), the
+ * issue's own limit is named, which is always true. Undefined for any other issue.
+ */
+function limitFor(
+  schema: z.ZodType,
+  value: unknown,
+  path: Path,
+  issue: z.core.$ZodIssue,
+): Limit | undefined {
+  if (issue.code !== "too_big" && issue.code !== "too_small") return undefined;
+  const direction = issue.code === "too_big" ? "upper" : "lower";
+  const given: Limit = {
+    value: issue.code === "too_big" ? issue.maximum : issue.minimum,
+    inclusive: issue.inclusive !== false,
+  };
+  const measure =
+    issue.origin === "string" || issue.origin === "array"
+      ? "length"
+      : issue.origin === "number" || issue.origin === "int"
+        ? "value"
+        : undefined;
+  if (measure === undefined || typeof given.value !== "number") return given;
+  const issued = { value: given.value, inclusive: given.inclusive };
+  const own = ownLimitAt(schema, value, path, direction, measure, issued);
+  return own !== undefined && isTighter(own, issued, direction) ? own : given;
+}
+
 /** Zod's own message for a rule that was given none. */
 const zodDefaultRuleMessage = "Invalid input";
 
@@ -118,6 +158,7 @@ function messageFor(
   issue: z.core.$ZodIssue,
   name: { label: string; exact: boolean } | undefined,
   subject: Subject,
+  limit: Limit | undefined,
 ): string {
   // A message function may return something that is not text: that counts as no message.
   const given: unknown = issue.message;
@@ -132,38 +173,38 @@ function messageFor(
     return `Something in ${where} isn't filled in correctly. ${fixIt}`;
   }
   const field = `“${name.label}”`;
-  const bound = (value: number | bigint) => String(value);
+  const bound = limit === undefined ? "" : String(limit.value);
   switch (code) {
     case "missing":
       return `${field} is missing. Fill it in.`;
     case "too-long":
-      return issue.code === "too_big"
-        ? `${field} is too long. Shorten it to ${bound(issue.maximum)} characters or fewer.`
+      return limit !== undefined
+        ? `${field} is too long. Shorten it to ${bound} characters or fewer.`
         : `${field} is too long. Shorten it.`;
     case "too-short":
-      if (issue.code !== "too_small") return `${field} is too short. Add a little more.`;
-      return Number(issue.minimum) <= 1
+      if (limit === undefined) return `${field} is too short. Add a little more.`;
+      return Number(limit.value) <= 1
         ? `${field} is empty. Write something in it.`
-        : `${field} is too short. Use at least ${bound(issue.minimum)} characters.`;
+        : `${field} is too short. Use at least ${bound} characters.`;
     case "too-many":
-      return issue.code === "too_big"
-        ? `${field} has too many entries. Remove some so there are ${bound(issue.maximum)} or fewer.`
+      return limit !== undefined
+        ? `${field} has too many entries. Remove some so there are ${bound} or fewer.`
         : `${field} has too many entries. Remove some.`;
     case "too-few":
-      if (issue.code !== "too_small") return `${field} needs more entries. Add some.`;
-      return Number(issue.minimum) <= 1
+      if (limit === undefined) return `${field} needs more entries. Add some.`;
+      return Number(limit.value) <= 1
         ? `${field} is empty. Add at least one.`
-        : `${field} needs at least ${bound(issue.minimum)} entries. Add more.`;
+        : `${field} needs at least ${bound} entries. Add more.`;
     case "too-high":
-      if (issue.code !== "too_big") return `${field} is too high. Use a smaller number.`;
-      return issue.inclusive === false
-        ? `${field} is too high. Use a number below ${bound(issue.maximum)}.`
-        : `${field} is too high. Use ${bound(issue.maximum)} or less.`;
+      if (limit === undefined) return `${field} is too high. Use a smaller number.`;
+      return limit.inclusive
+        ? `${field} is too high. Use ${bound} or less.`
+        : `${field} is too high. Use a number below ${bound}.`;
     case "too-low":
-      if (issue.code !== "too_small") return `${field} is too low. Use a larger number.`;
-      return issue.inclusive === false
-        ? `${field} is too low. Use a number above ${bound(issue.minimum)}.`
-        : `${field} is too low. Use ${bound(issue.minimum)} or more.`;
+      if (limit === undefined) return `${field} is too low. Use a larger number.`;
+      return limit.inclusive
+        ? `${field} is too low. Use ${bound} or more.`
+        : `${field} is too low. Use a number above ${bound}.`;
     case "changed-by-reading":
     case "reading-failed":
       return faultMessage(subject, "save");
@@ -175,14 +216,48 @@ function messageFor(
   }
 }
 
+/** The codes of a bound, whose message names a limit. */
+const boundCodes: ReadonlySet<ProblemCode> = new Set([
+  "too-long",
+  "too-short",
+  "too-many",
+  "too-few",
+  "too-high",
+  "too-low",
+]);
+
 /**
  * Plain-language problems for the issues of a failed parse of `value` against
  * `schema`. A field is named by its own label; where it has none, the message
- * names the closest enclosing field that has one, or else the `subject`.
+ * names the closest enclosing field that has one, or else the `subject`. A bound's
+ * message names the field's own tightest limit (`limitFor`), so two limits that a
+ * value fails together give the same problem, which is listed once. `read` is
+ * what the schema itself parsed (`readExactly`'s private copy; `value` when not
+ * given): the limit is looked up in it, so the message follows what was parsed,
+ * and `value` is looked at only to tell a missing value from a wrong one.
  */
 export function explainIssues(
   schema: z.ZodType,
   value: unknown,
+  issues: readonly z.core.$ZodIssue[],
+  subject: Subject,
+  read: unknown = value,
+): Problem[] {
+  const seen = new Set<string>();
+  return explainEach(schema, value, read, issues, subject).filter((problem) => {
+    if (!boundCodes.has(problem.code)) return true;
+    const key = JSON.stringify([problem.code, problem.path, problem.message]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Each issue's problems, in order, before a bound named twice is listed once. */
+function explainEach(
+  schema: z.ZodType,
+  value: unknown,
+  read: unknown,
   issues: readonly z.core.$ZodIssue[],
   subject: Subject,
 ): Problem[] {
@@ -199,7 +274,9 @@ export function explainIssues(
     return paths.map((path) => {
       // An extra key has no schema of its own: name the object that holds it.
       const name = labelAlong(schema, code === "extra" ? base : path);
-      const problem: Problem = { code, path, message: messageFor(code, issue, name, subject) };
+      const limit = name?.exact === true ? limitFor(schema, read, path, issue) : undefined;
+      const message = messageFor(code, issue, name, subject, limit);
+      const problem: Problem = { code, path, message };
       if (name !== undefined) problem.field = name.label;
       return problem;
     });
@@ -323,7 +400,9 @@ export function readExactlyDetailed(
           );
     const parsed = schema.safeParse(copy.value);
     if (!parsed.success) {
-      const problems = explainIssues(schema, value, parsed.error.issues, subject);
+      // The limit a message names is looked up in the copy the schema parsed, not
+      // in the caller's value, which a getter could answer differently.
+      const problems = explainIssues(schema, value, parsed.error.issues, subject, copy.value);
       // Every -0 not at or under a place that already has a problem, after them.
       return fail({ schema: problems, input: zeros(problems) });
     }
@@ -366,8 +445,11 @@ export function readExactlyDetailed(
  *   the original, whatever the schema did to its copy.
  *
  * On success the caller's value is read exactly twice: once by the copy, once by
- * the comparison. A failed parse looks at it once more, through `getAtPath`
- * (which never throws), to tell a missing value from a wrong one.
+ * the comparison. On a failed parse it is read once by the copy, and looked at
+ * again only through `getAtPath` (which never throws), at the place of each
+ * problem whose value is missing or of the wrong kind, to tell which; the limit a
+ * bound's message names is looked up in the private copy, which is what was
+ * parsed.
  */
 export function readExactly(
   schema: z.ZodType,

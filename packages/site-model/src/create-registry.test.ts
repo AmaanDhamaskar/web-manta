@@ -6,12 +6,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 
 import { testFonts, testShowcaseBlock } from "./fixtures";
-import {
-  createRegistry,
-  validateSection,
-  type BlockDefinition,
-  type PropsSchema,
-} from "./registry";
+import { createRegistry, type BlockDefinition, type PropsSchema } from "./registry";
 import { choice, field } from "./schema/labels";
 import { imageSchema, linkSchema, type Link } from "./schema/values";
 
@@ -365,7 +360,7 @@ describe("every message createRegistry throws ends as a sentence", () => {
 });
 
 describe("createRegistry and a borrowed when", () => {
-  it("refuses a block whose checks carry Zod's length when, so its section is never accepted", () => {
+  it("refuses a block whose checks carry Zod's length when, which switches each of them off", () => {
     // Read off a length check, as an author could, and passed as the when option.
     const lengthWhen: unknown = z.string().max(1)._zod.def.checks?.[0]?._zod.def.when;
     const options = { message: "No.", when: lengthWhen } as unknown as { message: string };
@@ -396,13 +391,6 @@ describe("createRegistry and a borrowed when", () => {
         `field "${name}" has a check with a when option that is not Zod's own`,
       );
     }
-    // No registry holds the block, so no section of it can be validated.
-    const registry = createRegistry({ blocks: [testShowcaseBlock], fonts: [] });
-    const section = { id: "sec_probe", block: "test-faulty", layout: "plain", props: bad };
-    expect(validateSection(section, registry)).toMatchObject({
-      ok: false,
-      error: { code: "unknown-block" },
-    });
   });
 });
 

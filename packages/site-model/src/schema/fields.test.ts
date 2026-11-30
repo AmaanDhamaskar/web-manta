@@ -396,8 +396,9 @@ describe("findFieldProblems", () => {
       richTextSchema.max(300, withWhen(never)),
       [whenReason],
     ],
-    // Zod's own length `when`, copied onto a check Zod does not give it to: a
-    // number, a group or a picture has no length, so the check never runs.
+    // Zod's own length `when`, copied onto a check Zod does not give it to, where
+    // the value has no length (a number, on/off, a group, a picture, a link): the
+    // check never runs.
     [
       "a number limit with Zod's length when",
       z.number().min(0).max(9, withWhen(lengthWhen)),
@@ -424,11 +425,6 @@ describe("findFieldProblems", () => {
       [whenReason],
     ],
     [
-      "a pattern with Zod's length when",
-      z.string().max(5).regex(/^a+$/u, withWhen(lengthWhen)),
-      [whenReason],
-    ],
-    [
       "a rule on on/off with Zod's length when",
       z.boolean().refine((on) => on, ruleWith(lengthWhen)),
       [whenReason],
@@ -446,6 +442,30 @@ describe("findFieldProblems", () => {
     [
       "a rule on the shared link with Zod's length when",
       linkSchema.refine((link) => link.label !== "x", ruleWith(lengthWhen)),
+      [whenReason],
+    ],
+    // On text and lists the value has a length, so a pattern or a rule given Zod's
+    // length `when` still runs; it is refused only because that `when` is not
+    // Zod's own for a pattern or a rule.
+    [
+      "a pattern with Zod's length when",
+      z.string().max(5).regex(/^a+$/u, withWhen(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a rule on text with Zod's length when",
+      z
+        .string()
+        .max(5)
+        .refine((text) => text !== "x", ruleWith(lengthWhen)),
+      [whenReason],
+    ],
+    [
+      "a rule on a list with Zod's length when",
+      z
+        .array(field(z.boolean(), { label: "I", help: "I.", start: false }))
+        .max(3)
+        .refine((items) => items.length !== 2, ruleWith(lengthWhen)),
       [whenReason],
     ],
     // A truthy when that is not a function: Zod calls it, and reading fails.
@@ -474,13 +494,167 @@ describe("findFieldProblems", () => {
         [whenReason],
       ],
     ]),
-    // A falsy when on a list's limit: Zod calls it before reading a list that is
-    // too long, and reading fails.
-    ...[false, 0, "", Number.NaN].map((when): [string, z.ZodType, string[]] => [
-      `a list limit with the when ${typeof when === "string" ? JSON.stringify(when) : String(when)}`,
-      z.array(field(z.boolean(), { label: "I", help: "I.", start: false })).max(3, withWhen(when)),
-      [whenReason],
-    ]),
+    // A falsy when on a list's length check. On a leading .max() or .length() Zod
+    // calls it before reading a list longer than the limit, and reading fails; on
+    // a .min() it never does, but every length check of a list is refused alike.
+    ...[false, 0, "", Number.NaN].flatMap((when): [string, z.ZodType, string[]][] => {
+      const name = typeof when === "string" ? JSON.stringify(when) : String(when);
+      const list = z.array(field(z.boolean(), { label: "I", help: "I.", start: false }));
+      return [
+        [`a list limit with the when ${name}`, list.max(3, withWhen(when)), [whenReason]],
+        [`a fixed list length with the when ${name}`, list.length(2, withWhen(when)), [whenReason]],
+        [
+          `a fixed list length after a limit with the when ${name}`,
+          list.max(5).length(2, withWhen(when)),
+          [whenReason],
+        ],
+        [`a list minimum with the when ${name}`, list.max(3).min(1, withWhen(when)), [whenReason]],
+      ];
+    }),
+  ];
+
+  const refusedCheck = (name: string) =>
+    `uses a check this package does not accept (${name}), which may change what was written; use .min(), .max(), .length(), .regex(), or .refine() with a message`;
+  const listOf = () => z.array(field(z.boolean(), { label: "I", help: "I.", start: false }));
+  /**
+   * A size check, typed by Zod for values with a size only, put on another kind
+   * as JavaScript or a cast can.
+   */
+  const sized = <T>(check: z.core.$ZodCheck<never>) => check as unknown as z.core.$ZodCheck<T>;
+  /** A size check, which Zod gives a `when` of its own and this package does not accept on any kind. */
+  const sizeRows: [string, z.ZodType, string[]][] = [
+    [
+      "a size limit on text",
+      z
+        .string()
+        .max(9)
+        .check(sized<string>(z.maxSize(3))),
+      [refusedCheck("max_size")],
+    ],
+    [
+      "a size minimum on text",
+      z
+        .string()
+        .max(9)
+        .check(sized<string>(z.minSize(1))),
+      [refusedCheck("min_size")],
+    ],
+    [
+      "a fixed size on text",
+      z
+        .string()
+        .max(9)
+        .check(sized<string>(z.size(2))),
+      [refusedCheck("size_equals")],
+    ],
+    [
+      "a size limit on a list",
+      listOf()
+        .max(3)
+        .check(sized<boolean[]>(z.maxSize(2))),
+      [refusedCheck("max_size")],
+    ],
+    [
+      "a size limit on a number",
+      z
+        .number()
+        .max(3)
+        .check(sized<number>(z.maxSize(2))),
+      [refusedCheck("max_size")],
+    ],
+  ];
+
+  const textLimit = (method: string, shown: string) =>
+    `has a limit in ${method} of ${shown}, which is not a whole number from 0 to 9007199254740991; use ${method} with a whole number of characters`;
+  const listLimit = (method: string, shown: string) =>
+    `has a limit in ${method} of ${shown}, which is not a whole number from 0 to 9007199254740991; use ${method} with a whole number of items, no more than 100`;
+  /** A length limit that is not a whole number from 0 to Number.MAX_SAFE_INTEGER. */
+  const limitRows: [string, z.ZodType, string[]][] = [
+    ["a text limit of Infinity", z.string().max(Infinity), [textLimit(".max()", "Infinity")]],
+    ["a text limit too large to be exact", z.string().max(1e308), [textLimit(".max()", "1e+308")]],
+    [
+      "a text limit just past the safe whole numbers",
+      z.string().max(2 ** 53),
+      [textLimit(".max()", "9007199254740992")],
+    ],
+    ["a text limit that is not whole", z.string().max(2.5), [textLimit(".max()", "2.5")]],
+    ["a negative text limit", z.string().max(-1), [textLimit(".max()", "-1")]],
+    ["a text limit of NaN", z.string().max(9).max(Number.NaN), [textLimit(".max()", "NaN")]],
+    ["a text minimum that is not whole", z.string().max(9).min(0.5), [textLimit(".min()", "0.5")]],
+    [
+      "a text minimum of Infinity",
+      z.string().max(9).min(Infinity),
+      [textLimit(".min()", "Infinity")],
+    ],
+    [
+      "a fixed text length that is not whole",
+      z.string().length(2.5),
+      [textLimit(".length()", "2.5")],
+    ],
+    [
+      "a text limit that is a bigint",
+      z.string().max(5n as unknown as number),
+      [
+        "has a limit in .max() that is the bigint 5n, not a number; use .max() with a whole number of characters",
+      ],
+    ],
+    [
+      "a text limit that is text",
+      z.string().max("5" as unknown as number),
+      [
+        'has a limit in .max() that is the text "5", not a number; use .max() with a whole number of characters',
+      ],
+    ],
+    [
+      "a list minimum that is missing",
+      listOf()
+        .max(3)
+        .min(undefined as unknown as number),
+      [
+        "has a limit in .min() that is missing, not a number; use .min() with a whole number of items, no more than 100",
+      ],
+    ],
+    [
+      "formatted text with a limit of Infinity",
+      richTextSchema.max(Infinity),
+      [textLimit(".max()", "Infinity")],
+    ],
+    ["a list limit of Infinity", listOf().max(Infinity), [listLimit(".max()", "Infinity")]],
+    ["a list limit too large to be exact", listOf().max(1e308), [listLimit(".max()", "1e+308")]],
+    ["a list limit that is not whole", listOf().max(2.5), [listLimit(".max()", "2.5")]],
+    ["a list limit of NaN", listOf().max(Number.NaN), [listLimit(".max()", "NaN")]],
+    ["a negative list minimum", listOf().max(3).min(-1), [listLimit(".min()", "-1")]],
+    [
+      "a fixed list length of Infinity",
+      listOf().max(3).length(Infinity),
+      [listLimit(".length()", "Infinity")],
+    ],
+  ];
+  /**
+   * A list limit that cannot be used, on a check whose when is refused too: both
+   * reasons, and not the one about more than 100 items, which the limit replaces.
+   */
+  const whenAndLimitRows: [string, z.ZodType, string[]][] = [
+    [
+      "a list limit of Infinity with its own when",
+      listOf().max(Infinity, withWhen(never)),
+      [whenReason, listLimit(".max()", "Infinity")],
+    ],
+    [
+      "a list limit too large to be exact with a falsy when",
+      listOf().max(1e21, withWhen(false)),
+      [whenReason, listLimit(".max()", "1e+21")],
+    ],
+    [
+      "a list limit just past the safe whole numbers with the when true",
+      listOf().max(2 ** 53, withWhen(true)),
+      [whenReason, listLimit(".max()", "9007199254740992")],
+    ],
+    [
+      "a text limit of Infinity with its own when",
+      z.string().max(Infinity, withWhen(never)),
+      [whenReason, textLimit(".max()", "Infinity")],
+    ],
   ];
 
   const refused: [string, z.ZodType, string[]][] = [
@@ -651,6 +825,9 @@ describe("findFieldProblems", () => {
       ["has a rule with no message of its own to show when it fails; use .refine() with a message"],
     ],
     ...whenRows,
+    ...sizeRows,
+    ...limitRows,
+    ...whenAndLimitRows,
     [
       "a choice without labels",
       z.enum(["a", "b"]),
@@ -666,6 +843,15 @@ describe("findFieldProblems", () => {
     for (const problem of expected) expect(found).toContain(problem);
     expect(found.length).toBeGreaterThan(0);
   });
+
+  // The kind of a check is judged before its when, and a limit that cannot be
+  // used is reported once, with its check: each of these gives that reason alone.
+  it.each([...sizeRows, ...limitRows, ...whenAndLimitRows])(
+    "gives exactly the true reasons for %s",
+    (_name, schema, expected) => {
+      expect(problemsFor(schema)).toEqual(expected);
+    },
+  );
 
   it.each([
     [
@@ -706,6 +892,17 @@ describe("findFieldProblems", () => {
           }),
         )
         .max(100),
+    ],
+    ["text with the largest limit that is a safe whole number", z.string().max(2 ** 53 - 1)],
+    ["text with a limit of nothing", z.string().max(0)],
+    ["text with a whole-number minimum and fixed length", z.string().min(0).length(3)],
+    [
+      "a list with whole-number limits",
+      z
+        .array(field(z.boolean(), { label: "I", help: "I.", start: false }))
+        .min(0)
+        .max(100)
+        .length(2),
     ],
     ["a bare web address", webAddressSchema],
     ["a bare email address", emailAddressSchema],
@@ -784,6 +981,7 @@ describe("findFieldProblems", () => {
       "is not a group of fields",
       "has a field under a symbol key",
       "has a check with a when option that is not Zod's own",
+      "has a limit in",
     ]) {
       expect(
         [...reasons].some((reason) => reason.startsWith(start)),
@@ -872,8 +1070,14 @@ describe("findFieldProblems", () => {
     // On a list's limit Zod replaces null with its own when, as if none were given.
     const list = z.array(field(z.boolean(), { label: "I", help: "I.", start: false }));
     expect(problemsFor(list.max(3, withWhen(null)))).toEqual([]);
-    // Any other falsy when there is called, and reading a long list fails.
-    expect(() => list.max(3, withWhen(false)).safeParse([true, true, true, true])).toThrow();
+    // Any other falsy when there is called, and reading a long list fails: on a
+    // leading .max() or .length(), but not on a .min(), which is refused all the same.
+    const four = [true, true, true, true];
+    expect(() => list.max(3, withWhen(false)).safeParse(four)).toThrow();
+    expect(() => list.length(3, withWhen(false)).safeParse(four)).toThrow();
+    expect(() => list.max(5).length(2, withWhen(false)).safeParse([true, true, true])).toThrow();
+    expect(list.max(3).min(1, withWhen(false)).safeParse([]).success).toBe(false);
+    expect(problemsFor(list.max(3).min(1, withWhen(false)))).toEqual([whenReason]);
   });
 
   it("refuses a custom text format, even one named after .regex()", () => {
