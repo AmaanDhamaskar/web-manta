@@ -58,10 +58,16 @@ export interface StoreFs {
   truncate(path: string, size: number): Promise<void>;
   /**
    * Flushes a folder's entries (a rename or a new file in it) to the disk.
-   * Best effort: it may resolve where flushing a folder is unsupported, and a
-   * rejection is treated by the store as a less certain survival of a power
-   * cut, never as a failed change, creation or delete, except while a damaged
-   * history is set aside (docs/architecture.md, "State and persistence").
+   * It may resolve where flushing a folder is unsupported (`nodeStoreFs` does,
+   * on Windows). After a rename that has happened, the store treats a
+   * rejection as a less certain survival of a power cut, never as a failed
+   * change, creation or delete. Where the flush comes before the step that
+   * depends on it, a rejection fails that step: a new project's working folder
+   * before it is renamed into place (the creation fails), the project's folder
+   * between moving a damaged history aside and writing a site that follows
+   * nothing (the opening fails), and a picture's folder (and the project's,
+   * after making it) before the line that refers to the picture is logged (the
+   * picture isn't added). See docs/architecture.md, "State and persistence".
    */
   syncDir(path: string): Promise<void>;
   /** Removes a file, if it is there. */

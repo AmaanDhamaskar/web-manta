@@ -241,8 +241,11 @@ export {
 export type {
   ChangeInput,
   ChangeResult,
+  NewPicture,
   NewProject,
   NewVersion,
+  PictureAdded,
+  PictureFile,
   ProjectId,
   ProjectRecord,
   ProjectStore,

@@ -9,10 +9,17 @@
 // as they are and drops `detail`, which is for the server's log only. None of
 // them rejects or throws for a missing or damaged project.
 //
+// Pictures (M1-T12): `addPicture` adds one from its bytes, as a transaction with
+// an `addAsset` operation committed like any other change; `readPicture` reads a
+// picture's file back by its hash; `createProjectFromVersion` starts a new
+// project from a saved version, bringing its pictures' files across. A change
+// cannot put a picture in `site.assets` any other way: `applyTransaction`
+// refuses an `addAsset` operation (undo, redo and bringing back a version add
+// back only pictures the project has had). `createProject` takes the site it is
+// given as it is, and brings no files: it is for a new, empty site (and the
+// tests' fixtures); a version's site starts with `createProjectFromVersion`.
+//
 // Room left on purpose, so that later tasks add members without changing these:
-// - M1-T12 adds pictures: a method that adds a picture from its bytes (a
-//   transaction with an `addAsset` operation, committed like any other change)
-//   and one that reads a picture's file by its hash.
 // - M3 adds AI runs: a method that opens a transaction on the project's current
 //   site (`openTransaction`), which the harness adds operations to outside the
 //   store (`addOperation`), and methods that close or stop it
@@ -32,6 +39,7 @@ import {
   type Version,
 } from "./history/schema";
 import { transactionIdSchema, type VersionId } from "./ids";
+import type { Asset, AssetType } from "./schema/asset";
 import type { Result } from "./schema/result";
 import { siteSchema, type Site } from "./schema/site";
 
@@ -121,7 +129,7 @@ export type StoreErrorCode =
   | "damaged-project"
   /** A saved version cannot be read as one. */
   | "damaged-version"
-  /** Something saved, or a change to save, is larger than the store's limit for it. */
+  /** Something saved, a change to save or a picture to add (in bytes or in pixels) is larger than the store's limit for it. */
   | "too-large"
   /** Saved by a newer builder than this one: refused, never downgraded. */
   | "newer-format"
@@ -129,6 +137,16 @@ export type StoreErrorCode =
   | "history-full"
   /** The history refused the change: `transaction` is its error, passed on whole. */
   | "refused"
+  /** No picture with that hash is in the project's site or its history, or the text is not a hash. */
+  | "unknown-picture"
+  /** Not a picture, or a picture in a format the store does not take (decided from its bytes). */
+  | "unsupported-picture"
+  /**
+   * A picture being added is damaged or cut short; or the copy kept of a
+   * picture the site has is missing or damaged (reading it, or starting a new
+   * project from a version that has it).
+   */
+  | "damaged-picture"
   /** Reading or writing the store's storage failed. */
   | "storage-failed"
   /** Something unexpected in the builder. */
@@ -241,6 +259,32 @@ export interface RestoreInput {
   final?: true;
 }
 
+/**
+ * A picture to add: its bytes exactly as uploaded, and the name the person's
+ * file had (shown to them; tidied to fit, never used to decide anything). The
+ * store checks `bytes.byteLength` against its limit before anything else and
+ * never copies the bytes; a caller reading a request body checks the size too,
+ * before and while reading it, so the picture is never held twice.
+ */
+export interface NewPicture {
+  bytes: Uint8Array;
+  name: string;
+}
+
+/** A picture added: the change, as for any other, and the picture as the site now holds it. */
+export interface PictureAdded extends ChangeResult {
+  asset: Asset;
+}
+
+/** A picture's file, read back: byte for byte what was uploaded, and the type decided from it then. */
+export interface PictureFile {
+  hash: string;
+  type: AssetType;
+  /** The size of `data`, in bytes. */
+  bytes: number;
+  data: Uint8Array;
+}
+
 // ---------------------------------------------------------------------------
 // The interface
 // ---------------------------------------------------------------------------
@@ -256,13 +300,31 @@ export interface ProjectStore {
    * site (listed as damaged only when that fails too).
    */
   listProjects(): Promise<Result<ProjectSummary[], StoreError>>;
-  /** A new project holding `site`, with an empty history. */
+  /**
+   * A new project holding `site`, with an empty history. No picture files come
+   * with it: a site whose pictures should come along (a saved version's) is
+   * started with `createProjectFromVersion`.
+   */
   createProject(input: NewProject): Promise<Result<ProjectView, StoreError>>;
+  /**
+   * A new project holding a saved version's site, with an empty history, and
+   * a copy of the file of every picture that site has. Refused, with nothing
+   * made, when one of those files is missing or damaged. Works on a project
+   * whose site is damaged.
+   */
+  createProjectFromVersion(
+    projectId: string,
+    versionId: string,
+  ): Promise<Result<ProjectView, StoreError>>;
   /** A project as it is now: brought forward after an unfinished write, or migrated, as needed. */
   readProject(projectId: string): Promise<Result<ProjectView, StoreError>>;
   /** Takes the project out of the list. The file store keeps it in a trash folder; nothing is destroyed. */
   deleteProject(projectId: string): Promise<Result<{ id: ProjectId }, StoreError>>;
-  /** Applies a change (`applyTransaction`) and records it; on a refusal nothing is written. */
+  /**
+   * Applies a change (`applyTransaction`) and records it; on a refusal nothing
+   * is written. A change that adds a picture (`addAsset`) is refused: pictures
+   * come in through `addPicture` only.
+   */
   applyTransaction(
     projectId: string,
     change: ChangeInput,
@@ -285,4 +347,21 @@ export interface ProjectStore {
     versionId: string,
     input?: RestoreInput,
   ): Promise<Result<ChangeResult, StoreError>>;
+  /**
+   * Adds a picture from its bytes: its type and size are read from its
+   * content, its file is stored once per hash, and then a transaction with one
+   * `addAsset` operation is recorded like any other change (undo takes the
+   * picture out of the site; its file stays). Refused, writing nothing, when it
+   * is not a picture the store takes, is damaged or cut short, or is over a
+   * limit in bytes or in pixels.
+   */
+  addPicture(projectId: string, input: NewPicture): Promise<Result<PictureAdded, StoreError>>;
+  /**
+   * A picture's file, by its hash: one of the pictures in the project's site
+   * or in its history's operations (so also one taken out, which undo or redo
+   * can bring back). The file's place is worked out from the picture the
+   * project holds, never from the text given. A picture whose file is missing
+   * or not what was uploaded is `damaged-picture`.
+   */
+  readPicture(projectId: string, hash: string): Promise<Result<PictureFile, StoreError>>;
 }

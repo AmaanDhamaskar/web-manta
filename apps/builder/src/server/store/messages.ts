@@ -46,7 +46,38 @@ export const messages = {
     "A new site couldn't be made, because the builder couldn't write to where it keeps your sites. Try again in a moment.",
   fault:
     "Something went wrong in the builder, not anything you did. Nothing was changed. Try again.",
+  notAPicture:
+    "This couldn't be added, because it isn't a picture the builder can use. Nothing was changed. Choose a photo or picture saved as JPEG, PNG, WebP or GIF.",
+  pictureDrawing:
+    "This picture couldn't be added, because it's a drawing saved as SVG, which the builder can't use. Nothing was changed. Save it as a PNG picture, then add it again.",
+  pictureOtherFormat:
+    "This picture couldn't be added, because it's saved in a format the builder can't use. Nothing was changed. Save it as JPEG or PNG, then add it again.",
+  pictureJpegKind:
+    "This picture couldn't be added, because it's a JPEG saved in a way the builder doesn't accept. Nothing was changed. Save it again as an ordinary JPEG, or as a PNG, then add it again.",
+  pictureDamaged:
+    "This picture couldn't be added, because it's damaged or wasn't copied in full. Nothing was changed. Check that it opens on your computer, then add it again.",
+  unknownPicture:
+    "This picture couldn't be found in this site. It may have been removed. Reload the page to see your site as it's saved.",
+  pictureLost:
+    "This picture couldn't be shown, because the copy the builder keeps of it is missing or damaged. Your site hasn't changed. Add the picture again from your computer.",
+  versionPictureLost:
+    "A new site couldn't be made from this version, because the copy the builder keeps of a picture in it is missing or damaged. Nothing was changed. Choose another version.",
 } as const;
+
+const wholeNumber = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const oneDecimal = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+
+/** A picture over the store's limit in bytes, said in megabytes as people know them from their computers. */
+export function pictureTooBig(limit: number): string {
+  const megabytes = oneDecimal.format(limit / (1024 * 1024));
+  return `This picture is too big to add: a picture can be up to ${megabytes} MB. Nothing was changed. Save a smaller copy of it, then add it again.`;
+}
+
+/** A picture over the store's limit in pixels: on one side, or in all. */
+export function pictureTooManyPixels(side: number, pixels: number): string {
+  const millions = oneDecimal.format(pixels / 1_000_000);
+  return `This picture has too many pixels to add: a picture can be up to ${wholeNumber.format(side)} pixels wide or tall, and ${millions} million pixels in all. Nothing was changed. Save a smaller copy of it, then add it again.`;
+}
 
 export const notices = {
   changeSetAside: {

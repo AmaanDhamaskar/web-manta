@@ -4,14 +4,19 @@
 // description never written over unless it was read and found wrong, the
 // working folders cleared, the flushes after a rename treated as best effort,
 // and anything that is not a regular file refused without waiting.
-import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { type ChangeInput, type Transaction } from "@builder/site-model";
-import { bakerySite, minimalSite } from "@builder/site-model/fixtures";
+import { seededRandom, type ChangeInput, type Transaction } from "@builder/site-model";
+import { bakerySite, minimalSite, testRegistry } from "@builder/site-model/fixtures";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createStoreMemory, maxCachedProjects } from "./file-store";
+import {
+  createFileProjectStore,
+  createStoreMemory,
+  maxCachedProjects,
+  type StoreMemory,
+} from "./file-store";
 import { nodeStoreFs, type StoreFs } from "./fs-seam";
 import { messages, notices } from "./messages";
 import {
@@ -23,6 +28,7 @@ import {
   makeTempDir,
   recordingFs,
   removeDir,
+  steppingClock,
   unblockFifos,
   value,
   withinTime,
@@ -69,7 +75,7 @@ async function damageFirstLine(dir: string): Promise<void> {
 
 /** Node's file system, with `step` failing (once, or every time) for paths ending in `suffix`. */
 function failingFs(
-  step: "stat" | "readLimited" | "writeNew" | "rename" | "removeFile" | "syncDir",
+  step: "stat" | "readLimited" | "writeNew" | "rename" | "removeFile" | "syncDir" | "append",
   suffix: string,
   options: { once?: boolean; code?: string; skip?: number } = {},
 ): StoreFs {
@@ -360,7 +366,7 @@ describe("anything that is not a regular file is refused without waiting (point 
     ]);
     expect(value(await withinTime(makeStore(dataDir).readProject(id))).site.name).toBe("B");
     expect(value(await withinTime(store.applyTransaction(id, rename("C")))).site.name).toBe("C");
-    expect(await readdir(dir)).toContain("project.json");
+    expect((await lstat(path.join(dir, "project.json"))).isFIFO()).toBe(true);
   });
 
   it("a pipe in place of the site or the log: the list says so at once, and the others are listed", async () => {
@@ -731,5 +737,97 @@ describe("a description that can't be written back (point 12)", () => {
     value(await store.listProjects());
     // What docs/architecture.md says a data folder like this costs.
     expect(logReads).toBe(ids.length);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe("what M1-T14's review left (M1-T12)", () => {
+  it.each([
+    ["a change set aside", tearLastLine, "history.set-aside.untold", notices.changeSetAside],
+    ["a history reset", damageFirstLine, "history.reset.untold", notices.historyReset],
+  ] as const)(
+    "%s: a marker that can't be written stops the opening, and the next opening tells (point 1)",
+    async (_, damage, marker, notice) => {
+      const { id, dir } = await projectWithTwoChanges();
+      await damage(dir);
+      const failing = makeStore(dataDir, { fs: failingFs("append", marker, { once: true }) });
+      expect(errorOf(await failing.readProject(id))).toMatchObject({
+        code: "storage-failed",
+        message: messages.openWriteFailed,
+      });
+      // The step the marker stands for didn't happen either.
+      expect(await markers(dir)).toEqual([]);
+      expect((await readdir(dir)).filter((name) => name.startsWith("history.damaged-"))).toEqual(
+        [],
+      );
+      expect(await readdir(dir)).not.toContain("history.set-aside.jsonl");
+
+      expect(value(await makeStore(dataDir).readProject(id))).toMatchObject({
+        site: { name: "B" },
+        notices: [notice],
+      });
+      expect(value(await makeStore(dataDir).readProject(id)).notices).toEqual([]);
+    },
+  );
+
+  it("a reset whose flush of the project's folder fails stops the opening, and the next opening tells (point 3)", async () => {
+    const { id, dir } = await projectWithTwoChanges();
+    await damageFirstLine(dir);
+    const failing = makeStore(dataDir, { fs: failingFs("syncDir", id) });
+    expect(errorOf(await failing.readProject(id))).toMatchObject({
+      code: "storage-failed",
+      message: messages.openWriteFailed,
+    });
+    expect(value(await makeStore(dataDir).readProject(id))).toMatchObject({
+      site: { name: "B" },
+      cursor: {},
+      notices: [notices.historyReset],
+    });
+  });
+
+  it("completes the process's memory left by an earlier version of the store (point 5)", async () => {
+    const key = Symbol.for("@builder/app/project-store-memory");
+    const holder = globalThis as unknown as Record<symbol, Map<string, unknown> | undefined>;
+    const all = (holder[key] ??= new Map<string, unknown>());
+    // As M1-T04 made it: no set of projects being made.
+    const old = { queues: new Map(), projects: new Map(), versions: new Map() };
+    all.set(path.resolve(dataDir), old);
+    try {
+      // No memory given: the process's own for the folder.
+      const store = createFileProjectStore({
+        dataDir,
+        registry: testRegistry,
+        now: steppingClock(),
+        random: seededRandom(41),
+      });
+      const made = value(await store.createProject({ site: minimalSite }));
+      expect(value(await store.readProject(made.id)).site).toEqual(minimalSite);
+      // The memory found is the one used, completed: the projects read are in it.
+      expect((old as unknown as StoreMemory).creating).toBeInstanceOf(Set);
+      expect(old.projects.has(made.id)).toBe(true);
+    } finally {
+      all.delete(path.resolve(dataDir));
+    }
+  });
+
+  it("rebuilds a description read again and found wrong with the time the opening gave it (point 7)", async () => {
+    const { id, dir } = await projectWithTwoChanges();
+    const second = (await logLines(dir))[1] as Transaction;
+    await damageFirstLine(dir);
+    await rm(path.join(dir, "project.json"));
+    // The first read fails (unread: served rebuilt, not written); the next finds it missing (wrong).
+    const store = makeStore(dataDir, {
+      fs: failingFs("readLimited", "project.json", { once: true }),
+    });
+    const opened = value(await store.readProject(id));
+    expect(opened).toMatchObject({ createdAt: second.at, notices: [notices.historyReset] });
+    expect(await readdir(dir)).not.toContain("project.json");
+
+    const again = value(await store.readProject(id));
+    expect(again.createdAt).toBe(second.at);
+    expect(JSON.parse(await readFile(path.join(dir, "project.json"), "utf8"))).toMatchObject({
+      createdAt: second.at,
+    });
   });
 });
