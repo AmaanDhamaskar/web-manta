@@ -278,25 +278,20 @@ Accept:
 - No test writes outside its temporary directory; the repository has no `.data` after `npm run verify`.
 Not here: pictures (M1-T12); HTTP (M1-T13); AI runs (M3); any UI.
 
-### M1-T12 · Pictures in the store
-Owns: `apps/builder/src/server/store/assets/**`, `apps/builder/src/server/images/**`, `apps/builder/src/server/store/file-store.ts` and `apps/builder/src/server/store/index.ts` (the picture methods, and the five points from M1-T04's review below) with the test files beside them, `apps/builder/src/server/store/fs-seam.ts`, `apps/builder/src/server/store/messages.ts`, `packages/site-model/src/store.ts` (the picture methods and the comments named below), `docs/site-model.md` ("What M1-T04 stores"), `packages/site-model/src/store.ts` (the picture methods only), `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (a dependency, if one is chosen), `package-lock.json`, `docs/architecture.md` (State and persistence: assets), `docs/decisions.md` (entries)
+### M1-T14 · Store hardening (the small points M1-T04's reviews left)
+Owns: `apps/builder/src/server/store/file-store.ts`, `apps/builder/src/server/store/fs-seam.ts`, `apps/builder/src/server/store/messages.ts`, `apps/builder/src/server/store/index.ts`, the test files beside them, `packages/site-model/src/store.ts` (comments only), `docs/architecture.md` (State and persistence), `docs/site-model.md` ("What M1-T04 stores"), `docs/decisions.md` (entries)
 Depends on: M1-T04
 Parallel: no
-Read first: `docs/site-model.md` (the `Asset` shape, `addAsset` and `removeAsset` under Operations); `apps/builder/src/server/store/` as M1-T04 left it; the `docs/decisions.md` entry for M1-T04
-Goal: An uploaded picture is checked, stored once, and enters the site through an operation like everything else.
-Deliver:
-- Store methods to add a picture from bytes and to read a picture's file. Adding is a transaction with an `addAsset` operation (undo removes the asset from the site); nothing reaches `site.assets` by another route.
-- The picture's type is decided from its content, never from a name or a declared type: decide and document which types v0 accepts (at least PNG, JPEG, WebP and GIF; say what happens with SVG and why), and refuse everything else in plain words.
-- Width and height are read from the file's header by a small reader in the app, or by a pinned dependency there; not in `site-model`. A file whose header lies or is cut short is refused.
-- The hash is computed in the app's store. A file is stored once per hash under `assets/`, written atomically, and is not deleted while any asset in the site, in a saved version, or reachable by undo still uses it (decide and document when, if ever, v0 deletes a file).
-- A limit on a picture's size in bytes and in pixels, applied before the whole file is held twice in memory.
-- **Five small points from M1-T04's first review** (the reviewer's words, shortened; each code change needs a test that fails without it):
+Read first: `apps/builder/src/server/store/` in full; `docs/architecture.md` (State and persistence); the `docs/decisions.md` entries for M1-T04
+Goal: Close what two reviews of the file store left, before pictures and routes are built on it. No new feature.
+Deliver (each code change needs a test that fails without it):
+- **From M1-T04's first review** (the reviewer's words, shortened):
   1. `file-store.ts`: notices about a change set aside or a history reset are lost if loading fails after the recovery step but before returning (the final stat, or the site write after a set-aside); the next opening finds a clean log, so the person is never told. Tell from the state on disk (a side file or damaged file newer than the last telling), or keep the notices in memory until they have been returned once.
-  2. `file-store.ts`: a create stopped part-way leaves a folder in `tmp/` for good; nothing clears it. Clear old `tmp/` entries on start or on the next create; the stray temporary files the store already clears on opening must also cover `assets/`.
+  2. `file-store.ts`: a create stopped part-way leaves a folder in `tmp/` for good; nothing clears it. Clear old `tmp/` entries on start or on the next create; (M1-T12 extends this to `assets/`.)
   3. Creating `projects/`, `trash/` and `tmp/` for the first time is not followed by a flush of the data folder; add it.
   4. The store's process memory is shared across stores on one folder even when their limits, migrations or registry differ (only tests build stores like this). Key the memory by what differs, or refuse the second store plainly, or document it; decide.
   5. The cache checks only `history.jsonl` for changes behind the store's back; a `site.json` replaced from a backup is served stale and overwritten by the next change. v0 assumes no outside writer: document it under State and persistence, or check `site.json` too if that is cheap.
-- **Eight more from M1-T04's second review** (approved with minors; the reviewer's words, shortened; the first is the one that matters):
+- **From M1-T04's second review** (approved with minors; the reviewer's words, shortened; point 6 is the one that matters):
   6. `file-store.ts` (rebuilding `project.json`): one read error (EIO, EMFILE, EACCES) on a good `project.json` counts as "unreadable", so the record is rebuilt and written over the good file; `createdAt` moves to the first log line's time, or to now when the history is empty or was reset. A newer builder's record is overwritten the same way, and whenever it is over 64 KiB, against the document's "One from a newer builder is refused, not overwritten". Only the creation time is lost today because settings are always `{}`; it becomes a major the day settings hold real data. Fix: on a read error or an over-limit file, serve the rebuilt record from memory and do not write it; write back only a file that was read and found missing, not JSON, the wrong shape, or naming another project.
   7. Listing now opens, and recovers, a project whose record cannot be read, and the change-set-aside or history-reset notice is then held only in memory: a restart between listing and opening loses it. The fix for point 1 above ("tell from the state on disk") must cover this path too.
   8. `messages.ts`: the list says "This site couldn't be read just now… Try again in a moment" for conditions that never pass (a folder in place of `site.json`, permissions, a read-only disk). Add what to do when it keeps happening.
@@ -306,6 +301,27 @@ Deliver:
   12. When the rebuilt record cannot be written back (a folder in its place, a read-only disk): every listing reopens all such projects once there are more than eight; `createdAt` changes at every restart for an empty or reset history; after a rename the cached record keeps the old name. Make the three consistent, or document them as what a read-only data folder costs.
   13. `fs-seam.ts`: a FIFO in place of `project.json`, or of any file the store reads, makes `listProjects` hang for good. Open without blocking and refuse anything that is not a regular file.
 - Say in `docs/architecture.md` what survives a power cut and what may not (from the same review): where flushing a folder works (Linux), a change, a saved version, a new site and a delete are durable before the answer; where it is not supported, changes survive through the flushed log line, except the first change after a history reset, and a confirmed version or new site can vanish and a delete can come back.
+Accept:
+- Each of points 1 to 13 is closed as its text says, or decided otherwise with the reason in `docs/decisions.md`; each code change has a test that fails without it.
+- Point 6: after a read of a good `project.json` fails once, the file on disk is byte-identical and the project is served; a record from a newer builder, or one over its limit, is never written over; tested.
+- A file that is not a regular file in place of any file the store reads (a FIFO, a folder, a socket) is refused without waiting; tested with a FIFO and a time limit.
+- The crash walks of M1-T04's reviewers (in the scratch directories named in the brief) are rerun: nothing confirmed is lost, and "notice lost after a failed open" no longer fails.
+- Every test of M1-T04 still passes, changed only where this task changes expected words.
+- `docs/architecture.md` says what survives a power cut and what may not.
+Not here: pictures (M1-T12); HTTP (M1-T13); keeping the readable lines after a damaged history line (recorded as "revisit"); emptying or restoring from the trash.
+
+### M1-T12 · Pictures in the store
+Owns: `apps/builder/src/server/store/assets/**`, `apps/builder/src/server/images/**`, `apps/builder/src/server/store/file-store.ts`, `apps/builder/src/server/store/index.ts` and `apps/builder/src/server/store/messages.ts` (the picture methods and their messages only) with the test files beside them, `apps/builder/src/server/store/fs-seam.ts` (only if pictures need a call it lacks), `packages/site-model/src/store.ts` (the picture methods only), `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (a dependency, if one is chosen), `package-lock.json`, `docs/architecture.md` (State and persistence: assets), `docs/decisions.md` (entries)
+Depends on: M1-T14
+Parallel: no
+Read first: `docs/site-model.md` (the `Asset` shape, `addAsset` and `removeAsset` under Operations); `apps/builder/src/server/store/` as M1-T04 left it; the `docs/decisions.md` entry for M1-T04
+Goal: An uploaded picture is checked, stored once, and enters the site through an operation like everything else.
+Deliver:
+- Store methods to add a picture from bytes and to read a picture's file. Adding is a transaction with an `addAsset` operation (undo removes the asset from the site); nothing reaches `site.assets` by another route.
+- The picture's type is decided from its content, never from a name or a declared type: decide and document which types v0 accepts (at least PNG, JPEG, WebP and GIF; say what happens with SVG and why), and refuse everything else in plain words.
+- Width and height are read from the file's header by a small reader in the app, or by a pinned dependency there; not in `site-model`. A file whose header lies or is cut short is refused.
+- The hash is computed in the app's store. A file is stored once per hash under `assets/`, written atomically, and is not deleted while any asset in the site, in a saved version, or reachable by undo still uses it (decide and document when, if ever, v0 deletes a file).
+- A limit on a picture's size in bytes and in pixels, applied before the whole file is held twice in memory.
 Accept:
 - Tests against a temporary data directory: each accepted type is stored with the right type, width, height and hash; the same bytes uploaded twice give one file and two assets (or one: decide and test); a non-image, an image with a false extension, a cut-short file, an oversized file and a file with enormous declared dimensions are each refused with a clear message, and nothing is written.
 - Adding a picture, undoing it and redoing it leaves the site and the files as the document says; the file is still there after the undo.
