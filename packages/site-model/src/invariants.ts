@@ -6,6 +6,7 @@
 // "What `applyOp` refuses, and what it leaves to the invariants"); the full check
 // checks all of it, because a site also arrives from disk.
 
+import { isFactId, isPageId } from "./ids";
 import type { OpErrorNode } from "./ops/errors";
 import { capitalised, pageName, slotName } from "./ops/locate";
 import { validateSection, type BlockRegistry, type SectionError } from "./registry";
@@ -229,6 +230,170 @@ class Namer {
 }
 
 /**
+ * The part an operation naming an id reaches, on a damaged site that uses the id
+ * more than once: the first in the order the site lists them (sections: the
+ * header, the footer, then each page's from top to bottom; pages: the menu's
+ * order; details to check: their list's order). Advice for a problem in a later
+ * copy would reach the first copy instead, so such a problem says it can't be
+ * changed yet, and names the steps that tell the copies apart: one at a time,
+ * since each step reaches the first copy left, and with three or more copies a
+ * later one is reached only once every copy before it is gone or replaced.
+ */
+class FirstCopies {
+  private readonly sections = new Map<string, SectionSlot[]>();
+  private readonly pages = new Map<string, number[]>();
+  private readonly facts = new Map<string, number[]>();
+
+  constructor(
+    private readonly site: Site,
+    slots: readonly SectionSlot[],
+  ) {
+    const add = <T>(map: Map<string, T[]>, id: string, item: T) => {
+      const list = map.get(id);
+      if (list === undefined) map.set(id, [item]);
+      else list.push(item);
+    };
+    for (const slot of slots) add(this.sections, slot.section.id, slot);
+    site.pages.forEach((page, index) => add(this.pages, page.id, index));
+    site.unconfirmed.forEach((fact, index) => add(this.facts, fact.id, index));
+  }
+
+  /** The sections with `id`, in the order the site lists them. */
+  sectionsWith(id: string): readonly SectionSlot[] {
+    return this.sections.get(id) ?? [];
+  }
+
+  /** The pages with `id`, as positions in the menu. */
+  pagesWith(id: string): readonly number[] {
+    return this.pages.get(id) ?? [];
+  }
+
+  /** The sections using `slot`'s id before it, in order: empty for the first, which an operation naming the id reaches. */
+  sectionsBefore(slot: SectionSlot): SectionSlot[] {
+    const list = this.sectionsWith(slot.section.id);
+    const at = list.indexOf(slot);
+    return at <= 0 ? [] : list.slice(0, at);
+  }
+
+  /** The pages using the id of the page at `index` before it in the menu. */
+  pagesBefore(index: number): number[] {
+    const page = this.site.pages[index];
+    const list = page === undefined ? [] : this.pagesWith(page.id);
+    const at = list.indexOf(index);
+    return at <= 0 ? [] : list.slice(0, at);
+  }
+
+  /** The details to check using the id of the detail at `index` before it in the list. */
+  factsBefore(index: number): number[] {
+    const fact = this.site.unconfirmed[index];
+    const list = fact === undefined ? [] : (this.facts.get(fact.id) ?? []);
+    const at = list.indexOf(index);
+    return at <= 0 ? [] : list.slice(0, at);
+  }
+
+  /**
+   * How removing the first page with `id` leaves the home page: kept (another
+   * page has the empty address), or only to be kept by making another page the
+   * home page in the same change, which, when every page uses the id, can only
+   * be the next copy (an operation naming the id reaches it once the first is
+   * gone).
+   */
+  homeAfterRemoving(id: string): "kept" | "another page" | "the next copy" {
+    const first = this.pagesWith(id)[0];
+    const page = first === undefined ? undefined : this.site.pages[first];
+    if (page?.slug !== "") return "kept";
+    if (this.site.pages.some((other, index) => index !== first && other.slug === "")) return "kept";
+    return this.site.pages.every((other) => other.id === id) ? "the next copy" : "another page";
+  }
+
+  /**
+   * The steps that tell the page at `index` apart from the pages before it with
+   * its id, one at a time, each true when it comes: removing the first copy left
+   * (an operation naming the id reaches it), and, when that one is then the only
+   * home page, making another page the home page in the same change. When every
+   * page uses the id, that can only be the next copy, which the same id reaches
+   * once the first is gone, so it is named; otherwise a page that is not one of
+   * the copies is asked for, so the copies after it stay what they were.
+   */
+  pageSteps(index: number): { page: number; home?: number | "another" }[] {
+    const earlier = this.pagesBefore(index);
+    const page = this.site.pages[index];
+    if (page === undefined) return [];
+    const copies = this.pagesWith(page.id);
+    const every = this.site.pages.every((other) => other.id === page.id);
+    const homes = new Set<number>();
+    this.site.pages.forEach((other, at) => {
+      if (other.slug === "") homes.add(at);
+    });
+    return earlier.map((removed, step) => {
+      const wasHome = homes.delete(removed);
+      if (!wasHome || homes.size > 0) return { page: removed };
+      // A page that is not a copy: no copy after it can be the only home page
+      // then (one that was a home page would have kept this removal plain).
+      if (!every) return { page: removed, home: "another" };
+      const next = copies[step + 1] ?? index;
+      homes.add(next);
+      return { page: removed, home: next };
+    });
+  }
+}
+
+/**
+ * Why a copy can't be changed yet, and what comes first, for the copies before
+ * it (`names`, in order, with the step for each): with one, "…apart from X, and
+ * a change meant for it would reach that one instead. Remove that one first";
+ * with more, every one of them is named, and the steps come one at a time.
+ * `noun` names them in the plural ("sections"); `reach` is what a change does
+ * ("a change meant for it would reach", "clearing it would clear"). The result
+ * ends before the full stop of the step's sentence, so a caller adds what to do
+ * then.
+ */
+function beforeWords(
+  it: string,
+  noun: string,
+  reach: string,
+  earlier: readonly { name: string; step: string; one: string }[],
+): string {
+  const [only] = earlier;
+  if (earlier.length === 1 && only !== undefined) {
+    return `the builder can't tell ${it} apart from ${only.name}, and ${reach} that one instead. ${capitalised(only.one)}`;
+  }
+  const shown = earlier.slice(0, namedInMessage);
+  const steps = shown.map((entry) => entry.step).join(", then ");
+  const rest = earlier.length > shown.length ? ", then the rest the same way" : "";
+  return `the builder can't tell ${it} apart from the ${earlier.length} ${noun} before it that are marked as the same thing, ${listed(earlier.map((entry) => entry.name))}, and ${reach} the first of them instead. Tell them apart first, one at a time: ${steps}${rest}`;
+}
+
+/** The copies of a section before a later one, each with its step: a page section is removed, the header or footer replaced. */
+function sectionsBeforeWords(it: string, earlier: readonly SectionSlot[], namer: Namer): string {
+  const removes = earlier.some((slot) => slot.placement === "page");
+  const words = beforeWords(
+    it,
+    "sections",
+    "a change meant for it would reach",
+    earlier.map((slot) => {
+      const name = namer.section(slot);
+      return slot.placement === "page"
+        ? {
+            name,
+            step: `remove ${name}`,
+            one: "remove that one first (you can add it again afterwards)",
+          }
+        : {
+            name,
+            step: `replace ${name} with a new one`,
+            one: "replace that one with a new one first",
+          };
+    }),
+  );
+  return earlier.length > 1 && removes
+    ? `${words} (you can add the ones you remove again afterwards)`
+    : words;
+}
+
+/** What a page step leaves out: a removed page takes its sections, so links to them must lead elsewhere first. */
+const pageLinkWords = "Before removing a page, change any link that leads to a section on it.";
+/**
  * What a link or picture may name in a site: its pages; the sections on its
  * pages that are not also the shared header or footer (no link may lead to
  * those); and its pictures. One definition, for the check and for the check of
@@ -305,7 +470,7 @@ interface Earlier {
  * If `before` was not whole, or `after` was not made from it by operations,
  * none of this holds, and problems in unchanged parts go unreported.
  */
-function earlier(before: Site, after: Site, now: Targets): Earlier {
+function earlier(before: Site, now: Targets): Earlier {
   const pageSections = new Set<unknown>(before.pages.flatMap((page) => page.sections));
   const then = targetsOf(before);
   const targetLost =
@@ -322,7 +487,13 @@ function earlier(before: Site, after: Site, now: Targets): Earlier {
 }
 
 /** Every id used by more than one node: pages, sections (on pages and shared), pictures and details to check. */
-function idProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): InvariantProblem[] {
+function idProblems(
+  site: Site,
+  slots: readonly SectionSlot[],
+  namer: Namer,
+  copies: FirstCopies,
+  unfit: ReadonlySet<"header" | "footer">,
+): InvariantProblem[] {
   // Counted first: names and places are made only when an id is used twice.
   const counts = new Map<string, number>();
   const ids = [
@@ -338,6 +509,45 @@ function idProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): In
     const list = holders.get(id);
     if (list === undefined) holders.set(id, [{ name, at }]);
     else list.push({ name, at });
+  };
+  // What tells them apart. An operation naming the id reaches the first of them:
+  // removing reaches the header or footer when one of them has the id, which is
+  // never removed, so it is replaced; removing the first of two pages when it is
+  // the only home page needs another page made the home page in the same change.
+  const advice = (id: string): string => {
+    if (isPageId(id)) {
+      const pages = copies.pagesWith(id);
+      switch (copies.homeAfterRemoving(id)) {
+        case "the next copy": {
+          // Once the first is gone, the id reaches the second: with three or more, it is named.
+          const second = site.pages[pages[1] ?? -1];
+          const which =
+            pages.length > 2 && second !== undefined
+              ? `${pageName(second)}, the second of them in the menu,`
+              : "the other one";
+          return `Remove one of them and, at the same time, make ${which} the home page. ${pageLinkWords}`;
+        }
+        case "another page":
+          // With three or more, a copy picked as "another page" would not be
+          // reached: the id reaches the second once the first is gone.
+          return `Remove one of them and, at the same time, make ${pages.length > 2 ? "a page that isn't one of these" : "another page"} the home page. ${pageLinkWords}`;
+        default:
+          return `Remove one of them and add it again. ${pageLinkWords}`;
+      }
+    }
+    if (isFactId(id)) return "Clear one of them from your details to check.";
+    // The header and footer are replaced by their place, not reached by id, so
+    // either tells the copies apart: the first of them that does not fit (the
+    // one that does not when exactly one of them does not, the header when
+    // both), otherwise the first.
+    const shared = copies
+      .sectionsWith(id)
+      .flatMap((slot) => (slot.placement === "page" ? [] : [slot.placement]));
+    const [first] = shared;
+    if (first !== undefined) {
+      return `Replace ${slotName(shared.find((placement) => unfit.has(placement)) ?? first)} with a new one.`;
+    }
+    return "Remove one of them and add it again.";
   };
   site.pages.forEach((page, index) => {
     hold(
@@ -368,12 +578,12 @@ function idProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): In
     );
   });
   const problems: InvariantProblem[] = [];
-  for (const list of holders.values()) {
+  for (const [id, list] of holders) {
     if (list.length < 2) continue;
     problems.push(
       problem(
         "id-taken",
-        `${capitalised(listed(list.map((entry) => entry.name())))} are marked as the same thing inside the builder, so it can't tell them apart. Remove one of them and add it again.`,
+        `${capitalised(listed(list.map((entry) => entry.name())))} are marked as the same thing inside the builder, so it can't tell them apart. ${advice(id)}`,
         list.map((entry) => entry.at()),
       ),
     );
@@ -381,8 +591,49 @@ function idProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): In
   return problems;
 }
 
+/**
+ * The sentences for pages in a list that are not the first to use their id: an
+ * operation naming the id reaches the first, so each can't be changed yet, and
+ * the step that tells them apart comes first. Empty when there are none.
+ */
+function laterPageWords(site: Site, indices: readonly number[], copies: FirstCopies): string[] {
+  const later = indices.filter((index) => copies.pagesBefore(index).length > 0);
+  const words = later.slice(0, namedInMessage).map((index) => {
+    const page = site.pages[index] as Page;
+    const steps = copies.pageSteps(index).map(({ page: removed, home }) => {
+      const name = pageName(site.pages[removed] as Page);
+      const made =
+        home === undefined
+          ? undefined
+          : home === "another"
+            ? "a page that isn't one of these"
+            : home === index
+              ? "this one"
+              : pageName(site.pages[home] as Page);
+      // With only one copy before it and only two copies, any other page may be
+      // the home page, this one too; with three or more, a later copy picked
+      // would not be reached, so a page that isn't a copy is asked for.
+      const one =
+        made === undefined
+          ? "remove that one first (you can add it again afterwards)"
+          : `remove that one and, at the same time, make ${made === "a page that isn't one of these" && copies.pagesWith(page.id).length === 2 ? "another page" : made} the home page`;
+      const step =
+        made === undefined
+          ? `remove ${name}`
+          : `remove ${name} and, at the same time, make ${made} the home page`;
+      return { name, step, one };
+    });
+    const before = beforeWords("it", "pages", "a change meant for it would reach", steps);
+    const added = steps.length > 1 ? " (you can add the pages you remove again afterwards)" : "";
+    return `${capitalised(pageName(page))}, further down the menu, can't be changed yet: ${before}${added}. ${pageLinkWords}`;
+  });
+  const more = later.length - words.length;
+  if (more > 0) words.push(`The same goes for ${more} more of them.`);
+  return words;
+}
+
 /** Exactly one page has the empty address, and no two pages share an address. */
-function addressProblems(site: Site): InvariantProblem[] {
+function addressProblems(site: Site, copies: FirstCopies): InvariantProblem[] {
   const bySlug = new Map<string, number[]>();
   site.pages.forEach((page, index) => {
     const list = bySlug.get(page.slug);
@@ -395,6 +646,22 @@ function addressProblems(site: Site): InvariantProblem[] {
   };
   const titles = (indices: readonly number[]) =>
     listed(indices.map((index) => `“${(site.pages[index] as Page).title}”`));
+  /**
+   * The advice for pages that share an address or are all the home page. When some
+   * of them can't be changed yet (a later copy of a page's id), the advice names
+   * only those that can, and each of the others says what comes first.
+   */
+  const advised = (
+    indices: readonly number[],
+    all: string,
+    some: (names: string, count: number) => string,
+  ) => {
+    const later = laterPageWords(site, indices, copies);
+    if (later.length === 0) return all;
+    const now = indices.filter((index) => copies.pagesBefore(index).length === 0);
+    const names = listed(now.map((index) => pageName(site.pages[index] as Page)));
+    return [...(now.length > 0 ? [some(names, now.length)] : []), ...later].join(" ");
+  };
   const problems: InvariantProblem[] = [];
   const home = bySlug.get("") ?? [];
   if (home.length === 0) {
@@ -406,22 +673,28 @@ function addressProblems(site: Site): InvariantProblem[] {
       ),
     );
   } else if (home.length > 1) {
-    problems.push(
-      problem(
-        "several-home-pages",
-        home.length === 2
-          ? `The pages ${titles(home)} are both set as the home page, because neither has an address. Give one of them an address.`
-          : `The pages ${titles(home)} are all set as the home page, because none of them has an address. Give each of them but one an address.`,
-        home.map(atSlug),
-      ),
+    const said =
+      home.length === 2
+        ? `The pages ${titles(home)} are both set as the home page, because neither has an address.`
+        : `The pages ${titles(home)} are all set as the home page, because none of them has an address.`;
+    const advice = advised(
+      home,
+      home.length === 2 ? "Give one of them an address." : "Give each of them but one an address.",
+      (names) => `Give ${names} an address.`,
     );
+    problems.push(problem("several-home-pages", `${said} ${advice}`, home.map(atSlug)));
   }
   for (const [slug, indices] of bySlug) {
     if (slug === "" || indices.length < 2) continue;
+    const advice = advised(indices, "Give each of them an address of its own.", (names, count) =>
+      count === 1
+        ? `Give ${names} an address of its own.`
+        : `Give each of ${names} an address of its own.`,
+    );
     problems.push(
       problem(
         "slug-taken",
-        `The pages ${titles(indices)} have the same address. Give each of them an address of its own.`,
+        `The pages ${titles(indices)} have the same address. ${advice}`,
         indices.map(atSlug),
       ),
     );
@@ -453,7 +726,12 @@ function fontProblems(site: Site, registry: BlockRegistry): InvariantProblem[] {
 }
 
 /** A section that does not fit its block, layout or place, one problem for each of `validateSection`'s. */
-function sectionProblems(slot: SectionSlot, error: SectionError, namer: Namer): InvariantProblem[] {
+function sectionProblems(
+  slot: SectionSlot,
+  error: SectionError,
+  namer: Namer,
+  copies: FirstCopies,
+): InvariantProblem[] {
   const where = namer.section(slot);
   const node: OpErrorNode = { kind: "section", id: slot.section.id };
   if (error.code === "reading-failed" || error.code === "changed-by-reading") {
@@ -467,8 +745,26 @@ function sectionProblems(slot: SectionSlot, error: SectionError, namer: Namer): 
   }
   const code = error.code;
   const inProps = code === "invalid-props";
+  // In a section that is not the first to use its id, the problem's own advice
+  // would reach the first one: the step that tells them apart comes first.
+  // The header is always first, so a shared section that is a later copy is the
+  // footer; its fix when its block is gone or not made for that place is to
+  // replace it, which goes by its place, not by id, so it can be done now, and
+  // tells it apart from the copies before it too.
+  const earlier = copies.sectionsBefore(slot);
+  const replacedByPlace =
+    slot.placement !== "page" && (code === "unknown-block" || code === "wrong-placement");
+  const [first] = earlier;
+  const said =
+    earlier.length === 0 || replacedByPlace
+      ? `${capitalised(where)} has a problem.`
+      : `${capitalised(where)} has a problem, but it can't be changed yet: ${sectionsBeforeWords("it", earlier, namer)}, then fix this one:`;
+  const apartToo =
+    replacedByPlace && first !== undefined
+      ? ` Replacing it with a new one also tells it apart from ${earlier.length === 1 ? namer.section(first) : `the ${earlier.length} sections before it that are marked as the same thing`}.`
+      : "";
   return error.problems.map((found) =>
-    problem(code, `${capitalised(where)} has a problem. ${found.message}`, [
+    problem(code, `${said} ${found.message}${apartToo}`, [
       inProps
         ? place([...slot.path, "props", ...found.path], node, found.path)
         : place([...slot.path, ...found.path], node),
@@ -501,30 +797,95 @@ const foundPlace = (slot: SectionSlot, found: Found): InvariantPlace =>
     found.path,
   );
 
+/** How a problem gathered from links or pictures is worded, for one, for several, and for one that can't be changed yet. */
+interface GatheredWords {
+  /** The whole message for one: what is wrong, then what to do. */
+  one: (thing: string) => string;
+  /** The whole message for several. */
+  many: (things: readonly string[]) => string;
+  /** What is wrong with one, as the start of a sentence: "the link “…” in … leads to a page that isn't in your site any more". */
+  wrong: (thing: string) => string;
+  /** The same for one after another: "the link “…” in … leads there too". */
+  too: (thing: string) => string;
+  /** What to do about one: "choose another page for it, or remove the link". */
+  fix: string;
+}
+
+/**
+ * The message of a problem gathered from links or pictures. Those in a section
+ * that is not the first to use its id can't be changed yet (their own advice
+ * would reach the first one), so each of them says so and names the step that
+ * comes first; the others get the advice as usual.
+ */
+function gatheredMessage<T extends Found>(
+  entries: Gathered<T>["entries"],
+  thing: (entry: Gathered<T>["entries"][number]) => string,
+  words: GatheredWords,
+  namer: Namer,
+  copies: FirstCopies,
+): string {
+  const now = entries.filter(({ slot }) => copies.sectionsBefore(slot).length === 0);
+  const said = (list: typeof entries): string => {
+    const [only] = list;
+    return list.length === 1 && only !== undefined
+      ? words.one(thing(only))
+      : words.many(list.map(thing));
+  };
+  if (now.length === entries.length) return said(entries);
+  const parts = now.length > 0 ? [said(now)] : [];
+  const later = entries.filter(({ slot }) => copies.sectionsBefore(slot).length > 0);
+  later.slice(0, namedInMessage).forEach((entry, index) => {
+    const what =
+      parts.length === 0 && index === 0 ? words.wrong(thing(entry)) : words.too(thing(entry));
+    parts.push(
+      `${capitalised(what)}, but it can't be changed yet: ${sectionsBeforeWords("that section", copies.sectionsBefore(entry.slot), namer)}, then ${words.fix}.`,
+    );
+  });
+  const more = later.length - Math.min(later.length, namedInMessage);
+  if (more > 0) parts.push(`The same goes for ${more} more of them.`);
+  return parts.join(" ");
+}
+
 function linkProblems(
   code: "broken-link" | "link-to-shared",
   groups: Map<string, Gathered<FoundLink>>,
   namer: Namer,
+  copies: FirstCopies,
 ): InvariantProblem[] {
   return [...groups.values()].map(({ missing, entries }) => {
-    const links = entries.map(
-      ({ slot, found }) => `the link “${found.link.label}” in ${namer.section(slot)}`,
-    );
     const places = entries.map(({ slot, found }) => foundPlace(slot, found));
-    const one = entries.length === 1;
-    let message: string;
+    let words: GatheredWords;
     if (code === "link-to-shared") {
       const leads = `${slotName(namer.slotOf(missing.id))}, which a link can't lead to`;
-      message = one
-        ? `${capitalised(links.join(""))} leads to ${leads}. Choose a page, or a section on a page, for it.`
-        : `These links lead to ${leads}: ${listed(links)}. Choose a page, or a section on a page, for each of them.`;
+      words = {
+        one: (link) =>
+          `${capitalised(link)} leads to ${leads}. Choose a page, or a section on a page, for it.`,
+        many: (links) =>
+          `These links lead to ${leads}: ${listed(links)}. Choose a page, or a section on a page, for each of them.`,
+        wrong: (link) => `${link} leads to ${leads}`,
+        too: (link) => `${link} leads there too`,
+        fix: "choose a page, or a section on a page, for it",
+      };
     } else {
       const noun = missing.kind === "page" ? "page" : "section";
       const instead = missing.kind === "page" ? "another page" : "another page or section";
-      message = one
-        ? `${capitalised(links.join(""))} leads to a ${noun} that isn't in your site any more. Choose ${instead} for it, or remove the link.`
-        : `These links lead to a ${noun} that isn't in your site any more: ${listed(links)}. Choose ${instead} for each of them, or remove them.`;
+      words = {
+        one: (link) =>
+          `${capitalised(link)} leads to a ${noun} that isn't in your site any more. Choose ${instead} for it, or remove the link.`,
+        many: (links) =>
+          `These links lead to a ${noun} that isn't in your site any more: ${listed(links)}. Choose ${instead} for each of them, or remove them.`,
+        wrong: (link) => `${link} leads to a ${noun} that isn't in your site any more`,
+        too: (link) => `${link} leads there too`,
+        fix: `choose ${instead} for it, or remove the link`,
+      };
     }
+    const message = gatheredMessage(
+      entries,
+      ({ slot, found }) => `the link “${found.link.label}” in ${namer.section(slot)}`,
+      words,
+      namer,
+      copies,
+    );
     return problem(code, message, places, missing);
   });
 }
@@ -532,24 +893,40 @@ function linkProblems(
 function pictureProblems(
   groups: Map<string, Gathered<FoundPicture>>,
   namer: Namer,
+  copies: FirstCopies,
 ): InvariantProblem[] {
-  return [...groups.values()].map(({ missing, entries }) => {
-    const pictures = entries.map(({ slot, found }) => `“${found.label}” in ${namer.section(slot)}`);
-    const message =
-      entries.length === 1
-        ? `${pictures.join("")} shows a picture that isn't in your site any more. Choose another picture for it, or take the picture out.`
-        : `These show a picture that isn't in your site any more: ${listed(pictures)}. Choose another picture for each of them, or take the picture out.`;
-    return problem(
+  const words: GatheredWords = {
+    one: (picture) =>
+      `${picture} shows a picture that isn't in your site any more. Choose another picture for it, or take the picture out.`,
+    many: (pictures) =>
+      `These show a picture that isn't in your site any more: ${listed(pictures)}. Choose another picture for each of them, or take the picture out.`,
+    wrong: (picture) => `${picture} shows a picture that isn't in your site any more`,
+    too: (picture) => `${picture} shows it too`,
+    fix: "choose another picture for it, or take the picture out",
+  };
+  return [...groups.values()].map(({ missing, entries }) =>
+    problem(
       "missing-picture",
-      message,
+      gatheredMessage(
+        entries,
+        ({ slot, found }) => `“${found.label}” in ${namer.section(slot)}`,
+        words,
+        namer,
+        copies,
+      ),
       entries.map(({ slot, found }) => foundPlace(slot, found)),
       missing,
-    );
-  });
+    ),
+  );
 }
 
 /** Every detail to check points at one value of a section that exists, and no two at the same place. */
-function factProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): InvariantProblem[] {
+function factProblems(
+  site: Site,
+  slots: readonly SectionSlot[],
+  namer: Namer,
+  copies: FirstCopies,
+): InvariantProblem[] {
   const sections = new Map<string, SectionSlot>();
   for (const slot of slots) if (!sections.has(slot.section.id)) sections.set(slot.section.id, slot);
   const problems: InvariantProblem[] = [];
@@ -557,12 +934,32 @@ function factProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): 
   site.unconfirmed.forEach((fact, index) => {
     const node: OpErrorNode = { kind: "fact", id: fact.id };
     const named = `The detail to check “${factWords(fact.reason)}”`;
+    // A detail whose id one before it uses too: clearing it by its id would
+    // clear that one, so the ones before it are cleared first.
+    const earlier = copies.factsBefore(index);
+    const advised = (wrong: string, advice: string, then: string): string => {
+      if (earlier.length === 0) return `${wrong}. ${advice}`;
+      const before = beforeWords(
+        "it",
+        "details to check",
+        "clearing it would clear",
+        earlier.map((at) => {
+          const name = `the detail to check “${factWords(site.unconfirmed[at]?.reason ?? "")}”`;
+          return { name, step: `clear ${name}`, one: "clear that one first" };
+        }),
+      );
+      return `${wrong}, but it can't be cleared yet: ${before}, then ${then}.`;
+    };
     const slot = sections.get(fact.sectionId);
     if (slot === undefined) {
       problems.push(
         problem(
           "fact-section-missing",
-          `${named} is about a section that isn't in your site any more. Clear it from your details to check.`,
+          advised(
+            `${named} is about a section that isn't in your site any more`,
+            "Clear it from your details to check.",
+            "clear this one",
+          ),
           [place(["unconfirmed", index, "sectionId"], node)],
         ),
       );
@@ -570,7 +967,11 @@ function factProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): 
       problems.push(
         problem(
           "fact-whole-section",
-          `${named} is about the whole of ${namer.section(slot)}, not one thing in it. Clear it, and mark the one thing to check instead.`,
+          advised(
+            `${named} is about the whole of ${namer.section(slot)}, not one thing in it`,
+            "Clear it, and mark the one thing to check instead.",
+            "clear this one, and mark the one thing to check instead",
+          ),
           [place(["unconfirmed", index, "path"], node)],
         ),
       );
@@ -578,7 +979,11 @@ function factProblems(site: Site, slots: readonly SectionSlot[], namer: Namer): 
       problems.push(
         problem(
           "fact-path-missing",
-          `${named} is about something in ${namer.section(slot)} that isn't there any more. Clear it from your details to check.`,
+          advised(
+            `${named} is about something in ${namer.section(slot)} that isn't there any more`,
+            "Clear it from your details to check.",
+            "clear this one",
+          ),
           [place(["unconfirmed", index, "path"], node)],
         ),
       );
@@ -615,13 +1020,17 @@ function checkSite(
 ): InvariantProblem[] {
   const slots = sectionSlots(site);
   const namer = new Namer(site, registry);
+  const copies = new FirstCopies(site, slots);
   const targets = targetsOf(site);
-  const since = before === undefined ? undefined : earlier(before, site, targets);
-  const problems = [
-    ...idProblems(site, slots, namer),
-    ...addressProblems(site),
-    ...fontProblems(site, registry),
-  ];
+  const since = before === undefined ? undefined : earlier(before, targets);
+  // The ids come first (they are put in front at the end): on a damaged site
+  // that uses one more than once, the id's own advice is what tells the parts
+  // apart, and the problems after it in a later copy say that it comes first.
+  // It is worded once the sections are checked, so that it can name the shared
+  // section that does not fit.
+  const problems = [...addressProblems(site, copies), ...fontProblems(site, registry)];
+  /** The shared slots whose section does not fit its block, layout or place. */
+  const unfit = new Set<"header" | "footer">();
 
   const broken = new Map<string, Gathered<FoundLink>>();
   const toShared = new Map<string, Gathered<FoundLink>>();
@@ -637,7 +1046,8 @@ function checkSite(
     } else {
       const valid = validateSection(slot.section, registry, { placement: slot.placement });
       if (!valid.ok) {
-        problems.push(...sectionProblems(slot, valid.error, namer));
+        if (slot.placement !== "page") unfit.add(slot.placement);
+        problems.push(...sectionProblems(slot, valid.error, namer, copies));
         continue;
       }
       contents = walkContentOf(slot.section, registry);
@@ -660,12 +1070,12 @@ function checkSite(
     }
   }
   problems.push(
-    ...linkProblems("broken-link", broken, namer),
-    ...linkProblems("link-to-shared", toShared, namer),
-    ...pictureProblems(pictures, namer),
-    ...factProblems(site, slots, namer),
+    ...linkProblems("broken-link", broken, namer, copies),
+    ...linkProblems("link-to-shared", toShared, namer, copies),
+    ...pictureProblems(pictures, namer, copies),
+    ...factProblems(site, slots, namer, copies),
   );
-  return problems;
+  return [...idProblems(site, slots, namer, copies, unfit), ...problems];
 }
 
 /**

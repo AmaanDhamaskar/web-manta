@@ -13,6 +13,7 @@ import {
   describeFields,
   findFieldProblems,
   labelAlong,
+  ownLimitAt,
   startingValueAt,
 } from "./fields";
 import { choice, field } from "./labels";
@@ -1419,5 +1420,67 @@ describe("schemas that nest too deeply", () => {
       exact: true,
     });
     expect(describeFieldAt(node, ["child", "name"])?.kind).toBe("text");
+  });
+});
+
+describe("the field's own limit, only where the field is certain", () => {
+  /** The tightest upper limit of the field at `path`, when it carries the limit 9 that an issue reported. */
+  const upper = (schema: z.ZodType, value: unknown, path: readonly (string | number)[]) =>
+    ownLimitAt(schema, value, path, "upper", "value", { value: 9, inclusive: true })?.value;
+  /** A number field that carries 9 and a tighter 5 beside it. */
+  const tight = () => z.int().max(9).max(5);
+
+  it.each([
+    ["a group's own field", z.strictObject({ n: tight() }), { n: 10 }, ["n"], 5],
+    // A record's entry is the record's value schema, whatever its key.
+    [
+      "a record's entry",
+      z.strictObject({ r: z.record(z.string(), tight()) }),
+      { r: { a: 10 } },
+      ["r", "a"],
+      5,
+    ],
+    // Through a plain union, the one option that has the field while every other certainly does not.
+    [
+      "one option of a union",
+      z.union([z.strictObject({ n: tight() }), z.strictObject({ m: z.int() })]),
+      { n: 10 },
+      ["n"],
+      5,
+    ],
+  ] as const)("names it for %s", (_name, schema, value, path, limit) => {
+    expect(upper(schema, value, path)).toBe(limit);
+  });
+
+  it("names none once the lookup's budget is used up: a plain union of more than 1,000 options", () => {
+    // The first option carries 9 and 5; the last, which the value was read with,
+    // only 9. The options between certainly hold no such field, but past the
+    // budget (1,000 steps, as for every reader) the lookup cannot tell, so it
+    // makes no guess: counting the options it never reached as certainly absent
+    // would name the first option's 5.
+    const between = Array.from({ length: 999 }, (_, index) =>
+      z.strictObject({ [`k${index}`]: z.int() }),
+    );
+    const wide = z.union([
+      z.strictObject({ n: tight() }),
+      ...between,
+      z.strictObject({ n: z.int().max(9) }),
+    ]);
+    expect(upper(wide, { n: 10 }, ["n"])).toBeUndefined();
+    // The same union with the last option taken away is within the budget.
+    const fits = z.union([z.strictObject({ n: tight() }), ...between.slice(0, 990)]);
+    expect(upper(fits, { n: 10 }, ["n"])).toBe(5);
+  });
+
+  it("names none past the depth to which unions are followed", () => {
+    // Unions inside unions, 17 deep, around a group whose field carries only 9.
+    let deep: z.ZodType = z.strictObject({ n: z.int().max(9) });
+    for (let level = 0; level < 17; level += 1)
+      deep = z.union([deep, z.strictObject({ m: z.int() })]);
+    // Beside it, an option that carries 9 and 5: the deep one cannot be ruled out,
+    // so neither is named.
+    expect(
+      upper(z.union([z.strictObject({ n: tight() }), deep]), { n: 10 }, ["n"]),
+    ).toBeUndefined();
   });
 });

@@ -226,7 +226,10 @@ function touchesRead(op: Op, site: Site): Result<NodeRef[], OpError> {
 }
 
 /**
- * The nodes `op` changes in `site`, in a fixed order with none listed twice, or
+ * The nodes `op` changes in `site`, in a fixed order with none listed twice: it
+ * may list more than change, never fewer (every detail in a section for a layout
+ * change without content, and the details at and under a path for `setProp` with
+ * no value even when its starting value equals what is there and they stay), or
  * the error that applying it would give for a malformed operation or a node the
  * site does not have (`invalid-op`, `unknown-node`, `fault`). It reads the
  * operation exactly as `applyOp` does (a `ReadOperation` is used as it was

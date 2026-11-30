@@ -446,8 +446,9 @@ export function readExactlyDetailed(
  *
  * On success the caller's value is read exactly twice: once by the copy, once by
  * the comparison. On a failed parse it is read once by the copy, and looked at
- * again only through `getAtPath` (which never throws), at the place of each
- * problem whose value is missing or of the wrong kind, to tell which; the limit a
+ * again only through `getAtPath` (which never throws), along the path to each
+ * problem whose value is missing or of the wrong kind (every step on the way to
+ * that place, once per such problem), to tell which; the limit a
  * bound's message names is looked up in the private copy, which is what was
  * parsed.
  */

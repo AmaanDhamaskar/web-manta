@@ -625,13 +625,15 @@ describe("nothing throws", () => {
 describe("the check limited to what changed", () => {
   it("does not read the content of a section a transaction did not change", () => {
     const before = makeBakerySite();
-    const untouched = sectionAt(before, 3, 0);
-    setSection(before, 3, 0, {
-      ...untouched,
+    const unread = (section: Section): Section => ({
+      ...section,
       get props(): unknown {
         throw new Error("read");
       },
     });
+    setSection(before, 3, 0, unread(sectionAt(before, 3, 0)));
+    // The header and footer too: each is compared with its own slot before, never the other.
+    before.shared = { header: unread(before.shared.header), footer: unread(before.shared.footer) };
     const after = applied(before, [
       { type: "setProp", sectionId: "sec_menubread", path: ["heading"], value: "Bread" },
       { type: "updatePage", pageId: "pg_menu", patch: { title: "Our bread" } },

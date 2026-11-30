@@ -28,7 +28,7 @@ import { describeFieldAt, startingValueAt } from "../schema/fields";
 import { hasPath, pathStartsWith, pathsEqual, type Path } from "../schema/path";
 import { readExactly } from "../schema/problems";
 import { fail, ok, type Result } from "../schema/result";
-import { copyPlain } from "../schema/same-value";
+import { copyPlain, sameValue } from "../schema/same-value";
 import type { Section, Site, UnconfirmedFact } from "../schema/site";
 import {
   isPlainObject,
@@ -100,7 +100,10 @@ const withContent = (site: Site, found: FoundSection, next: Section): Site =>
  * path, and its value goes. Everything at and under the path goes when the value
  * is switched off (`null`) or replaced by a starting value (no `value`); with a
  * value written, a detail stays while its path still leads to a value in it.
- * `touches` lists the same details.
+ * `touches` lists these details. One exception is decided by `setProp` itself,
+ * which reads the registry: a starting value strictly equal to the value there
+ * keeps them (`touches`, which does not read the registry, still lists them: it
+ * may list more than changes, never less).
  */
 export const goesWithSetProp =
   (op: OpOf<"setProp">) =>
@@ -120,8 +123,10 @@ const emptySectionWords =
 /**
  * Writes a value into a section's content: replaces what is at `path`, switches
  * an optional field on, or switches it off with `null`. With no `value`, the
- * field's starting value is written. The inverse writes back what was there, or
- * switches the field off again, then puts back the details that went.
+ * field's starting value is written, and the details at and under the path go,
+ * unless the starting value is strictly equal to the value there. The inverse
+ * writes back what was there, or switches the field off again, then puts back
+ * the details that went.
  */
 export const setProp: OpHandler<"setProp"> = (site, op, { registry }) => {
   const found = sectionFor(site, op.sectionId);
@@ -145,6 +150,10 @@ export const setProp: OpHandler<"setProp"> = (site, op, { registry }) => {
   const before = place.kind === "present" ? { value: place.value } : undefined;
 
   let value: unknown;
+  // A starting value strictly equal to the value there changes nothing a detail
+  // is about, so the details stay, whoever sends it: otherwise one accepted
+  // operation that changes no content would take a flag away.
+  let keepsFacts = false;
   if (op.value === null) {
     if (op.path.length === 0) return refuse("invalid-op", emptySectionWords, ["value"]);
     if (typeof lastStep === "number") return refuse("invalid-op", emptyEntryWords, ["value"]);
@@ -160,6 +169,7 @@ export const setProp: OpHandler<"setProp"> = (site, op, { registry }) => {
     const start = startingValueAt(schema, op.path);
     if (!start.found) return refuse("invalid-op", noStartWords, ["value"]);
     value = start.value;
+    keepsFacts = before !== undefined && sameValue(before.value, value);
   } else {
     value = op.value;
   }
@@ -172,7 +182,7 @@ export const setProp: OpHandler<"setProp"> = (site, op, { registry }) => {
     const written = op.value === undefined || op.value === null ? undefined : op.path;
     return fail(editedContentError(valid.error, written, "value", ["path"]));
   }
-  const facts = removeFactsWhere(site, goesWithSetProp(op));
+  const facts = keepsFacts ? { site, removed: [] } : removeFactsWhere(site, goesWithSetProp(op));
   const back: Op =
     before === undefined
       ? { type: "setProp", sectionId: op.sectionId, path: op.path, value: null }

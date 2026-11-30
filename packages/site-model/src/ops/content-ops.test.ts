@@ -446,6 +446,50 @@ describe("setProp", () => {
     expect(applied.site.unconfirmed).toStrictEqual([]);
   });
 
+  it("a starting value strictly equal to the value there keeps the details at and under it, for the owner and the AI", () => {
+    // The first loaf is already the list's starting entry, flagged as a whole and in one field.
+    const start = { title: "New item", detail: "", tags: [] };
+    const base = makeBakerySite();
+    const items = (propsOf(base, "sec_menubread").items as unknown[]).slice();
+    items[0] = start;
+    propsOf(base, "sec_menubread").items = items;
+    const site = freezeDeep({
+      ...base,
+      unconfirmed: [
+        fact("fact_entry", "sec_menubread", ["items", 0]),
+        fact("fact_title", "sec_menubread", ["items", 0, "title"]),
+      ],
+    });
+    const op = { type: "setProp", sectionId: "sec_menubread", path: ["items", 0] };
+    // The AI gets exactly what the owner gets (expectRoundTrip checks it).
+    const applied = expectRoundTrip(site, op);
+    expect((propsOf(applied.site, "sec_menubread").items as unknown[])[0]).toStrictEqual(start);
+    expect(applied.site.unconfirmed).toStrictEqual(site.unconfirmed);
+    // Nothing to put back: the inverse writes back the old value and nothing else.
+    expect(applied.inverse).toStrictEqual([
+      { type: "setProp", sectionId: "sec_menubread", path: ["items", 0], value: start },
+    ]);
+    // An optional field switched on again with its own starting value keeps its detail too.
+    const withNote = bakeryWithChecklist(["Call us"], "A note");
+    const noted = freezeDeep({
+      ...withNote,
+      unconfirmed: [fact("fact_note", "sec_check", ["note"])],
+    });
+    const again = expectRoundTrip(
+      noted,
+      { type: "setProp", sectionId: "sec_check", path: ["note"] },
+      moreRegistry,
+    );
+    expect(again.site.unconfirmed.map((entry) => entry.id)).toEqual(["fact_note"]);
+    // A starting value that differs still takes them.
+    const replaced = expectRoundTrip(
+      freezeDeep({ ...withNote, unconfirmed: [fact("fact_step", "sec_check", ["steps", 0])] }),
+      { type: "setProp", sectionId: "sec_check", path: ["steps", 0] },
+      moreRegistry,
+    );
+    expect(replaced.site.unconfirmed).toStrictEqual([]);
+  });
+
   it("refuses a required field switched off, naming it", () => {
     const message = expectRefused(
       bakerySite,
@@ -764,6 +808,23 @@ describe("insertItem", () => {
     expect(message).toBe(
       "“Menu” already has 8 entries, the most it can hold. Remove one before adding another.",
     );
+  });
+
+  it("refuses an entry whose own list is too long with that list's words, not the full list's", () => {
+    // The list it goes into has room; the entry's tags are one too many.
+    const message = expectRefused(
+      bakerySite,
+      {
+        type: "insertItem",
+        sectionId: "sec_menubread",
+        path: ["items"],
+        index: 1,
+        value: { title: "Rye", detail: "", tags: ["a", "b", "c", "d", "e"] },
+      },
+      "invalid-section",
+      { path: ["value", "tags"], field: ["items", 1, "tags"] },
+    );
+    expect(message).toBe("“Tags” has too many entries. Remove some so there are 4 or fewer.");
   });
 
   it("refuses an entry that doesn't fit, naming the field with its place in the value and in the section", () => {
@@ -1211,6 +1272,33 @@ describe("setLayout", () => {
     expect(applied.site.unconfirmed.map((entry) => entry.id)).toEqual(["fact_head"]);
   });
 
+  it("with content given for the layout the section already has, uses it: the layout staying is no reason to ignore it", () => {
+    const site = bakeryWith(fact("fact_head", "sec_menubread", ["heading"]));
+    const props = {
+      heading: "Bread",
+      body: "",
+      picture: { alt: "" },
+      style: { spacing: "normal", highlight: false },
+      items: [],
+    };
+    const applied = expectRoundTrip(site, {
+      type: "setLayout",
+      sectionId: "sec_menubread",
+      layout: "stacked",
+      props,
+    });
+    expect(sectionOf(applied.site, "sec_menubread").layout).toBe("stacked");
+    expect(propsOf(applied.site, "sec_menubread")).toStrictEqual(props);
+    // The loaf's price went with the items; the heading is still there, so its detail stays.
+    expect(applied.site.unconfirmed.map((entry) => entry.id)).toEqual(["fact_head"]);
+    expect(applied.inverse[0]).toStrictEqual({
+      type: "setLayout",
+      sectionId: "sec_menubread",
+      layout: "stacked",
+      props: propsOf(site, "sec_menubread"),
+    });
+  });
+
   it("refuses a layout the block doesn't have", () => {
     const message = expectRefused(
       bakerySite,
@@ -1300,6 +1388,54 @@ describe("setLayout", () => {
         "owner",
       ),
     ).toMatchObject({ ok: false, error: { code: "fault" } });
+  });
+
+  it("gives a fault, never an exception, when a block's rule throws while the changed section is checked", () => {
+    // A rule that throws only for some content, so the registry's own check of the starting content passes.
+    const throwsOn = (steps: readonly string[]) => {
+      if (steps.includes("boom")) throw new Error("boom");
+      return true;
+    };
+    const touchy: BlockDefinition = {
+      ...checklistBlock,
+      layouts: checklistBlock.layouts.map((layout) =>
+        layout.id === "list"
+          ? {
+              ...layout,
+              schema: (layout.schema as z.ZodObject<{ steps: typeof steps }>).refine(
+                (value) => throwsOn(value.steps),
+                { message: "This list can't be shown. Change it and try again." },
+              ),
+            }
+          : layout,
+      ),
+    };
+    const registry = createRegistry({
+      blocks: [twoLayoutMasthead, ...testBlocks.slice(1), touchy],
+      fonts: testFonts,
+    });
+    const site = bakeryWithChecklist(["A", "boom"]);
+    for (const [op, path] of [
+      [{ type: "setProp", sectionId: "sec_check", path: ["steps", 0], value: "B" }, ["path"]],
+      [{ type: "insertItem", sectionId: "sec_check", path: ["steps"], index: 0 }, ["path"]],
+      [{ type: "moveItem", sectionId: "sec_check", path: ["steps"], from: 0, to: 1 }, ["path"]],
+      [{ type: "removeItem", sectionId: "sec_check", path: ["steps"], index: 0 }, ["path"]],
+      [
+        { type: "setLayout", sectionId: "sec_check", layout: "list", props: { steps: ["boom"] } },
+        ["layout"],
+      ],
+    ] as const) {
+      const at = op.type === "setLayout" ? bakeryWithChecklist(["A"]) : site;
+      expect(applyOp(at, op, registry, "owner")).toMatchObject({
+        ok: false,
+        error: {
+          code: "fault",
+          message:
+            "This change couldn't be saved because of a fault in the builder, not anything you did. Nothing was changed. Try again.",
+          path,
+        },
+      });
+    }
   });
 });
 

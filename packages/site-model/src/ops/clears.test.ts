@@ -129,6 +129,31 @@ describe("factsClearedBy", () => {
     expectEditThenUndo(start);
   });
 
+  it("an owner's starting value equal to the value there keeps its details through the edit, and clears them", () => {
+    // The croissant is exactly the list's starting entry, its name flagged (its
+    // tags, and the detail on one of them, are gone).
+    const base = jsonCopy(site);
+    (base.pages[1]?.sections[0]?.props as { items: unknown[] }).items[1] = {
+      title: "New item",
+      detail: "",
+      tags: [],
+    };
+    const flagged = freezeDeep({
+      ...base,
+      unconfirmed: [
+        ...base.unconfirmed.filter((one) => one.id !== "fact_warm"),
+        fact("fact_new", "sec_menubread", ["items", 1, "title"]),
+      ],
+    });
+    const entry = { type: "setProp", sectionId: "sec_menubread", path: ["items", 1] };
+    // The edit itself keeps the detail, whoever sends it...
+    const kept = applyOp(flagged, entry, testRegistry, "ai");
+    expect(kept.ok && kept.value.site.unconfirmed).toStrictEqual(flagged.unconfirmed);
+    // ...and the owner's clearing lists it, so the owner's change still clears it.
+    expect(cleared(entry, flagged)).toEqual(["fact_new"]);
+    expectEditThenUndo(entry, flagged);
+  });
+
   it("an edit inside a detail's value (one entry of a list flagged as a whole) clears nothing", () => {
     const op = {
       type: "setProp",
@@ -231,6 +256,24 @@ describe("factsClearedBy", () => {
     const result = factsClearedBy(refused, site, testRegistry);
     expect(result).toStrictEqual(applyOp(site, refused, testRegistry, "owner"));
     expect(result).toMatchObject({ ok: false, error: { code: "invalid-section" } });
+    // An operation that clears nothing when accepted is still applied first, so
+    // one that applying refuses gives applying's error: a list operation, and
+    // one outside a section.
+    for (const [op, code] of [
+      [
+        { type: "removeItem", sectionId: "sec_menubread", path: ["items"], index: 9 },
+        "out-of-range",
+      ],
+      [
+        { type: "moveItem", sectionId: "sec_menubread", path: ["heading"], from: 0, to: 0 },
+        "unknown-node",
+      ],
+      [{ type: "removePage", pageId: "pg_gone" }, "unknown-node"],
+    ] as const) {
+      const refusal = factsClearedBy(op, site, testRegistry);
+      expect(refusal).toStrictEqual(applyOp(site, op, testRegistry, "owner"));
+      expect(refusal).toMatchObject({ ok: false, error: { code } });
+    }
     expect(factsClearedBy({ type: "nothing" }, site, testRegistry)).toMatchObject({
       ok: false,
       error: { code: "invalid-op" },

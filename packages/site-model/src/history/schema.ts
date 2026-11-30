@@ -236,12 +236,44 @@ export interface TransactionInput extends TransactionMeta {
   ops: readonly unknown[];
 }
 
-/** A version's name, as the owner gave it: "Before the launch". */
-export const versionNameSchema = words(
-  historyLimits.versionName,
-  "Version name",
-  "A name for this version, so you can find it again.",
+const versionNameLabel = "Version name";
+const versionNameHelp = "A name for this version, so you can find it again.";
+
+/**
+ * Characters that are not shown as themselves: control characters (C0 and C1),
+ * the marks that change the direction of text (which can make a name read as
+ * something else) and the line and paragraph separators. The same set the app's
+ * store takes out of a picture's name; accents, emoji joiners and the letters of
+ * every script are not among them.
+ */
+// eslint-disable-next-line no-control-regex -- control characters are what is looked for
+const hiddenCharacter = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u;
+
+/**
+ * A new version's name, as the owner gives it: "Before the launch". A name with a
+ * character that is not shown as itself (`hiddenCharacter`) is refused, so no
+ * version is saved under a name that reads as something else. Only a name being
+ * given is held to that: a version already saved is read with
+ * `storedVersionNameSchema`, so none becomes unreadable.
+ */
+export const versionNameSchema = field(
+  z
+    .string()
+    .min(1)
+    .max(historyLimits.versionName)
+    .regex(/\S/u)
+    .refine((name) => !hiddenCharacter.test(name), {
+      message: `“${versionNameLabel}” holds a hidden character, such as a line break or a mark that turns text the other way. Type the name again without it.`,
+    }),
+  { label: versionNameLabel, help: versionNameHelp },
 );
+
+/**
+ * A saved version's name, read back as it was stored: not refused for a hidden
+ * character, since a version saved before new names were held to that must stay
+ * readable.
+ */
+const storedVersionNameSchema = words(historyLimits.versionName, versionNameLabel, versionNameHelp);
 
 /**
  * A named version: the whole site as it was, with the name the owner gave it and
@@ -249,7 +281,7 @@ export const versionNameSchema = words(
  */
 export const versionSchema = z.strictObject({
   id: versionIdSchema,
-  name: versionNameSchema,
+  name: storedVersionNameSchema,
   at: isoTimeSchema,
   site: siteSchema,
 });

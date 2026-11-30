@@ -467,8 +467,8 @@ describe("a bound's message where the field is not certain", () => {
   };
 
   // The value is copied once, and the copy is what is parsed and what the limit is
-  // looked up in; the caller's value is not read again for it. Before this task a
-  // failed parse read the getter once, too (measured at 680019b): no more now.
+  // looked up in; the caller's value is not read again for it: the copy reads the
+  // getter once, and nothing reads it again.
   it.each([
     ["insertItem", "addPage", 101, "“Position” is too high. Use 100 or less."],
     ["insertItem", "addPage", 2 ** 53, "“Position” is too high. Use 100 or less."],
@@ -583,6 +583,24 @@ describe("parseWith never hands the caller's value to a schema", () => {
     const result = parseWith(editing, given, "site");
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value).toBe(given);
+  });
+
+  it("looks at the caller's own value again, once, to tell a value of the wrong kind from a missing one", () => {
+    let reads = 0;
+    const given = Object.defineProperty({ ...good }, "title", {
+      enumerable: true,
+      get() {
+        reads += 1;
+        return 5;
+      },
+    });
+    expect(parseWith(schema, given, "section")).toMatchObject({
+      ok: false,
+      error: [{ code: "not-allowed", path: ["title"] }],
+    });
+    // Once by the private copy, and once more, along the problem's path in the
+    // caller's value (not the copy's), to tell which.
+    expect(reads).toBe(2);
   });
 
   it("words a fault for the case it happens in", () => {

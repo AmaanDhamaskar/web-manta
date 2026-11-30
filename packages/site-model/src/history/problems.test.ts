@@ -1404,8 +1404,8 @@ describe("a section that does not fit, sharing its id with one that does", () =>
     const fixed = step(start, [stackedAt(start, "pg_home", 0)], true);
     expect(codes(fixed.site)).toEqual(["id-taken", "unknown-layout", "broken-link"]);
     const links = message(fixed.site, "broken-link");
-    expect(links).toContain("the link “Order a cake” in the first “Test showcase” section");
-    expect(links).toContain("Choose another page for each of them, or remove them.");
+    expect(links).toContain("The link “Order a cake” in the first “Test showcase” section");
+    expect(links).toContain("Choose another page for it, or remove the link.");
     const unlinked = step(fixed.site, [
       { type: "setProp", sectionId: "sec_homehero", path: ["action"], value: null },
     ]);

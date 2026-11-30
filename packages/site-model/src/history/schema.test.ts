@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import { bakerySite, testRegistry } from "../fixtures";
+import type { VersionId } from "../ids";
 import { historyCursor, redo } from "./log";
-import { isoTimeSchema, parseTransaction, type Transaction } from "./schema";
+import {
+  isoTimeSchema,
+  parseTransaction,
+  parseVersion,
+  versionNameSchema,
+  type Transaction,
+  type VersionMeta,
+} from "./schema";
 import { inputOf, stampOf, viaJson } from "./test-support";
 import { applyTransaction } from "./transaction";
+import { createVersion, restoreVersion } from "./versions";
 
 function stored(): Record<string, unknown> {
   const result = applyTransaction(
@@ -93,5 +102,62 @@ describe("a time", () => {
     "2026-04-30T12:00:00.5Z",
   ])("accepts %s", (time) => {
     expect(isoTimeSchema.safeParse(time).success).toBe(true);
+  });
+});
+
+describe("a version's name", () => {
+  const meta = (name: string): VersionMeta => ({
+    id: "ver_named" as VersionId,
+    name,
+    at: "2026-11-30T12:00:00.000Z",
+  });
+
+  it.each([
+    ["a NUL", "a\u0000b"],
+    ["a NUL and a right-to-left override", "a\u0000b\u202e"],
+    ["a tab", "Before\tthe launch"],
+    ["a line break", "Before\nthe launch"],
+    ["a delete character", "Before\u007f"],
+    ["a C1 control", "Before\u0085the launch"],
+    ["a left-to-right mark", "\u200eBefore the launch"],
+    ["a right-to-left mark", "Before\u200f"],
+    ["an Arabic letter mark", "Before\u061c"],
+    ["a line separator", "Before\u2028the launch"],
+    ["a paragraph separator", "Before\u2029the launch"],
+    ["an embedding", "\u202aBefore"],
+    ["an isolate", "\u2066Before\u2069"],
+  ])("is refused for a new version when it holds %s, in words naming the field", (_what, name) => {
+    const made = createVersion(bakerySite, meta(name));
+    expect(made).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid-transaction",
+        message:
+          "“Version name” holds a hidden character, such as a line break or a mark that turns text the other way. Type the name again without it.",
+        input: [{ path: ["name"] }],
+      },
+    });
+    expect(versionNameSchema.safeParse(name).success).toBe(false);
+  });
+
+  it.each([
+    ["accents", "Café d’été"],
+    ["an emoji made with joiners", "Before the launch 👩‍🍳"],
+    ["Arabic letters", "قبل الإطلاق"],
+    ["Hebrew letters", "לפני ההשקה"],
+    ["a no-break space", "Before\u00a0the launch"],
+  ])("is accepted with %s", (_what, name) => {
+    expect(createVersion(bakerySite, meta(name))).toMatchObject({ ok: true, value: { name } });
+  });
+
+  it("keeps a version already saved under such a name readable, and it can be brought back", () => {
+    const saved = viaJson({ ...meta("a\u0000b\u202e"), site: bakerySite });
+    const read = parseVersion(saved);
+    expect(read).toMatchObject({ ok: true, value: { name: "a\u0000b\u202e" } });
+    // Read again to bring it back: the site already is the version, so nothing needed changing.
+    expect(restoreVersion(bakerySite, saved as never, testRegistry, stampOf(3))).toMatchObject({
+      ok: false,
+      error: { code: "no-change" },
+    });
   });
 });
