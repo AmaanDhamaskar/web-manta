@@ -14,6 +14,17 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T16 approved in its third round; what is left about damaged projects goes to M4
+Decided by: orchestrator
+Choice: M1-T16 (operations, invariants and the history's schema) is committed as `e235fba`.
+- **Why three rounds.** Item 15 asked for messages that lead a person out when parts of a damaged project share an id. Round 1 found a message untrue for a third copy of a page; round 2 found a footer told it "can't be changed yet" when replacing it works at once. Each reviewer rebuilt a walk that reads every message, does what it says, and checks which part the change reached; in round 3 it found no message naming the wrong part across 2,556 damaged sites, and every site reaches a whole site (6 need one extra step that a refusal's own words give: the exception the document states).
+- **What did not change, checked in every round:** which problems the check finds, their places, counts and order. Only words changed, and only on sites where an id is used more than once. So the history accepts and refuses exactly what it did.
+- **Accepted on the person's behalf:** the sentence "Before removing a page, change any link that leads to a section on it." is on every such message whether or not a link exists; a new version's name with a hidden character is refused when it is saved, not silently cleaned; the acceptance line for item 15 is met with the document's stated exception.
+- **Where the rest goes.** Four small wording points and two older messages that can reach another part than the one picked are written into M4's notes: the editor decides what a person sees and which controls are off on a damaged project, and words in the model cannot do that. The history's own sentence for two pages sharing an id is point 6 of M1-T15.
+- **A limit I am setting for this path.** A damaged project file is not something the builder produces. From here, wording on that path is changed only where a message is false or a person cannot get out; anything else waits for the editor (M4, M5), where a simpler answer (bring back a saved version; start a new site from one) may make most of it unnecessary.
+Why: Steps 7 and 8 of the task loop. Five tasks in this milestone have now spent most of their review rounds on damaged-file paths; the returns are getting smaller and the place to decide what a person sees is the editor.
+Rules out / revisit when: M4 and M5 show these messages to people.
+
 ## 2026-11-30 · Site-model clean-up: an equal starting value keeps its flags, messages that lead out of an id used twice, version names without hidden characters
 Decided by: M1-T16
 Choice:
