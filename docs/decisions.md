@@ -14,6 +14,17 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T12 approved in its second round; what its reviews leave for M1-T13 and later
+Decided by: orchestrator
+Choice: M1-T12 (pictures in the store) is committed as `39ef12a`. Round 1 found two majors (stored sizes that differed from what a browser shows for three rare kinds of file, one of which got round the pixel limit; a damaged picture file that adding the picture again did not repair); round 2 approved with minors. The reader was compared with Chromium on 221 files and run on 1.3 million corrupted inputs without a throw.
+- **Accepted on the person's behalf:** PNG, JPEG, WebP and GIF only, decided from the bytes; SVG refused in v0 (it can carry scripts, and exports ship pictures as stored); pictures stored exactly as uploaded; 10 MiB, 20,000 pixels a side, 50 million pixels; picture files never deleted while the project exists; a GIF is refused if any of its frames passes the limits, even one a browser would clip.
+- **One known difference from Chromium, accepted:** a JPEG whose EXIF records halved pixel sizes at 144 dots per inch is shown at the halved size and stored at its pixel size. The reviewer found no common file it affects; the documents will name it (M1-T13).
+- **A test gap the reviewer flagged for my judgement:** every test EXIF had the orientation as its only entry, so a one-line regression could store most portrait phone photos unrotated with every test green. The code is right today (eight realistic phone files match Chromium). I committed the approved work as it stood and made that test the first item of M1-T13, the next task, which is the only one that touches those files before the gate.
+- **To M1-T13:** seven small points done first; how pictures are served and uploaded; the create route builds its own site or refuses one that lists pictures.
+- **To later milestones:** M2 (sizes, no SVG, a placeholder for a picture that cannot be loaded); M3 (the `addAsset` rule for open transactions); M4 (notices, the picker's types); M6 (exports carry a photo's own data, including where it was taken: decide whether to remove it or say so).
+Why: Steps 7 and 8 of the task loop.
+Rules out / revisit when: nothing.
+
 ## 2026-11-30 · Pictures in the store: four types read from the bytes, one file per hash kept for good, the file on the disk before the line
 Decided by: M1-T12
 Choice: `addPicture(projectId, { bytes, name })`, `readPicture(projectId, hash)` and `createProjectFromVersion(projectId, versionId)` on `ProjectStore`; three new error codes (`unknown-picture`, `unsupported-picture`, `damaged-picture`). `docs/architecture.md` ("State and persistence": Pictures) has the order of an upload.

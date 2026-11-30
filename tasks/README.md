@@ -61,8 +61,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M1-T11 A section that does not fit and shares its id (what M1-T10's fifth review left open) | done | `0c4e50b` |
 | M1-T04 Project store on files (split in three before it started) | done | `e249525` |
 | M1-T14 Store hardening (thirteen small points from M1-T04's reviews) | done | `47b7acf` |
-| M1-T12 Pictures in the store (split from M1-T04) | in progress | |
-| M1-T13 Project API routes (split from M1-T04) | todo | |
+| M1-T12 Pictures in the store (split from M1-T04) | done | `39ef12a` |
+| M1-T13 Project API routes (split from M1-T04) | in progress | |
 | M1-T08 Site-model clean-up before the gate (small points left by reviews) | todo | |
 | **Gate M1** | todo | |
 
