@@ -8,8 +8,11 @@
 //     versions/<versionId>.json each saved version, as `createVersion` returned it
 //     history.set-aside.jsonl   lines that were never confirmed, moved out of the log on opening
 //     history.damaged-<time>-<random>.jsonl  a whole log set aside because it was damaged
+//     history.set-aside.untold  there while the person hasn't been told a change was set aside
+//     history.reset.untold      there while the person hasn't been told the history was reset
 //   <dataDir>/trash/<projectId>.<time>.<random>/   deleted projects, kept
-//   <dataDir>/tmp/                        projects being created, before they appear
+//   <dataDir>/tmp/<projectId>.<random>/   a project being made, before it appears;
+//                                         one left by a create that stopped is cleared by the next
 //
 // A change: the history makes the transaction; its line is appended to the log
 // (flushed), then the site is written atomically (a temporary file, flushed,
@@ -19,9 +22,18 @@
 //
 // One lock per project, in memory, shared by every store on the same data
 // folder in this process (a module Next.js loads twice included); the projects
-// read are kept in memory too, and dropped when the log on disk changes behind
-// the store's back, when a write fails, when the project is deleted, or when
-// more than `maxCachedProjects` are open.
+// read are kept in memory too, and dropped when the log or the site on disk
+// changes behind the store's back, when a write fails, when the project is
+// deleted, or when more than `maxCachedProjects` are open. Every store on one
+// folder in one process must be made with the same registry, migrations and
+// limits (the app makes one); a test that wants others passes its own `memory`.
+//
+// What happened on opening (a change set aside, a history reset) is told from
+// the files: a small marker is written before the recovery step that makes it,
+// and removed once the notice has gone out in an answer. A load that fails
+// after the recovery, or a restart between a listing that recovered a project
+// and its opening, leaves the marker, so the person is told on the next
+// opening. Losing the removal only tells them twice.
 
 import path from "node:path";
 
@@ -125,30 +137,54 @@ export const maxCachedProjects = 8;
 // Memory: locks and the projects read, per data folder
 // ---------------------------------------------------------------------------
 
+/**
+ * What is known of `project.json` on disk:
+ * - `ok`: read and good, or written by this store since;
+ * - `wrong`: read and found missing, not JSON, the wrong shape or naming
+ *   another project; the rebuilt record may be written over it;
+ * - `unread`: it couldn't be read just now, is over its limit, or is not a
+ *   file; it may be good, or from a newer builder, so nothing is written over
+ *   it, and it is read again the next time the project is used.
+ */
+type RecordOnDisk = "ok" | "wrong" | "unread";
+
 interface LoadedProject {
   readonly id: ProjectId;
   readonly dir: string;
   record: ProjectRecord;
+  recordOnDisk: RecordOnDisk;
   site: Site;
   log: Transaction[];
   ids: Set<string>;
   historySize: number;
-  /** The log's size, time and inode when last read or written: a change means another writer. */
+  /** The log's and the site's size, time and inode when last read or written: a change means another writer. */
   signature: string;
-  /** What happened on opening, told once, with the next answer. */
-  pending: StoreNotice[];
+  /** The markers of what happened on opening that the person hasn't been told yet. */
+  untold: Set<UntoldMarker>;
 }
 
-/** The store's in-memory state: a queue per project, the projects read, and the versions listed. */
+/** The store's in-memory state: a queue per project, the projects read, the versions listed, and the projects being made. */
 export interface StoreMemory {
   readonly queues: Map<string, Promise<void>>;
   readonly projects: Map<string, LoadedProject>;
   readonly versions: Map<string, Map<string, VersionSummary | null>>;
+  /** The working folders (names in `tmp/`) of projects being made right now, which clearing must leave alone. */
+  readonly creating: Set<string>;
 }
 
 export function createStoreMemory(): StoreMemory {
-  return { queues: new Map(), projects: new Map(), versions: new Map() };
+  return { queues: new Map(), projects: new Map(), versions: new Map(), creating: new Set() };
 }
+
+/** The marker files, in the order their notices are told. */
+const untoldMarkers = {
+  "history.set-aside.untold": notices.changeSetAside,
+  "history.reset.untold": notices.historyReset,
+} as const satisfies Record<string, StoreNotice>;
+
+type UntoldMarker = keyof typeof untoldMarkers;
+
+const isUntoldMarker = (name: string): name is UntoldMarker => Object.hasOwn(untoldMarkers, name);
 
 const memoryKey = Symbol.for("@builder/app/project-store-memory");
 
@@ -242,6 +278,8 @@ const encode = (text: string): Buffer => Buffer.from(text, "utf8");
 
 const versionFilePattern = /^(ver_[a-z0-9]{1,32})\.json$/u;
 const tempFilePattern = /^\..+\.tmp$/u;
+/** A project's working folder in `tmp/`: its id and a random part. */
+const workFolderPattern = /^proj_[a-z0-9]{10}\.[a-z0-9]{1,32}$/u;
 
 function cursorOf(log: readonly Transaction[]): HistoryCursor {
   const cursor = historyCursor(log);
@@ -267,7 +305,13 @@ export interface FileStoreOptions {
   migrations?: SiteMigrations;
   /** The file-system steps; Node's own unless given. */
   fs?: StoreFs;
-  /** Locks and the projects read; the process's own for `dataDir` unless given (a test gives a fresh one to act as a restarted server). */
+  /**
+   * Locks and the projects read; the process's own for `dataDir` unless given
+   * (a test gives a fresh one to act as a restarted server). The process's own
+   * is shared by every store on `dataDir`, so they must all be made with the
+   * same `registry`, `migrations` and `limits`: a project read by one is
+   * served by the others as it was read. The app makes one store.
+   */
   memory?: StoreMemory;
   /** Size limits; `storeLimits` unless given. */
   limits?: Partial<StoreLimits>;
@@ -339,6 +383,7 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     | { kind: "ok"; value: unknown }
     | { kind: "missing" }
     | { kind: "too-large" }
+    | { kind: "not-a-file" }
     | { kind: "not-json" };
 
   async function readJson(file: string, limit: number): Promise<ReadJson> {
@@ -346,6 +391,31 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     if (read.kind !== "ok") return read;
     const parsed = parseJson(read.data);
     return parsed.ok ? { kind: "ok", value: parsed.value } : { kind: "not-json" };
+  }
+
+  /** Something that is not a file where a file the project can't do without should be: it can't be read, now or later. */
+  const notAFile = (step: string): StoreFailure =>
+    failure("storage-failed", messages.projectUnreadable, `${step}: not a regular file`);
+
+  /**
+   * Flushes a folder's entries after a rename or a new entry in it that has
+   * already happened: the change stands either way, and a folder that can't be
+   * flushed only makes its survival of a power cut less certain.
+   */
+  async function flushDir(dir: string): Promise<void> {
+    await fs.syncDir(dir).catch(() => undefined);
+  }
+
+  /**
+   * Makes one of the data folder's own folders (`projects/`, `trash/`, `tmp/`)
+   * the first time it is needed, and flushes the data folder so that the new
+   * entry survives a power cut with what is then put in it.
+   */
+  async function ensureRoot(root: string): Promise<void> {
+    const found = await fs.stat(root);
+    if (found?.isDirectory === true) return;
+    await fs.makeDir(root, true);
+    await flushDir(dataDir);
   }
 
   /** Writes a file whole or not at all: a temporary file beside it, flushed, then renamed over it. */
@@ -361,12 +431,17 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     // The rename has happened, so the file is written and the change stands; a
     // folder that can't be flushed only makes its survival of a power cut less
     // certain, and must not be reported as a failed write.
-    await fs.syncDir(dir).catch(() => undefined);
+    await flushDir(dir);
   }
 
+  /** The log's and the site's size, time and inode: what changes when anything but this store writes either. */
   async function signatureOf(dir: string): Promise<string> {
-    const found = await fs.stat(path.join(dir, "history.jsonl"));
-    return found === undefined ? "none" : `${found.size}:${found.mtimeMs}:${found.ino}`;
+    const parts: string[] = [];
+    for (const name of ["history.jsonl", "site.json"]) {
+      const found = await fs.stat(path.join(dir, name));
+      parts.push(found === undefined ? "none" : `${found.size}:${found.mtimeMs}:${found.ino}`);
+    }
+    return parts.join("/");
   }
 
   const siteRecordText = (after: TransactionId | null, site: Site): Buffer =>
@@ -376,21 +451,36 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
 
   // --- opening a project ---------------------------------------------------
 
-  async function readProjectRecord(dir: string, id: ProjectId): Promise<ProjectRecord> {
-    const read = await readJson(path.join(dir, "project.json"), limits.projectRecord);
-    if (read.kind === "too-large") throw failure("too-large", messages.projectTooLarge);
-    if (read.kind !== "ok") throw failure("damaged-project", messages.damagedProject);
-    if (isNewerFormat(read.value)) throw failure("newer-format", messages.newerProject);
-    const parsed = parseWith(projectRecordSchema, read.value, "site", "open");
-    if (!parsed.ok || parsed.value.id !== id) {
-      throw failure("damaged-project", messages.damagedProject);
+  type RecordRead = { kind: "ok"; record: ProjectRecord } | { kind: "wrong" } | { kind: "unread" };
+
+  /**
+   * The project's description, as far as it can be told (see `RecordOnDisk`).
+   * It holds only a copy of the site's name, the time it was made and empty
+   * settings, so one that can't be used is rebuilt rather than costing the
+   * person an intact site; but only one that was read and found wrong is ever
+   * written over. One written by a newer builder is refused.
+   */
+  async function readProjectRecord(dir: string, id: ProjectId): Promise<RecordRead> {
+    let read: Awaited<ReturnType<StoreFs["readLimited"]>>;
+    try {
+      read = await fs.readLimited(path.join(dir, "project.json"), limits.projectRecord);
+    } catch {
+      return { kind: "unread" };
     }
-    return parsed.value;
+    if (read.kind === "missing") return { kind: "wrong" };
+    if (read.kind !== "ok") return { kind: "unread" };
+    const parsed = parseJson(read.data);
+    if (!parsed.ok) return { kind: "wrong" };
+    if (isNewerFormat(parsed.value)) throw failure("newer-format", messages.newerProject);
+    const record = parseWith(projectRecordSchema, parsed.value, "site", "open");
+    if (!record.ok || record.value.id !== id) return { kind: "wrong" };
+    return { kind: "ok", record: record.value };
   }
 
   async function readSiteRecord(dir: string): Promise<{ after: TransactionId | null; site: Site }> {
     const read = await readJson(path.join(dir, "site.json"), limits.site);
     if (read.kind === "too-large") throw failure("too-large", messages.projectTooLarge);
+    if (read.kind === "not-a-file") throw notAFile("read site");
     if (read.kind !== "ok") throw failure("damaged-project", messages.damagedProject);
     if (isNewerFormat(read.value)) throw failure("newer-format", messages.newerProject);
     const record = parseWith(siteRecordSchema, read.value, "site", "open");
@@ -403,10 +493,12 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     return { after: record.value.after, site: site.value };
   }
 
-  /** Temporary files left by a write that stopped before its rename. */
-  async function removeStrayTemps(dir: string): Promise<void> {
+  /** Removes the temporary files left by a write that stopped before its rename; gives the names in the project's folder. */
+  async function removeStrayTemps(dir: string): Promise<string[]> {
+    let projectNames: string[] = [];
     for (const folder of [dir, path.join(dir, "versions")]) {
       const names = await io("list", messages.readFailed, () => fs.readDir(folder));
+      if (folder === dir) projectNames = names;
       for (const name of names) {
         if (tempFilePattern.test(name)) {
           await io("remove", messages.openWriteFailed, () =>
@@ -415,6 +507,20 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
         }
       }
     }
+    return projectNames;
+  }
+
+  /**
+   * Leaves a marker that the person is to be told what `marker` stands for.
+   * Written before the step that makes it, so that no failure afterwards (the
+   * rest of the opening, a restart) can lose the telling.
+   */
+  async function markUntold(project: LoadedProject, marker: UntoldMarker): Promise<void> {
+    if (!project.untold.has(marker)) {
+      await fs.append(path.join(project.dir, marker), new Uint8Array(0));
+      await flushDir(project.dir);
+    }
+    project.untold.add(marker);
   }
 
   interface LogLine {
@@ -445,31 +551,11 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     return lines;
   }
 
-  /**
-   * The project's description, or undefined when it can't be read (missing,
-   * damaged, another project's id, too large, or a read that fails): it holds
-   * only a copy of the site's name, the time it was made and empty settings, so
-   * it is rebuilt rather than costing the person an intact site. One written by
-   * a newer builder is refused, never overwritten.
-   */
-  async function readProjectRecordIfAny(
-    dir: string,
-    id: ProjectId,
-  ): Promise<ProjectRecord | undefined> {
-    try {
-      return await readProjectRecord(dir, id);
-    } catch (error) {
-      if (error instanceof StoreFailure && error.error.code === "newer-format") throw error;
-      return undefined;
-    }
-  }
-
   /** A description rebuilt from the folder's id, the site's name, and the first change's time (or now). */
-  function rebuiltRecord(id: ProjectId, site: Site, lines: readonly LogLine[]): ProjectRecord {
-    const first = lines.find((line) => line.transaction !== undefined)?.transaction;
+  function rebuiltRecord(id: ProjectId, site: Site, firstAt: string | undefined): ProjectRecord {
     const record = parseWith(
       projectRecordSchema,
-      { format: storeFormat, id, name: site.name, createdAt: first?.at ?? now(), settings: {} },
+      { format: storeFormat, id, name: site.name, createdAt: firstAt ?? now(), settings: {} },
       "site",
       "save",
     );
@@ -477,30 +563,75 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     return record.value;
   }
 
+  /**
+   * Writes the project's description when it may be written over (best
+   * effort: the project is served from memory either way). The record in
+   * memory always carries the site's name, so a view never shows a stale one.
+   */
+  async function writeRecord(project: LoadedProject, record: ProjectRecord): Promise<void> {
+    project.record = record;
+    if (project.recordOnDisk === "unread") return;
+    await writeAtomic(project.dir, "project.json", projectRecordText(record)).then(
+      () => {
+        project.recordOnDisk = "ok";
+      },
+      () => undefined,
+    );
+  }
+
+  /**
+   * Takes in what was read of `project.json`: the record served, and whether
+   * it is written back. `firstAt` is the time of the log's first readable
+   * line, kept even when the history was then reset.
+   */
+  async function settleRecord(
+    project: LoadedProject,
+    read: RecordRead,
+    firstAt = project.log[0]?.at,
+  ): Promise<void> {
+    if (read.kind === "ok") {
+      project.recordOnDisk = "ok";
+      project.record = read.record;
+      if (read.record.name !== project.site.name) {
+        await writeRecord(project, { ...read.record, name: project.site.name });
+      }
+      return;
+    }
+    project.recordOnDisk = read.kind;
+    const rebuilt = rebuiltRecord(project.id, project.site, firstAt);
+    // A description read and found wrong is written again; one that couldn't
+    // be read is left as it is, and served rebuilt from memory.
+    await writeRecord(project, rebuilt);
+  }
+
   async function load(id: ProjectId, dir: string): Promise<LoadedProject> {
     const saved = await readSiteRecord(dir);
-    const readRecord = await readProjectRecordIfAny(dir, id);
-    await removeStrayTemps(dir);
+    const recordRead = await readProjectRecord(dir, id);
+    const names = await removeStrayTemps(dir);
 
     const historyPath = path.join(dir, "history.jsonl");
     const read = await io("read history", messages.readFailed, () =>
       fs.readLimited(historyPath, limits.history),
     );
     if (read.kind === "too-large") throw failure("too-large", messages.projectTooLarge);
+    if (read.kind === "not-a-file") throw notAFile("read history");
     const data = read.kind === "ok" ? read.data : Buffer.alloc(0);
     const lines = readLines(data);
-    const record = readRecord ?? rebuiltRecord(id, saved.site, lines);
+    const firstAt = lines.find((line) => line.transaction !== undefined)?.transaction?.at;
 
     const project: LoadedProject = {
       id,
       dir,
-      record,
+      // Settled below, once the site and the log are known.
+      record: recordRead.kind === "ok" ? recordRead.record : rebuiltRecord(id, saved.site, firstAt),
+      recordOnDisk: recordRead.kind,
       site: saved.site,
       log: [],
       ids: new Set(),
       historySize: data.length,
       signature: "",
-      pending: [],
+      // Not told yet: recovered by an earlier opening that failed before its answer, or by a listing.
+      untold: new Set(names.filter(isUntoldMarker)),
     };
 
     // The lines the saved site includes: up to the one it names (none for `null`).
@@ -549,9 +680,8 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
         project.ids.add(transaction.id);
       }
       if (setAsideFrom !== undefined) {
-        await setAside(dir, data, setAsideFrom);
+        await setAside(project, data, setAsideFrom);
         project.historySize = setAsideFrom;
-        project.pending.push(notices.changeSetAside);
       }
       if (after !== saved.after) {
         await io("write site", messages.openWriteFailed, () =>
@@ -561,30 +691,21 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
       }
     }
 
-    // The name in project.json is a copy of the site's, for the list; a
-    // description that couldn't be read is written again (best effort: the
-    // project is served from the rebuilt one either way).
-    if (readRecord === undefined || project.record.name !== project.site.name) {
-      const fixed = { ...project.record, name: project.site.name };
-      await writeAtomic(dir, "project.json", projectRecordText(fixed)).then(
-        () => {
-          project.record = fixed;
-        },
-        () => undefined,
-      );
-    }
+    // The name in project.json is a copy of the site's, for the list.
+    await settleRecord(project, recordRead, firstAt);
 
     project.signature = await io("stat history", messages.readFailed, () => signatureOf(dir));
     return project;
   }
 
   /** Moves the log's bytes from `from` on to the side file, then cuts them from the log. */
-  async function setAside(dir: string, data: Buffer, from: number): Promise<void> {
+  async function setAside(project: LoadedProject, data: Buffer, from: number): Promise<void> {
     const moved = data.subarray(from);
     const ending = moved.at(-1) === 0x0a ? moved : Buffer.concat([moved, encode("\n")]);
     await io("set aside", messages.openWriteFailed, async () => {
-      await fs.append(path.join(dir, "history.set-aside.jsonl"), ending);
-      await fs.truncate(path.join(dir, "history.jsonl"), from);
+      await markUntold(project, "history.set-aside.untold");
+      await fs.append(path.join(project.dir, "history.set-aside.jsonl"), ending);
+      await fs.truncate(path.join(project.dir, "history.jsonl"), from);
     });
   }
 
@@ -598,12 +719,15 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
   async function resetHistory(project: LoadedProject, after: TransactionId | null): Promise<void> {
     const historyPath = path.join(project.dir, "history.jsonl");
     await io("set aside history", messages.openWriteFailed, async () => {
+      await markUntold(project, "history.reset.untold");
       if ((await fs.stat(historyPath)) !== undefined) {
         const stamp = now().replace(/[:.]/gu, "-");
         await fs.rename(
           historyPath,
           path.join(project.dir, `history.damaged-${stamp}-${randomPart()}.jsonl`),
         );
+        // Not best effort: the old log's new name must be on the disk before a
+        // site that follows nothing is, or the two could meet after a power cut.
         await fs.syncDir(project.dir);
       }
       if (after !== null) {
@@ -613,7 +737,6 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     project.log = [];
     project.ids = new Set();
     project.historySize = 0;
-    project.pending.push(notices.historyReset);
   }
 
   function remember(project: LoadedProject): void {
@@ -626,7 +749,7 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     }
   }
 
-  /** The project, from memory while the log on disk is the one it was read from. */
+  /** The project, from memory while the log and the site on disk are the ones it was read from. */
   async function open(id: ProjectId): Promise<LoadedProject> {
     const dir = await requireProjectDir(id);
     const cached = memory.projects.get(id);
@@ -634,6 +757,12 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
       const signature = await io("stat history", messages.readFailed, () => signatureOf(dir));
       if (signature === cached.signature) {
         remember(cached);
+        // A description that couldn't be read is tried again: the read that
+        // failed may have been a passing one.
+        if (cached.recordOnDisk === "unread") {
+          const again = await readProjectRecord(dir, id);
+          if (again.kind !== "unread") await settleRecord(cached, again);
+        }
         return cached;
       }
       memory.projects.delete(id);
@@ -643,20 +772,31 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     return loaded;
   }
 
-  function takeNotices(project: LoadedProject): StoreNotice[] {
-    const told = project.pending;
-    project.pending = [];
+  /**
+   * The notices for an answer that is about to go out: what happened on
+   * opening, once, and whether the history is nearly full. The markers are
+   * removed now (best effort: one that stays only means telling again after
+   * the project is next read from disk).
+   */
+  async function takeNotices(project: LoadedProject): Promise<StoreNotice[]> {
+    const told: StoreNotice[] = [];
+    for (const [marker, notice] of Object.entries(untoldMarkers)) {
+      if (!isUntoldMarker(marker) || !project.untold.has(marker)) continue;
+      told.push(notice);
+      await fs.removeFile(path.join(project.dir, marker)).catch(() => undefined);
+    }
+    project.untold.clear();
     return project.historySize >= limits.historyNotice ? [...told, notices.historyLong] : told;
   }
 
-  function viewOf(project: LoadedProject): ProjectView {
+  async function viewOf(project: LoadedProject): Promise<ProjectView> {
     return {
       id: project.id,
       name: project.record.name,
       createdAt: project.record.createdAt,
       site: project.site,
       cursor: cursorOf(project.log),
-      notices: takeNotices(project),
+      notices: await takeNotices(project),
     };
   }
 
@@ -719,15 +859,14 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     }
     if (site.name !== project.record.name) {
       // A copy for the list; brought back in line on opening if this fails.
-      const renamed = { ...project.record, name: site.name };
-      await writeAtomic(project.dir, "project.json", projectRecordText(renamed)).then(
-        () => {
-          project.record = renamed;
-        },
-        () => undefined,
-      );
+      await writeRecord(project, { ...project.record, name: site.name });
     }
-    return { site, transaction, cursor: cursorOf(project.log), notices: takeNotices(project) };
+    return {
+      site,
+      transaction,
+      cursor: cursorOf(project.log),
+      notices: await takeNotices(project),
+    };
   }
 
   /** Runs `task` on the project under its lock. */
@@ -753,7 +892,9 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
   async function readVersionFile(file: string): Promise<VersionRead> {
     const read = await readJson(file, limits.version);
     if (read.kind === "missing" || read.kind === "too-large") return read;
-    if (read.kind === "not-json" || !isRecord(read.value)) return { kind: "damaged" };
+    if (read.kind === "not-a-file" || read.kind === "not-json" || !isRecord(read.value)) {
+      return { kind: "damaged" };
+    }
     const migrated = migrateSite(read.value.site, migrations);
     if (migrated.kind === "newer") return { kind: "newer" };
     if (migrated.kind === "unreadable") return { kind: "damaged" };
@@ -804,11 +945,15 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     try {
       const found = await io("stat project", messages.projectUnreadable, () => fs.stat(dir));
       if (found === undefined || !found.isDirectory) return undefined;
-      // Usually its description says enough. When it can't be read, the
-      // project is opened, which rebuilds the description from its site.
+      // Usually its description says enough. When it can't be used, the
+      // project is opened under its lock (its recovery may cut the log, which
+      // must never happen beside a change being appended), and the opening
+      // rebuilds the description from its site.
+      const read = await readProjectRecord(dir, id);
       const record =
-        (await readProjectRecordIfAny(dir, id)) ??
-        (await locked(memory, id, async () => (await open(id)).record));
+        read.kind === "ok"
+          ? read.record
+          : await locked(memory, id, async () => (await open(id)).record);
       return { id, state: "ready", name: record.name, createdAt: record.createdAt };
     } catch (error) {
       if (!(error instanceof StoreFailure)) {
@@ -818,6 +963,24 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
       const message =
         error.error.code === "storage-failed" ? messages.projectUnreadable : error.error.message;
       return { id, state: "damaged", message };
+    }
+  }
+
+  // --- making and deleting projects ---------------------------------------
+
+  /**
+   * Removes the working folders that projects stopped part-way while being
+   * made left in `tmp/` (never confirmed to anyone; each held only the site it
+   * was to start from), leaving those of projects being made right now. Best
+   * effort: a folder left over is only clutter.
+   */
+  async function clearStoppedWork(): Promise<void> {
+    const names = await fs.readDir(workRoot).catch((): string[] => []);
+    for (const name of names) {
+      if (!workFolderPattern.test(name) || memory.creating.has(name)) continue;
+      const folder = path.resolve(workRoot, name);
+      if (path.dirname(folder) !== workRoot) continue;
+      await fs.removeTree(folder).catch(() => undefined);
     }
   }
 
@@ -868,23 +1031,34 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
 
         // Made whole in a working folder, then renamed into place: a project
         // appears with all its files, or not at all.
-        const work = path.join(workRoot, `${id}.${randomPart()}`);
+        const workName = `${id}.${randomPart()}`;
+        const work = path.join(workRoot, workName);
         const dir = projectDir(id);
-        await io("create project", messages.createFailed, async () => {
-          await fs.makeDir(work, true);
-          await fs.makeDir(path.join(work, "versions"), false);
-          await fs.writeNew(path.join(work, "project.json"), projectRecordText(record.value));
-          await fs.writeNew(path.join(work, "site.json"), siteText);
-          await fs.writeNew(path.join(work, "history.jsonl"), new Uint8Array(0));
-          await fs.syncDir(work);
-          await fs.makeDir(projectsRoot, true);
-          await fs.rename(work, dir);
-          await fs.syncDir(projectsRoot);
-        });
+        memory.creating.add(workName);
+        try {
+          await clearStoppedWork();
+          await io("create project", messages.createFailed, async () => {
+            await ensureRoot(workRoot);
+            await fs.makeDir(work, false);
+            await fs.makeDir(path.join(work, "versions"), false);
+            await fs.writeNew(path.join(work, "project.json"), projectRecordText(record.value));
+            await fs.writeNew(path.join(work, "site.json"), siteText);
+            await fs.writeNew(path.join(work, "history.jsonl"), new Uint8Array(0));
+            await fs.syncDir(work);
+            await ensureRoot(projectsRoot);
+            await fs.rename(work, dir);
+          });
+        } finally {
+          memory.creating.delete(workName);
+        }
+        // The project is in place: from here on nothing may report the creation
+        // as failed, or a second try would make a second site.
+        await flushDir(projectsRoot);
         const project: LoadedProject = {
           id,
           dir,
           record: record.value,
+          recordOnDisk: "ok",
           site: site.value,
           log: [],
           ids: new Set(),
@@ -892,7 +1066,7 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
           // The project is in place: a stat that fails now must not report the
           // creation as failed. An empty signature makes the next use read it again.
           signature: await signatureOf(dir).catch(() => ""),
-          pending: [],
+          untold: new Set(),
         };
         remember(project);
         return viewOf(project);
@@ -906,11 +1080,14 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
         return locked(memory, id, async () => {
           const dir = await requireProjectDir(id);
           await io("delete project", messages.deleteFailed, async () => {
-            await fs.makeDir(trashRoot, true);
+            await ensureRoot(trashRoot);
             const stamp = now().replace(/[:.]/gu, "-");
             await fs.rename(dir, path.join(trashRoot, `${id}.${stamp}.${randomPart()}`));
-            await fs.syncDir(projectsRoot);
           });
+          // The project is in the trash: from here on nothing may report the
+          // delete as failed, since nothing would then be as the person was told.
+          await flushDir(projectsRoot);
+          await flushDir(trashRoot);
           memory.projects.delete(id);
           memory.versions.delete(id);
           return { id };

@@ -113,7 +113,11 @@ export type StoreErrorCode =
   | "unknown-project"
   /** The project has no saved version with that id, or the id is not one. */
   | "unknown-version"
-  /** What is saved for the project cannot be read as a project: its site or its description is damaged. */
+  /**
+   * What is saved for the project cannot be read as a project: its site is
+   * damaged. (A description that can't be read never gives this: it is
+   * rebuilt from the site.)
+   */
   | "damaged-project"
   /** A saved version cannot be read as one. */
   | "damaged-version"
@@ -167,11 +171,14 @@ export interface StoreNotice {
 export type ProjectSummary =
   | { id: ProjectId; state: "ready"; name: string; createdAt: string }
   /**
-   * A project folder that can't be opened (its site is damaged, too large or
-   * from a newer builder, or it couldn't be read just now; a description that
-   * can't be read is rebuilt from the site instead). It can still be deleted,
-   * and its versions listed. Anything in the projects folder that is not a
-   * folder is not a project, and is not listed.
+   * A project the list can't describe: its description is from a newer
+   * builder, or its description can't be used and opening the project to
+   * rebuild it failed (its site is damaged, too large or from a newer builder,
+   * or it couldn't be read just now). A project whose description reads is
+   * listed as ready from it alone, even when its site is damaged; opening it
+   * then refuses it with the reason. It can still be deleted, and its versions
+   * listed. Anything in the projects folder that is not a folder is not a
+   * project, and is not listed.
    */
   | { id: ProjectId; state: "damaged"; message: string };
 
@@ -243,7 +250,11 @@ export interface RestoreInput {
  * checked before anything is looked up. Every method resolves; none rejects.
  */
 export interface ProjectStore {
-  /** Every project, newest first; a project whose description is damaged is listed as damaged. */
+  /**
+   * Every project, newest first, from each one's description; a project whose
+   * description can't be used is opened, and its description rebuilt from its
+   * site (listed as damaged only when that fails too).
+   */
   listProjects(): Promise<Result<ProjectSummary[], StoreError>>;
   /** A new project holding `site`, with an empty history. */
   createProject(input: NewProject): Promise<Result<ProjectView, StoreError>>;

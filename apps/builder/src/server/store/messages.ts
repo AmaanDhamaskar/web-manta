@@ -11,6 +11,10 @@ import type {
 
 const carryOnFromVersion = "If you saved a version of it, you can carry on from that.";
 
+/** For a site that can't be read or tidied: a cause that passes, or one that doesn't (a damaged disk, one that can't be written to). */
+const ifItKeepsHappening =
+  "If it keeps happening, restart the builder. If that doesn't help, the place it keeps your sites may be damaged or locked against changes: if you saved a version of this site, you can carry on from that.";
+
 export const messages = {
   unknownProject:
     "This site couldn't be found. It may have been deleted. Go back to your sites and choose it again.",
@@ -34,10 +38,8 @@ export const messages = {
     "The builder couldn't read where it keeps your sites just now. Nothing was changed. Try again in a moment.",
   writeFailed:
     "This couldn't be saved, because the builder couldn't write to where it keeps your sites. Reload the page to see your site as it's saved, then try again.",
-  openWriteFailed:
-    "This site couldn't be opened just now, because the builder couldn't finish tidying what's saved for it. Nothing you made was lost. Try again in a moment.",
-  projectUnreadable:
-    "This site couldn't be read just now. Nothing was changed. Try again in a moment.",
+  openWriteFailed: `This site couldn't be opened just now, because the builder couldn't finish tidying what's saved for it. Nothing you made was lost. Try again in a moment. ${ifItKeepsHappening}`,
+  projectUnreadable: `This site couldn't be read just now. Nothing was changed. Try again in a moment. ${ifItKeepsHappening}`,
   deleteFailed:
     "This site couldn't be deleted just now, because the builder couldn't change where it keeps your sites. Nothing was changed. Try again in a moment.",
   createFailed:

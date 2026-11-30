@@ -2,7 +2,10 @@
 // Every test works in its own folder under the system's temporary folder and
 // removes it afterwards; nothing here touches the repository's `.data`.
 
+import { execFileSync } from "node:child_process";
+import { constants, openSync, closeSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -83,6 +86,70 @@ export async function logLines(projectDir: string): Promise<unknown[]> {
     .split("\n")
     .filter((line) => line !== "")
     .map((line) => JSON.parse(line) as unknown);
+}
+
+// ---------------------------------------------------------------------------
+// Things that are not regular files, put where the store expects one
+// ---------------------------------------------------------------------------
+
+const fifos = new Set<string>();
+
+/**
+ * Makes a named pipe (FIFO) at `at`. A test that needs one fails here, with a
+ * reason, on a system that can't make one; it is never skipped.
+ */
+export async function makeFifo(at: string): Promise<string> {
+  try {
+    execFileSync("mkfifo", [at], { stdio: "pipe" });
+  } catch (error) {
+    throw new Error(
+      `This test needs a named pipe and could not make one with mkfifo (${String(error)}).`,
+    );
+  }
+  fifos.add(at);
+  await stat(at);
+  return at;
+}
+
+/**
+ * Opens every pipe made so far for writing, without waiting, and closes it:
+ * anything still waiting to read one (only a store that waits, which is the
+ * fault the tests look for) then reads nothing and moves on.
+ */
+export async function unblockFifos(): Promise<void> {
+  for (const fifo of fifos) {
+    try {
+      closeSync(openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK));
+    } catch {
+      // Nothing waiting on it (ENXIO), or it is gone.
+    }
+  }
+  fifos.clear();
+  await Promise.resolve();
+}
+
+/** A listening socket at `at`, and a way to close it. */
+export async function makeSocket(
+  at: string,
+): Promise<{ path: string; close: () => Promise<void> }> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(at, resolve);
+  });
+  return {
+    path: at,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** `promise`, or a failure saying it was still waiting after `ms`. */
+export function withinTime<T>(promise: Promise<T>, ms = 2000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`still waiting after ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
 export type FsStep = keyof StoreFs;
