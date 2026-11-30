@@ -13,7 +13,7 @@ import {
   type PropsSchema,
 } from "./registry";
 import { choice, field } from "./schema/labels";
-import { imageSchema, linkSchema } from "./schema/values";
+import { imageSchema, linkSchema, type Link } from "./schema/values";
 
 const text = (label: string) => ({ label, help: `${label}.` });
 
@@ -438,5 +438,171 @@ describe("createRegistry and the rest of a definition", () => {
       ),
     });
     expect(create(faulty(schema, () => ({ minutes: "30" })))).not.toThrow();
+  });
+});
+
+describe("createRegistry and starting values that name something in a site", () => {
+  const pageLink = { label: "Home", to: { kind: "page", pageId: "pg_home" } } as unknown as Link;
+  const sectionLink = {
+    label: "Order",
+    to: { kind: "section", sectionId: "sec_order" },
+  } as unknown as Link;
+  const filedPicture = { assetId: "ast_shop", alt: "The shop" };
+  const phoneLink: Link = { label: "Call", to: { kind: "phone", number: "0113 496 0000" } };
+  const said = {
+    page: "holds a link to a page, which no site has yet; start the link at a web address, a phone number or an email address instead",
+    section:
+      "holds a link to a section, which no site has yet; start the link at a web address, a phone number or an email address instead",
+    picture:
+      "holds a picture with a file (an asset id), which no site has yet; leave the file out, so the picture starts as a placeholder",
+  };
+  const where = 'Block "test-faulty", layout "plain": ';
+
+  /** A layout whose list of entries starts each entry with `item`, holding a link and a picture. */
+  const listWith = (item: unknown) =>
+    z.strictObject({
+      items: field(
+        z
+          .array(
+            field(
+              z.strictObject({
+                action: field(linkSchema, {
+                  ...text("Button"),
+                  start: phoneLink,
+                }).exactOptional(),
+                photo: field(imageSchema, text("Photo")),
+              }),
+              { ...text("Item"), start: item as never },
+            ),
+          )
+          .max(3),
+        text("Items"),
+      ),
+    });
+
+  /** A layout with an optional link and an optional group holding a picture, starting as given. */
+  const optionalWith = (action: unknown, extra: unknown) =>
+    z.strictObject({
+      action: field(linkSchema, { ...text("Button"), start: action as never }).exactOptional(),
+      extra: field(z.strictObject({ photo: field(imageSchema, text("Photo")) }), {
+        ...text("Extra"),
+        start: extra as never,
+      }).exactOptional(),
+    });
+
+  it.each([
+    [
+      "a page",
+      { action: pageLink, photo: { alt: "" } },
+      'field "items[].action": its starting value ' + said.page,
+    ],
+    [
+      "a section",
+      { action: sectionLink, photo: { alt: "" } },
+      'field "items[].action": its starting value ' + said.section,
+    ],
+    [
+      "a picture",
+      { photo: filedPicture },
+      'field "items[].photo": its starting value ' + said.picture,
+    ],
+  ])("refuses a list item's starting value that names %s", (_name, item, message) => {
+    expect(create(faulty(listWith(item), () => ({ items: [] })))).toThrow(`${where}${message}.`);
+  });
+
+  it.each([
+    ["a page", pageLink, { photo: { alt: "" } }, 'field "action": its starting value ' + said.page],
+    [
+      "a section",
+      sectionLink,
+      { photo: { alt: "" } },
+      'field "action": its starting value ' + said.section,
+    ],
+    [
+      "a picture",
+      phoneLink,
+      { photo: filedPicture },
+      'field "extra.photo": its starting value ' + said.picture,
+    ],
+  ])(
+    "refuses an optional field's starting value that names %s",
+    (_name, action, extra, message) => {
+      expect(create(faulty(optionalWith(action, extra), () => ({})))).toThrow(
+        `${where}${message}.`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "a page",
+      { items: [{ action: pageLink, photo: { alt: "" } }] },
+      'field "items.0.action": its defaults hold a link to a page',
+    ],
+    [
+      "a section",
+      { items: [{ action: sectionLink, photo: { alt: "" } }] },
+      'field "items.0.action": its defaults hold a link to a section',
+    ],
+    [
+      "a picture",
+      { items: [{ photo: filedPicture }] },
+      'field "items.0.photo": its defaults hold a picture with a file',
+    ],
+  ])(
+    "refuses starting content that names %s, at its place in the content",
+    (_name, defaults, message) => {
+      expect(create(faulty(listWith({ photo: { alt: "" } }), () => defaults))).toThrow(
+        `${where}${message}`,
+      );
+    },
+  );
+
+  it("names every such value in one message, at any depth: a list of links inside a list item", () => {
+    const schema = z.strictObject({
+      groups: field(
+        z
+          .array(
+            field(
+              z.strictObject({
+                links: field(
+                  z.array(field(linkSchema, { ...text("Group link"), start: phoneLink })).max(3),
+                  text("Group links"),
+                ),
+              }),
+              { ...text("Group"), start: { links: [phoneLink, pageLink, sectionLink] } },
+            ),
+          )
+          .max(3),
+        text("Groups"),
+      ),
+    });
+    const message = messageOf(faulty(schema, () => ({ groups: [] })));
+    expect(message).toBe(
+      `${where}field "groups[].links.1": its starting value ${said.page}; field "groups[].links.2": its starting value ${said.section}.`,
+    );
+  });
+
+  it("still accepts starting links to a web address, a phone number or an email address, and pictures without a file", () => {
+    const schema = optionalWith(
+      { label: "Mail", to: { kind: "email", address: "hello@example.com" } },
+      { photo: { alt: "", wanted: "A photo of the shop" } },
+    );
+    expect(
+      create(faulty(schema, () => ({ action: phoneLink, extra: { photo: { alt: "" } } }))),
+    ).not.toThrow();
+    expect(
+      create(
+        faulty(
+          listWith({
+            action: { label: "Web", to: { kind: "url", href: "https://example.com" } },
+            photo: { alt: "" },
+          }),
+          () => ({ items: [] }),
+        ),
+      ),
+    ).not.toThrow();
+    // The toy blocks start their links at web addresses and phone numbers.
+    expect(() => createRegistry({ blocks: [testShowcaseBlock], fonts: testFonts })).not.toThrow();
   });
 });

@@ -167,6 +167,27 @@ export type {
   SharedSlot,
 } from "./ops/schema";
 
+// Whether a site is whole (`checkInvariants`), what is in a section (the walker:
+// every link, picture, bare address and piece of formatted text, found from the
+// block's schema), whether a change stays inside what was selected
+// (`isWithinScope`), and the contrast between two colours.
+export { checkInvariants, maxInvariantProblems } from "./invariants";
+export type { InvariantCode, InvariantPlace, InvariantProblem } from "./invariants";
+export { walkSection, walkSite } from "./walk";
+export type {
+  Found,
+  FoundEmailAddress,
+  FoundLink,
+  FoundPicture,
+  FoundText,
+  FoundWebAddress,
+  SectionContents,
+} from "./walk";
+export { isWithinScope, scopeSchema } from "./scope";
+export type { Scope, ScopeAnswer } from "./scope";
+export { aaThresholds, contrastRatio, passesAA } from "./color";
+export type { ContrastUse } from "./color";
+
 // Blocks and the registry
 export {
   createRegistry,

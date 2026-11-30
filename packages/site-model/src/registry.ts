@@ -23,6 +23,7 @@ import {
 } from "./schema/problems";
 import { fail, ok, type Result } from "./schema/result";
 import { blockTypeSchema, layoutIdSchema, sectionSchema, type Section } from "./schema/site";
+import { walkValidated, type Found } from "./walk";
 
 /**
  * Where a block may be used: as the header shown on every page, as the footer
@@ -191,6 +192,8 @@ interface ValueWords {
   them: string;
   /** "defaults()" or "field()": where the value comes from. */
   source: string;
+  /** "hold" */
+  hold: string;
 }
 
 const defaultsWords: ValueWords = {
@@ -198,12 +201,14 @@ const defaultsWords: ValueWords = {
   are: "are",
   them: "them",
   source: "defaults() returns",
+  hold: "hold",
 };
 const startWords: ValueWords = {
   noun: "its starting value",
   are: "is",
   them: "it",
   source: "field() was given as start",
+  hold: "holds",
 };
 
 /**
@@ -267,14 +272,54 @@ function checkLayout(name: string, definition: BlockDefinition, layout: BlockLay
   // parsed, compared with what defaults() returned.
   const read = readExactlyDetailed(layout.schema, starting, "section", "save");
   if (!read.ok) throw new Error(sentence(`${where}: ${refusalText(defaultsWords, read.error)}`));
+  const named = namesInSite(where, layout.schema, read.value.read).map(
+    (found) => `field "${pathText(found.path)}": ${nameText(defaultsWords, found)}`,
+  );
+  if (named.length > 0) throw new Error(sentence(`${where}: ${named.join("; ")}`));
   // Each list's starting item and each optional field's starting value, read the
   // same way against the field's own schema, so a rule on a list item or an
   // optional field is met here and not when a person first adds one.
   const refused = starts.flatMap((entry) => {
     const start = readExactlyDetailed(entry.schema, entry.start, "section", "save");
-    return start.ok ? [] : [`field "${entry.where}": ${refusalText(startWords, start.error)}`];
+    if (!start.ok) return [`field "${entry.where}": ${refusalText(startWords, start.error)}`];
+    return namesInSite(where, entry.schema, start.value.read).map(
+      (found) =>
+        `field "${[entry.where, ...found.path.map(String)].filter((step) => step !== "").join(".")}": ${nameText(startWords, found)}`,
+    );
   });
   if (refused.length > 0) throw new Error(sentence(`${where}: ${refused.join("; ")}`));
+}
+
+/**
+ * The links to a page or a section, and the pictures with a file, in a starting
+ * value or starting content (already read exactly against `schema`), found by the
+ * walker. No site has those pages, sections or pictures yet, so the invariants
+ * would refuse the section the moment it was added. A schema that throws when
+ * the walker reads it makes this throw, naming the block and the layout.
+ */
+function namesInSite(where: string, schema: z.ZodType, value: unknown): Found[] {
+  let found: Found[];
+  try {
+    found = walkValidated(schema, value);
+  } catch (error) {
+    throw new Error(sentence(`${where}: its schema could not be read: ${thrownText(error)}`));
+  }
+  return found.filter(
+    (found) =>
+      (found.kind === "link" &&
+        (found.link.to.kind === "page" || found.link.to.kind === "section")) ||
+      (found.kind === "picture" && found.picture.assetId !== undefined),
+  );
+}
+
+/** Why a link or picture found by `namesInSite` cannot start a value, for a developer, with what to do instead. */
+function nameText(words: ValueWords, found: Found): string {
+  const said = `${words.noun} ${words.hold}`;
+  if (found.kind === "picture") {
+    return `${said} a picture with a file (an asset id), which no site has yet; leave the file out, so the picture starts as a placeholder`;
+  }
+  const target = found.kind === "link" ? found.link.to.kind : "page";
+  return `${said} a link to a ${target}, which no site has yet; start the link at a web address, a phone number or an email address instead`;
 }
 
 /**
@@ -292,6 +337,9 @@ function checkLayout(name: string, definition: BlockDefinition, layout: BlockLay
  * - a list's item or an optional field with no starting value (`field(…, { start })`),
  *   or whose starting value is not accepted when read the same way against that
  *   field's own schema;
+ * - starting content or a starting value holding a link to a page or a section,
+ *   or a picture with a file, at any depth (found by the walker): no site has
+ *   them yet, so the section would be refused the moment it was added;
  * - a tweak that is malformed or points at no choice field, and a font listed twice.
  */
 export function createRegistry(options: {
