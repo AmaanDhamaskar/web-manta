@@ -228,6 +228,37 @@ export type {
 } from "./history/schema";
 export type { FailedOp, TransactionError, TransactionErrorCode } from "./history/errors";
 
+// The project store: the interface the server keeps projects behind, and the
+// shapes of its own records. Types and schemas only; the file implementation is
+// the app's (apps/builder/src/server/store).
+export {
+  isProjectId,
+  projectIdSchema,
+  projectRecordSchema,
+  siteRecordSchema,
+  storeFormat,
+} from "./store";
+export type {
+  ChangeInput,
+  ChangeResult,
+  NewProject,
+  NewVersion,
+  ProjectId,
+  ProjectRecord,
+  ProjectStore,
+  ProjectSummary,
+  ProjectView,
+  RestoreInput,
+  SiteMigration,
+  SiteMigrations,
+  StoreError,
+  StoreErrorCode,
+  StoreNotice,
+  StoreNoticeCode,
+  VersionList,
+  VersionSummary,
+} from "./store";
+
 // Blocks and the registry
 export {
   createRegistry,

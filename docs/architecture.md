@@ -91,18 +91,20 @@ The owner's direct edits and the AI's edits are the same operations. Building a 
 
 ## State and persistence
 
-- **The server holds the project.** A `ProjectStore` interface with one implementation in v0: files under `.data/projects/<id>/`.
+- **The server holds the project.** A `ProjectStore` interface (`packages/site-model/src/store.ts`: types and the shapes of the store's records only) with one implementation in v0: files under `<BUILDER_DATA_DIR>/projects/<id>/` (`apps/builder/src/server/store/`; `BUILDER_DATA_DIR` defaults to `.data` at the repository root and is read in one place, `data-dir.ts`).
 
   ```
-  project.json     name, created, settings
-  site.json        the current site model
-  history.jsonl    transactions, append-only (undo is a new transaction that applies an inverse)
-  versions/        named snapshots
-  assets/          uploaded images, by content hash
-  runs.jsonl       one line per AI run: role, provider, model, tokens, duration, outcome
+  project.json      { format, id, name, createdAt, settings }; name is a copy of the site's, for the list; rebuilt from the folder and the site when it can't be read
+  site.json         { format, after, site }: the current site and the id of the last transaction it includes
+  history.jsonl     transactions, one per line, append-only (undo is a new transaction that applies an inverse)
+  versions/         <versionId>.json: each named version, whole, as createVersion returned it
+  assets/           uploaded images, by content hash (M1-T12)
+  runs.jsonl        one line per AI run: role, provider, model, tokens, duration, outcome (M3)
+  history.set-aside.jsonl        lines never confirmed (a torn or unreplayable last line), moved out on opening
+  history.damaged-<time>-<random>.jsonl   a whole log set aside because it was damaged; the history restarts from the site
   ```
 
-  Writes are atomic (write to a temporary file, then rename). Later stages replace the file store with a database behind the same interface.
+  Beside `projects/`, `trash/` keeps deleted projects (a delete is a move, never a removal) and `tmp/` holds a project while it is being made, so a project appears with all its files or not at all. Single files are written atomically (a temporary file beside it, flushed, then renamed, then the folder flushed). A change is the history's transaction appended to the log (flushed), then the site written atomically, then the answer; on opening, a site behind the log is brought forward with `replayTransaction`, and a last line that is torn or cannot be replayed is set aside (`docs/site-model.md`, "What M1-T04 stores"). Every file is read with a size limit checked before a byte of it is parsed. A failure in one project's own files is that project's entry in the list (rebuilt, or damaged), never the whole list's. Sites are migrated on read by `schemaVersion`. One lock per project, in memory, shared through `globalThis` by every store on the same folder in the process; the projects read stay in memory (at most eight) until the log on disk changes under the store, a write fails, or the project is deleted. One process serves v0: there is no lock between processes. Every method resolves to a `Result` whose error (`StoreError`: a code, a message for the person, and the history's own error whole when it refused) a route can pass on; nothing throws for a missing or damaged project. Later stages replace the file store with a database behind the same interface. `apps/builder/src/server/store/index.ts` imports `server-only`, so a client component cannot import the store.
 - **The editor holds a working copy.** A direct edit is applied to the working copy at once and posted to the server, which validates and records it. If the server rejects it, the editor rolls back and says why.
 - **During an AI run** the server applies the operations it accepts and streams them; the editor applies the same operations as they arrive. While a build is running the canvas is read-only apart from **Stop**.
 - One person, one browser tab per project in v0. A second tab on the same project is told so and stays read-only.
