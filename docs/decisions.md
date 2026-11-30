@@ -14,6 +14,15 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-11-30 · M1-T04 split in three before it started: the store, pictures, the API
+Decided by: orchestrator
+Choice: M1-T04 (project store and API) is now three tasks, run in order: **M1-T04** the `ProjectStore` interface and the file store (projects, transactions, undo, redo, versions, recovery, the lock, migration, size limits); **M1-T12** pictures in the store (type by content, dimensions, hash, one file per hash, limits); **M1-T13** the HTTP routes over both (validation, one error shape, same-origin, body limit, the `curl` run the gate asks for). M1-T08 now depends on M1-T13.
+- The store is given its block registry, clock and id source; it names no block. The routes take their registry from one module, which until M2 is the site model's test registry.
+- A transaction posted over HTTP is the owner's; a client cannot claim to be the AI.
+- Every acceptance item of the original task is in one of the three; each gained items that M1-T10's reviews showed are needed (the order of writes, recovery, the side file, ids the log does not hold).
+Why: The rule adopted after M0 is to split a large task before it starts. The original task had a store, an image reader, a dozen routes and three kinds of limit in one review; M1-T10 has just shown what a wide task costs in rounds.
+Rules out / revisit when: nothing.
+
 ## 2026-11-30 · M1-T11 approved in its second round; M1-T10 and M1-T11 committed together
 Decided by: orchestrator
 Choice: M1-T11's second review approved it, and M1-T10's work was committed with it as `0c4e50b` (M1-T10 itself was never approved: five rounds, then the new task, as the process says). My own `npm run verify` passed first (81 test files, 2,690 tests; about four minutes).

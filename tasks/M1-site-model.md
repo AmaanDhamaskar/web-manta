@@ -244,11 +244,11 @@ Accept:
 - `docs/site-model.md` and the decisions entries say what the code does, including the case left open in item 1.
 Not here: anything else in `history/`; `findSection` (M1-T08); the property test's generator.
 
-### M1-T04 · Project store and API
-Owns: `packages/site-model/src/store.ts` (the interface only), `apps/builder/src/server/store/**`, `apps/builder/src/app/api/projects/**`, `apps/builder/src/server/origin.ts`, `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (dependencies, if one is needed), `package-lock.json`, `docs/site-model.md` (Versioning), `docs/architecture.md` (State and persistence), `docs/decisions.md` (entries)
-Depends on: M1-T10
+### M1-T04 · Project store on files (split in three before it started: this, M1-T12 and M1-T13)
+Owns: `packages/site-model/src/store.ts` (the interface only), `apps/builder/src/server/store/**` (except `assets/**` and `images/**`, which are M1-T12's), `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (dependencies, if one is needed), `package-lock.json`, `eslint.config.mjs` and `tooling/boundaries/**` (only if the boundary table needs a row for `apps/builder/src/server/**`; say why), `.gitignore` (the data directory), `docs/site-model.md` (Versioning; "What M1-T04 stores" if the store departs from it), `docs/architecture.md` (State and persistence), `docs/decisions.md` (entries)
+Depends on: M1-T10, M1-T11
 Parallel: no
-Read first: `docs/architecture.md` (State and persistence); `docs/site-model.md` (Transactions and history, and "Key order" under Operations: undo does not restore the order of an object's keys, so nothing may compare or hash a saved site as text; write keys in a fixed order if a stable file is wanted)
+Read first: `docs/architecture.md` (State and persistence); `docs/site-model.md` (Transactions and history to the end, and "Key order" under Operations: undo does not restore the order of an object's keys, so nothing may compare or hash a saved site as text; write keys in a fixed order if a stable file is wanted)
 From M1-T10 and M1-T11 (read `docs/site-model.md`, Transactions and history, to the end; "What M1-T04 stores" is written for this task):
 - Store each `Transaction` and `Version` exactly as returned; read them back with `parseTransaction` and `parseVersion`. The undo and redo cursor comes from the log alone (`historyCursor(log)`); store nothing else for it.
 - Order of writes: append the log line, then write the site atomically, then answer. The person is told a change succeeded only after both. On start, if the site is behind the log, bring it forward with `replayTransaction`; a last line that cannot be replayed was never confirmed to anyone: move it to a side file kept for inspection (do not delete it) and carry on from the saved site.
@@ -258,26 +258,70 @@ From M1-T10 and M1-T11 (read `docs/site-model.md`, Transactions and history, to 
 - An error's `problems` list is complete (not cut at 100); cut what a route returns to a sensible number and say how many more there are.
 - The log is the server's own file and is trusted as such: `parseTransaction` checks shape, not truth.
 - `npm run verify` now takes about four minutes (the site model's property test is about two and a half of them).
-Goal: Projects that persist on disk and an API the editor will use.
+Goal: Projects that persist on disk, behind an interface a database can replace later.
 Deliver:
-- `ProjectStore` interface; a file implementation under `BUILDER_DATA_DIR` (default `.data`) with the layout in the architecture doc, atomic writes, and migration on read.
-- Route handlers: list, create, read and delete projects; post a transaction; undo; redo; list, create and restore versions; upload and serve an asset (images only, size-limited, type-checked by content).
-- Every route validates its input with Zod, returns plain-language errors, and refuses requests from another origin.
-- A per-project lock so two writes cannot interleave.
-- A limit on the size of a request body and of a file read from disk, applied before anything is parsed (the site model's limits on lists and records run only after every entry has been read; M1-T01's reviews measured 120,000 problems from one malformed file).
-- An uploaded picture's hash and dimensions are computed in the app's store, not in `site-model`: a small reader of image headers, or a pinned dependency there. A file is stored once per hash and is not deleted while any asset still uses it.
+- `ProjectStore` interface in `packages/site-model` (types only: no Node, no files): list, create, read and delete projects; apply a transaction; undo; redo; the undo and redo cursor; list, create and restore versions. It is written so M1-T12 can add pictures and M3 can add AI runs (an open transaction the harness adds to and closes or stops) without changing what is there. Every method that can fail returns a plain-language error a route can pass on; nothing throws for a missing or damaged project.
+- A file implementation in the app, under `BUILDER_DATA_DIR` (default `.data`, ignored by git), with the layout in the architecture doc: atomic writes (temporary file, then rename), the order of writes and the recovery on start that "What M1-T04 stores" describes (including the side file for a last line that cannot be replayed), and migration on read by `schemaVersion`.
+- The block registry, the clock and the source of ids are passed in when the store is made; the store itself names no block. Ids come from the site model's `newId` with a random source from the app.
+- A per-project lock so two writes cannot interleave (one process; say what a second process would do).
+- A limit on the size of every file read from disk, applied before anything is parsed (the site model's limits on lists and records run only after every entry has been read; M1-T01's reviews measured 120,000 problems from one malformed file), and a limit on how long a history may grow before the store says so in plain words (decide and document; do not truncate).
+- A project id that is not one this store made is refused before any path is built from it.
 Accept:
-- Integration tests cover each route's success and failure cases against a temporary data directory.
-- A test kills a write half-way (simulated) and the project still loads in its earlier state.
-- A path-traversal attempt in a project id or asset name is rejected.
-- Loading a saved site with an older `schemaVersion` runs the (test) migration.
+- Tests against a temporary data directory for every method: success, and each failure (unknown project, damaged `site.json`, damaged line in `history.jsonl`, a file over the size limit, a refused transaction leaves the files untouched).
+- Apply three transactions, undo twice, redo once, save a version, restore it, then make a new store on the same directory: the site, the cursor and the versions are what they were, and the files are what `docs/architecture.md` and `docs/site-model.md` say.
+- A test stops a write half-way at each step (log line appended but site not written; temporary file written but not renamed; a torn last log line) and the project loads in a state the document names, with nothing the person was told had succeeded lost.
+- A last log line that cannot be replayed on start is moved to the side file and the project works; tested.
+- A path-traversal attempt in a project id is refused; tested with `..`, a separator, an absolute path, an empty id and a very long id.
+- Loading a saved site with an older `schemaVersion` runs the (test) migration, and the migrated site is what is served and saved next.
+- A project file over the size limit is refused with a clear message before it is parsed.
+- Two writes to one project started together do not interleave (the second sees the first's result); tested.
+- No test writes outside its temporary directory; the repository has no `.data` after `npm run verify`.
+Not here: pictures (M1-T12); HTTP (M1-T13); AI runs (M3); any UI.
+
+### M1-T12 · Pictures in the store
+Owns: `apps/builder/src/server/store/assets/**`, `apps/builder/src/server/images/**`, `packages/site-model/src/store.ts` (the picture methods only), `packages/site-model/src/index.ts` (exports), `apps/builder/package.json` (a dependency, if one is chosen), `package-lock.json`, `docs/architecture.md` (State and persistence: assets), `docs/decisions.md` (entries)
+Depends on: M1-T04
+Parallel: no
+Read first: `docs/site-model.md` (the `Asset` shape, `addAsset` and `removeAsset` under Operations); `apps/builder/src/server/store/` as M1-T04 left it; the `docs/decisions.md` entry for M1-T04
+Goal: An uploaded picture is checked, stored once, and enters the site through an operation like everything else.
+Deliver:
+- Store methods to add a picture from bytes and to read a picture's file. Adding is a transaction with an `addAsset` operation (undo removes the asset from the site); nothing reaches `site.assets` by another route.
+- The picture's type is decided from its content, never from a name or a declared type: decide and document which types v0 accepts (at least PNG, JPEG, WebP and GIF; say what happens with SVG and why), and refuse everything else in plain words.
+- Width and height are read from the file's header by a small reader in the app, or by a pinned dependency there; not in `site-model`. A file whose header lies or is cut short is refused.
+- The hash is computed in the app's store. A file is stored once per hash under `assets/`, written atomically, and is not deleted while any asset in the site, in a saved version, or reachable by undo still uses it (decide and document when, if ever, v0 deletes a file).
+- A limit on a picture's size in bytes and in pixels, applied before the whole file is held twice in memory.
+Accept:
+- Tests against a temporary data directory: each accepted type is stored with the right type, width, height and hash; the same bytes uploaded twice give one file and two assets (or one: decide and test); a non-image, an image with a false extension, a cut-short file, an oversized file and a file with enormous declared dimensions are each refused with a clear message, and nothing is written.
+- Adding a picture, undoing it and redoing it leaves the site and the files as the document says; the file is still there after the undo.
+- The file a picture is read back from is byte-identical to what was uploaded, and reading a hash the project does not have is refused without building a path from the request.
+- A test stops the write half-way and no asset points at a missing or partial file.
+Not here: HTTP (M1-T13); resizing or re-encoding pictures; generating pictures.
+
+### M1-T13 · Project API routes
+Owns: `apps/builder/src/app/api/projects/**`, `apps/builder/src/server/origin.ts`, `apps/builder/src/server/http/**` (shared request and response helpers), `apps/builder/src/server/blocks.ts` (the one place the routes get their block registry from), `apps/builder/package.json` (dependencies, if one is needed), `package-lock.json`, `docs/architecture.md` (State and persistence: the API), `docs/decisions.md` (entries)
+Depends on: M1-T04, M1-T12
+Parallel: no
+Read first: `docs/architecture.md` (State and persistence); `apps/builder/src/server/store/` as M1-T04 and M1-T12 left it; `docs/site-model.md` (Transactions and history: Errors); the Next.js documentation for route handlers in the installed version (16.4.6: look it up, do not rely on memory)
+Goal: The API the editor will use, over the store.
+Deliver:
+- Route handlers: list, create, read and delete projects; post a transaction; undo; redo; list, create and restore versions; upload and serve a picture.
+- Every route validates its input with Zod, returns plain-language errors in one shape (decide and document it; a refusal from the history is passed on with its message, the operation it names, and a cut list of problems with a count of the rest), and refuses requests from another origin (`server/origin.ts`; say what counts as the same origin in development and behind a proxy).
+- A limit on the size of a request body, applied before it is parsed.
+- A transaction posted over HTTP is the owner's: a client cannot claim to be the AI (M3 calls the store on the server). `final` is accepted only as an explicit field of the transaction and restore routes.
+- The block registry the routes use comes from one module. Until M2 delivers real blocks it is the site model's test registry from `@builder/site-model/fixtures`; record that in `docs/decisions.md`, and M2 replaces that one module.
+- Served pictures carry their real content type, `nosniff`, and a caching header that fits a file named by its hash.
+Accept:
+- Integration tests cover each route's success and failure cases against a temporary data directory: bad JSON, a body that fails validation (the message names what is wrong), an unknown project, a refused transaction (status and body as documented, files untouched), a request from another origin, a wrong method.
+- A request body over the size limit is refused with a clear message before it is parsed; tested with a body that would be valid if read.
+- A path-traversal attempt in a project id, a version id or a picture name in the URL is refused; tested.
 - Uploading a non-image, or an oversized file, fails with a clear message.
-- A request body or a project file over the size limit is refused with a clear message before it is parsed.
-Not here: any UI; AI runs.
+- No route's error body contains a file path, a stack trace or an id the client did not send; tested for each failure above.
+- With the app running (`npm run dev` or the production build) and `curl`: create a project, post three transactions, undo twice, redo once, save a version, restore it, upload a picture and read it back. The commands and their output are in the report, and the files under the data directory are what the documents say. Stop the server afterwards and leave no data directory in the repository.
+Not here: any UI; AI runs; sign-in (there is none in v0).
 
 ### M1-T08 · Site-model clean-up before the gate
 Owns: `packages/site-model/src/registry.ts`, `packages/site-model/src/schema/**`, `packages/site-model/src/ops/**`, `packages/site-model/src/invariants.ts`, `packages/site-model/src/scope.ts`, `packages/site-model/src/walk.ts`, the test files beside them (including `packages/site-model/src/create-registry.test.ts`), `docs/site-model.md`, `docs/decisions.md`
-Depends on: M1-T04
+Depends on: M1-T13
 Parallel: no
 Read first: the `docs/decisions.md` entries marked M1-T07; `packages/site-model/src/schema/fields.ts` (the `when` rule)
 Goal: One pass over the small points reviews leave in the site model's schema files after M1-T07, so they are closed before the gate and no task after M1 has to edit these files for them. The orchestrator adds to this list as M1-T02 to M1-T04 are reviewed and from the gate's own reading.
