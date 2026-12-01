@@ -72,7 +72,7 @@ Accept:
 Not here: the `hero` block (M2-T09); the small points in the primitives, the checks and the boundary rule (M2-T08); the other blocks; the preview route; editing; replacing the API's stand-in registry (M2-T05).
 
 ### M2-T09 · The hero block (split from M2-T07)
-Owns: `packages/blocks/src/blocks/hero/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the hero's lines only), `packages/blocks/README.md` (where the hero shows it wrong or silent), `docs/decisions.md` (entries)
+Owns: `packages/blocks/src/blocks/hero/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the hero's lines only), `packages/blocks/src/contract/**`, `packages/blocks/src/render/**` and the gallery line that renders a sample (only the smallest change the heading-level rule needs; see `docs/decisions.md`), `packages/blocks/README.md` (where the hero shows it wrong or silent), `docs/decisions.md` (entries)
 Depends on: M2-T07
 Parallel: no
 Read first: `packages/blocks/README.md`; the `header` block as the pattern; `/dev/blocks` and the browser scan as M2-T07 left them

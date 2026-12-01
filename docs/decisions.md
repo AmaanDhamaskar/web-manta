@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · M2-T09 may make the smallest contract change its heading rule needs
+Decided by: orchestrator
+Choice: The hero's task asks it to decide how heading levels are chosen for a block that may or may not be first on a page, and also forbids contract changes; a component receives only its content and the mode, so it cannot know where it stands. The implementer may make the smallest change to `packages/blocks/src/contract/**` and `packages/blocks/src/render/**` (with their tests, and the gallery line that renders a sample) that the heading rule requires, and must say which lines and why. Any other contract or primitive need is reported, not built.
+Why: every one of the twelve later blocks has a heading and will copy what the hero does; a rule each block works out for itself would give pages with two `h1`s or none.
+Rules out / revisit when: the hero deciding its level from its own content alone. The reviewer checks the rule against pages that do not start with a hero.
+
 ## 2026-12-01 · M2-T07 approved in its fifth round; what the every-run scan costs and leaves out
 Decided by: orchestrator
 Choice: M2-T07 is committed (`2f9bf4f`) on the approval of its fifth reviewer, the last round the process allows. Along the way I decided, for the person:
