@@ -14,6 +14,16 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · M2-T07 approved in its fifth round; what the every-run scan costs and leaves out
+Decided by: orchestrator
+Choice: M2-T07 is committed (`2f9bf4f`) on the approval of its fifth reviewer, the last round the process allows. Along the way I decided, for the person:
+- **What the every-run scan checks.** Layout checks at all five widths for every sample, in both kinds of markup, on the test brand (and the largest brand for longest-words samples); accessibility at 320 and 1440 only, since it is about 60% of a scan test's time; every sample on every brand at 390 wide in export markup; screenshots only when a test fails. `BLOCK_SCAN=full` checks everything everywhere and is run by hand: at the M2 gate, and by M2-T06 when presets and fonts arrive. The entry below lists what that leaves out of every push (a desktop-width or builder-only fault on another brand; an accessibility fault that exists only at 768 or 900).
+- **The scan's time is not yet solved.** `npm run e2e` is 193 tests in about six minutes with one block; at fourteen blocks it would pass CI's thirty-minute limit on two workers. M2-T10, after the hero, gives CI more workers or its own job and scans less builder markup; it runs before the remaining twelve blocks.
+- **A block may adjust its own longest-words samples, under a guard.** Round 1 found that a field with a pattern could not get a generated sample, so a block's fixtures may adjust one. Rounds 2, 3 and 4 each found a way an ordinary-looking adjustment made a sample easier to lay out and hid a real fault; the rule I wrote for round 2 ("a failing value may be replaced by any valid value") was itself the gap round 3 found, and I changed it to "never shorter than generated". The guard is against an author's accident, not against evasion.
+- **What went to later tasks.** Thirteen small points from the five reviews are M2-T10's (a scroll container reported as a spill, the sample helpers' own entry point, the guard's messages and untested branches, the README's length, the gallery's frame count); the font route's caching is a note for M2-T05. M2-T10 will be split in two before it starts.
+Why: each round's finding was a case where the scan would have passed a broken block, which is the one outcome this task exists to prevent, so none could be deferred; everything smaller was deferred so that late rounds changed as little as possible (the M1 lesson).
+Rules out / revisit when: this is the first M2 task to use all five rounds, though it was approved within them; by my earlier reading a task has "exhausted" its rounds only when the fifth ends without approval, so the count toward stopping to ask the person stands at none for M2. A new piece of machinery added inside a review round (here, the hook) should be treated as a task of its own with its purpose and its abuse cases stated, not as a fix: three of the five rounds were spent on it.
+
 ## 2026-12-01 · The block gallery, the browser scan, and a header that folds from the site's own brand
 Decided by: M2-T07
 Choice:
