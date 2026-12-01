@@ -14,6 +14,17 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · M1-T15 approved in its fourth round; every M1 task is done
+Decided by: orchestrator
+Choice: M1-T15 (app server clean-up) is committed as `307c064`. Five of its six points were verified in round 1; rounds 2 to 4 were all about one test, the guard on how the builder's server is started.
+- **How the guard ended up.** Reading script text to decide which scripts start a server lost three times to ways of writing a command. The test now lists every script of every `package.json`, the root's `workspaces` and the browser tests' server command, character for character (31 lines). The round-4 reviewer made 120 kinds of change to scripts in the real files and each failed the test; the test passes on a fresh clone, after a build, after the browser tests and with a data folder present.
+- **What it is for (my decision).** It protects against accident, not against someone set on getting round it, who can edit the test or start a server from code. I had told round 3's reviewer to treat any way past as blocking, which made a folder deliberately named `package.json` a blocker; those holes are closed anyway, and round 4 was judged against the purpose. The documents list what the guard does not see.
+- **What it costs.** Every later task that adds or changes a script adds or corrects one line in that test. `CLAUDE.md`'s conventions now say so.
+- **Carried forward:** M6 (preview servers bind `127.0.0.1`; where exported sites with a `package.json` are written; small points left in the test), M2 (a second Playwright configuration; skills as copies), M4 (the code and words of a damaged project; the order of a home-page change).
+- **Review rounds in M1, for the record:** M1-T10 used five without approval and was finished by M1-T11; no other task did. M1-T15 was approved in its fourth.
+Why: Steps 7 and 8 of the task loop.
+Rules out / revisit when: sign-in arrives (not v0): the binding is then no longer the only guard.
+
 ## 2026-11-30 · App server clean-up: every script listed as written, a typeless body refused by its length, store advice by what the store knows, the history's step for two pages
 Decided by: M1-T15
 Choice: The five points M1-T13's second review left in the app's server folder, and the history's one message from M1-T16's.

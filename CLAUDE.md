@@ -56,6 +56,7 @@ Run from the repository root. Keep this table current.
 - Named exports. One component per file. Tests sit beside the code as `*.test.ts(x)`.
 - Errors that reach a person are written for that person: what happened and what to do next.
 - Dependencies: add one only when the task needs it; pin exact versions; note it in your report.
+- Scripts: every script of every `package.json`, the root's `workspaces` and the browser tests' server command are listed in `apps/builder/src/server/listen.test.ts`. A task that adds or changes one edits that list in the same change (the test's message says how), and never starts the builder's server on anything but `127.0.0.1`.
 - Look things up. Next.js, the AI SDK, provider model IDs and Tailwind change often. Check current documentation before relying on memory, and record anything surprising in `docs/decisions.md`.
 - Only the orchestrator runs git commands that write (`add`, `commit`, `push`, `checkout`, `reset`, `stash`). Subagents leave their work uncommitted in the working tree.
 
