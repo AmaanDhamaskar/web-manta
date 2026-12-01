@@ -11,9 +11,23 @@ import type {
 
 const carryOnFromVersion = "If you saved a version of it, you can carry on from that.";
 
-/** For a site that can't be read or tidied: a cause that passes, or one that doesn't (a damaged disk, one that can't be written to). */
-const ifItKeepsHappening =
-  "If it keeps happening, restart the builder. If that doesn't help, the place it keeps your sites may be damaged or locked against changes; once that's put right, you can carry on from a version you saved of this site.";
+/**
+ * For a site that couldn't be tidied, because a write failed: a cause that
+ * passes, or one that doesn't (a damaged disk, or a place that refuses
+ * changes, where a new site from a version can't be written either until it is
+ * put right).
+ */
+const ifWritingKeepsFailing =
+  "If it keeps happening, restart the builder. If that doesn't help, the place it keeps your sites may be damaged or locked against changes; once that's put right, if you saved a version of this site, you can carry on from that.";
+
+/**
+ * For a site that couldn't be read, where the store can't tell whether the
+ * cause is in this site's own files (a new site from a version works now) or
+ * in the place it keeps every site (it works once that is put right): the
+ * steps in the order that is true for both.
+ */
+const ifReadingKeepsFailing =
+  "If it keeps happening, restart the builder. If that doesn't help, and if you saved a version of this site, you can carry on from that; if that doesn't work either, the place it keeps your sites may be damaged or locked, and needs putting right first.";
 
 export const messages = {
   unknownProject:
@@ -38,8 +52,8 @@ export const messages = {
     "The builder couldn't read where it keeps your sites just now. Nothing was changed. Try again in a moment.",
   writeFailed:
     "This couldn't be saved, because the builder couldn't write to where it keeps your sites. Reload the page to see your site as it's saved, then try again.",
-  openWriteFailed: `This site couldn't be opened just now, because the builder couldn't finish tidying what's saved for it. Nothing you made was lost. Try again in a moment. ${ifItKeepsHappening}`,
-  projectUnreadable: `This site couldn't be read just now. Nothing was changed. Try again in a moment. ${ifItKeepsHappening}`,
+  openWriteFailed: `This site couldn't be opened just now, because the builder couldn't finish tidying what's saved for it. Nothing you made was lost. Try again in a moment. ${ifWritingKeepsFailing}`,
+  projectUnreadable: `This site couldn't be read just now. Nothing was changed. Try again in a moment. ${ifReadingKeepsFailing}`,
   deleteFailed:
     "This site couldn't be deleted just now, because the builder couldn't change where it keeps your sites. Nothing was changed. Try again in a moment.",
   createFailed:

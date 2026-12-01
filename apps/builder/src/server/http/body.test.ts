@@ -216,4 +216,78 @@ describe("a JSON body", () => {
       ),
     ).toMatchObject({ ok: false, error: { code: "invalid-request" } });
   });
+
+  describe("a body with no type, where the body may be left out", () => {
+    const optional = { ...options, optional: true };
+    const empty = z.strictObject({});
+    const unsupported = { ok: false, error: { code: "unsupported-content" } };
+
+    it("is refused unread when it declares a length, however large", async () => {
+      // Over the limit too: it is told it isn't taken, not that it is too big.
+      for (const length of ["1", "100", "101", String(70 * 1024)]) {
+        const counted = countedStream([new Uint8Array(30), new Uint8Array(30)]);
+        const read = await readJsonBody(
+          post(counted.stream, { "content-length": length }),
+          empty,
+          optional,
+        );
+        expect(read, length).toMatchObject(unsupported);
+        expect(counted.pulled(), length).toBe(0);
+      }
+    });
+
+    it("declaring no length, is refused once its first bytes arrive, before the rest is read", async () => {
+      // Far more than the limit: reading it all would have answered "too big".
+      const chunks = [new Uint8Array(0), ...Array.from({ length: 50 }, () => new Uint8Array(30))];
+      const counted = countedStream(chunks);
+      const request = post(counted.stream);
+      expect(request.headers.get("content-length")).toBeNull();
+      expect(await readJsonBody(request, empty, optional)).toMatchObject(unsupported);
+      // The first bytes, and at most one more chunk the stream had ready.
+      expect(counted.pulled()).toBeLessThanOrEqual(60);
+    });
+
+    it("is taken when empty: no length and no bytes, or a length of 0", async () => {
+      for (const request of [
+        post(countedStream([]).stream),
+        post(countedStream([new Uint8Array(0), new Uint8Array(0)]).stream),
+        post(null, { "content-length": "0" }),
+        post(new Uint8Array(0), { "content-length": "0" }),
+      ]) {
+        expect(await readJsonBody(request, empty, optional)).toEqual({ ok: true, value: {} });
+      }
+    });
+
+    it("declaring a length of 0 but sending bytes, is refused", async () => {
+      const counted = countedStream([new TextEncoder().encode("{}")]);
+      expect(
+        await readJsonBody(post(counted.stream, { "content-length": "0" }), empty, optional),
+      ).toMatchObject(unsupported);
+    });
+
+    it("whose stream fails before its first byte, is unreadable", async () => {
+      const failing = new ReadableStream<Uint8Array>({
+        pull() {
+          throw new Error("connection reset");
+        },
+      });
+      expect(await readJsonBody(post(failing), empty, optional)).toMatchObject({
+        ok: false,
+        error: { code: "unreadable-request" },
+      });
+    });
+  });
+
+  it("reads an empty body said to be JSON as {} where the body may be left out, and as unreadable elsewhere", async () => {
+    const typed = () => post(null, { "content-type": "application/json", "content-length": "0" });
+    const empty = z.strictObject({});
+    expect(await readJsonBody(typed(), empty, { ...options, optional: true })).toEqual({
+      ok: true,
+      value: {},
+    });
+    expect(await readJsonBody(typed(), empty, options)).toMatchObject({
+      ok: false,
+      error: { code: "unreadable-request" },
+    });
+  });
 });

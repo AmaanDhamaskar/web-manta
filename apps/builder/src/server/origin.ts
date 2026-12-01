@@ -7,8 +7,14 @@
 // browser: a browser sends these headers truthfully. It does NOT keep other
 // machines out. Any client on the network can send `Host: localhost`, an
 // `Origin` and a `Sec-Fetch-Site` of its choosing. What keeps other machines out
-// is that the server listens on this machine only: `npm run dev` and `npm start`
-// bind to 127.0.0.1 (`apps/builder/package.json`, tested in `listen.test.ts`).
+// is that the server listens on this machine only: `npm run dev` and the
+// production server's `npm run start --workspace @builder/app` (the root has no
+// `start` script) bind to 127.0.0.1 (`apps/builder/package.json`), and so does
+// the browser tests' server. `listen.test.ts` guards that against accident: it
+// lists every script the walk finds, the root's workspaces and the browser
+// tests' servers as written, so a new or changed one fails until someone lists
+// it on purpose. It can't see a server started from code (`node -e`, a custom
+// server file) or settings filled in from outside its list.
 // Started with another hostname (`next start -H 0.0.0.0`, say), the builder
 // gives every site to anyone on the network, to read, change and delete,
 // because v0 has no sign-in.

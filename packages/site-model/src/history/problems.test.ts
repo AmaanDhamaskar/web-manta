@@ -4,6 +4,8 @@ import * as z from "zod";
 import {
   bakerySite,
   makeBakerySite,
+  makeMinimalSite,
+  minimalSite,
   testBlocks,
   testBaseboardBlock,
   testFonts,
@@ -1111,7 +1113,7 @@ describe("the first step for an id used twice, by what uses it", () => {
     if (!version.ok) throw new Error("no version");
     const refused = restoreVersion(site, version.value, testRegistry, stampOf(2));
     expect(!refused.ok && refused.error.message).toBe(
-      "A saved version can't be brought back right now, because your site has two parts the builder can't tell apart. Your site hasn't changed. First remove one of the two pages (if that would leave your site without a home page, make another page the home page before removing it); then bring the version back.",
+      "A saved version can't be brought back right now, because your site has two parts the builder can't tell apart. Your site hasn't changed. First remove one of the two pages; then bring the version back.",
     );
     const removed = accepted(site, {
       ...inputOf(3, "owner", [{ type: "removePage", pageId: "pg_about" }]),
@@ -1155,7 +1157,7 @@ describe("the first step for an id used twice, by what uses it", () => {
     if (!version.ok) throw new Error("no version");
     const refused = restoreVersion(freezeDeep(site), version.value, testRegistry, stampOf(2));
     expect(!refused.ok && refused.error.message).toContain(
-      "First deal with each pair: remove one of two sections or pages (if that would leave your site without a home page, make another page the home page before removing it), replace the section at the top or bottom of every page, or confirm one of two details to check; then bring the version back.",
+      "First deal with each pair: remove one of two sections or pages, replace the section at the top or bottom of every page, or confirm one of two details to check; then bring the version back.",
     );
   });
 });
@@ -1642,7 +1644,7 @@ describe("the first step for two pages sharing an id, the first being the home p
     if (!version.ok) throw new Error("no version");
     const refused = restoreVersion(start, version.value, testRegistry, stampOf(2));
     expect(!refused.ok && refused.error.message).toBe(
-      "A saved version can't be brought back right now, because your site has two parts the builder can't tell apart. Your site hasn't changed. First remove one of the two pages (if that would leave your site without a home page, make another page the home page before removing it); then bring the version back.",
+      "A saved version can't be brought back right now, because your site has two parts the builder can't tell apart. Your site hasn't changed. First remove one of the two pages and, at the same time, make another page the home page; then bring the version back.",
     );
     expect(!refused.ok && plainSentenceProblems(refused.error.message)).toEqual([]);
     // Removing first would leave no home page.
@@ -1706,5 +1708,95 @@ describe("the first step for two pages sharing an id, the first being the home p
     const refused = restoreVersion(freezeDeep(site), version.value, testRegistry, stampOf(9));
     expect(!refused.ok && refused.error.message).toContain("First deal with each pair:");
     expect(!refused.ok && plainSentenceProblems(refused.error.message)).toEqual([]);
+  });
+
+  it("names the step the site's own problem names, in the same words, whatever else is on the site", () => {
+    const copy = (site: Site, title: string, slug: string) =>
+      ({ ...viaJson(site.pages[0]), title, slug, sections: [] }) as never;
+    const twin = makeMinimalSite();
+    twin.pages.push(copy(twin, "Home again", "again"));
+    const triplets = makeMinimalSite();
+    triplets.pages.push(copy(triplets, "Two", "two"), copy(triplets, "Three", "three"));
+    const threeAmongOthers = makeBakerySite();
+    threeAmongOthers.pages.push(
+      copy(threeAmongOthers, "Two", "two"),
+      copy(threeAmongOthers, "Three", "three"),
+    );
+    const mixed = makeBakerySite();
+    mixed.pages.push(copy(mixed, "Home again", "again"));
+    (mixed.unconfirmed as unknown[]).push({
+      id: "fact_loafprice",
+      sectionId: "sec_header",
+      path: ["siteTitle"],
+      reason: "Again.",
+    });
+    const cases: [Site, string, string][] = [
+      [
+        twin,
+        "the other one",
+        "First remove one of the two pages and, at the same time, make the other one the home page; then bring the version back.",
+      ],
+      [
+        triplets,
+        "the page “Two”, the second of them in the menu,",
+        "First remove one of the pages the builder can't tell apart and, at the same time, make the page “Two”, the second of them in the menu, the home page; then bring the version back.",
+      ],
+      [
+        threeAmongOthers,
+        "a page that isn't one of these",
+        "First remove one of the pages the builder can't tell apart and, at the same time, make a page that isn't one of these the home page; then bring the version back.",
+      ],
+      [
+        mixed,
+        "another page",
+        "First deal with each pair: remove one of two sections or pages (for the pages that include your home page, remove one of them and, at the same time, make another page the home page), replace the section at the top or bottom of every page, or confirm one of two details to check; then bring the version back.",
+      ],
+    ];
+    for (const [site, made, words] of cases) {
+      freezeDeep(site);
+      const step = `and, at the same time, make ${made} the home page`;
+      const own = checkInvariants(site, testRegistry).find(
+        (problem) => problem.code === "id-taken" && problem.places[0]?.node?.kind === "page",
+      );
+      expect(own?.message).toContain(`Remove one of them ${step}.`);
+      const saved = createVersion(
+        site.id === bakerySite.id ? bakerySite : minimalSite,
+        versionMeta(1),
+      );
+      if (!saved.ok) throw new Error("no version");
+      const refused = restoreVersion(site, saved.value, testRegistry, stampOf(12));
+      expect(!refused.ok && refused.error.message).toContain(` ${words}`);
+      expect(!refused.ok && plainSentenceProblems(refused.error.message)).toEqual([]);
+    }
+    // Three copies of a page that isn't the home page: no home page step, and not "the two pages".
+    const threeAbout = makeBakerySite();
+    threeAbout.pages.push(
+      { ...viaJson(threeAbout.pages[3]), slug: "about-2", sections: [] } as never,
+      { ...viaJson(threeAbout.pages[3]), slug: "about-3", sections: [] } as never,
+    );
+    const bakeryVersion = createVersion(bakerySite, versionMeta(1));
+    if (!bakeryVersion.ok) throw new Error("no version");
+    const threeRefused = restoreVersion(
+      freezeDeep(threeAbout),
+      bakeryVersion.value,
+      testRegistry,
+      stampOf(15),
+    );
+    expect(!threeRefused.ok && threeRefused.error.message).toContain(
+      " First remove one of the pages the builder can't tell apart; then bring the version back.",
+    );
+    // The step works in one change where every page uses the id: the version then comes back.
+    const removed = accepted(twin, {
+      ...inputOf(13, "owner", [
+        { type: "removePage", pageId: "pg_only" },
+        { type: "updatePage", pageId: "pg_only", patch: { slug: "" } },
+      ]),
+      final: true,
+    });
+    expect(checkInvariants(removed.site, testRegistry)).toEqual([]);
+    const version = createVersion(minimalSite, versionMeta(1));
+    if (!version.ok) throw new Error("no version");
+    const restored = restoreVersion(removed.site, version.value, testRegistry, stampOf(14));
+    expect(restored.ok && restored.value.site).toStrictEqual(minimalSite);
   });
 });

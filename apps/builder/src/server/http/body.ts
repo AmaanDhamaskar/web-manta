@@ -2,8 +2,10 @@
 // `Content-Length` over the limit is refused without reading a byte; a body with
 // no declared length, or more than it declared, is counted as it arrives and cut
 // off at the limit. The bytes arrive into one buffer, grown as needed and never
-// past the limit, so a picture is held once (docs/architecture.md, "The
-// project API": Limits).
+// past the limit, so a picture is held once. On a route whose body may be left
+// out, a body with no type is taken only when it is empty, so one that declares
+// a length other than 0 is refused before its size is weighed
+// (docs/architecture.md, "The project API": Limits).
 
 import { parseWith, type Subject } from "@builder/site-model";
 import type * as z from "zod";
@@ -43,6 +45,30 @@ function declaredLength(headers: Headers): number | undefined | null {
 async function drop(request: Request): Promise<void> {
   if (request.body !== null && !request.bodyUsed) {
     await request.body.cancel().catch(() => undefined);
+  }
+}
+
+/**
+ * Whether a body with no declared length is empty, reading only until its
+ * first byte arrives; the rest is never read.
+ */
+async function isEmpty(request: Request): Promise<boolean | "unreadable"> {
+  if (request.body === null) return true;
+  const reader = request.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      if (value.byteLength > 0) {
+        await reader.cancel().catch(() => undefined);
+        return false;
+      }
+    }
+  } catch {
+    // The connection was cut, or the body could not be read.
+    return "unreadable";
+  } finally {
+    reader.releaseLock();
   }
 }
 
@@ -126,7 +152,11 @@ export interface JsonBodyOptions {
  * site model's `parseWith` (problems in plain words, naming the field). A body
  * that is not said to be JSON is refused before it is read, so a plain web
  * form can't post here; a route whose body may be left out takes an empty one
- * without a type, and nothing else without a type.
+ * without a type, and nothing else without a type: a declared length other
+ * than 0 is refused before a byte is read, and a body with none declared is
+ * read only until its first byte. A JSON body that is empty (`Content-Length:
+ * 0` with the type) reads as `{}` where the body may be left out, and is
+ * refused as unreadable elsewhere.
  */
 export async function readJsonBody<T extends z.ZodType>(
   request: Request,
@@ -135,12 +165,34 @@ export async function readJsonBody<T extends z.ZodType>(
 ): Promise<JsonRead<z.output<T>>> {
   const json = saysJson(request.headers);
   const hasType = request.headers.get("content-type") !== null;
+  const unsupported: JsonRead<z.output<T>> = {
+    ok: false,
+    error: { code: "unsupported-content", message: routeMessages.unsupportedContent },
+  };
   if (!json && (hasType || options.optional !== true)) {
     await drop(request);
-    return {
-      ok: false,
-      error: { code: "unsupported-content", message: routeMessages.unsupportedContent },
-    };
+    return unsupported;
+  }
+  if (!json) {
+    // No type, on a route whose body may be left out: only an empty body is
+    // taken. A declared length other than 0 says it isn't empty, so it is
+    // refused unread (a large one too: it isn't JSON, whatever its size); with
+    // none declared, reading stops at the first byte.
+    const declared = declaredLength(request.headers);
+    if (declared !== undefined && declared !== null && declared > 0) {
+      await drop(request);
+      return unsupported;
+    }
+    if (declared === undefined) {
+      const empty = await isEmpty(request);
+      if (empty === "unreadable") {
+        return {
+          ok: false,
+          error: { code: "unreadable-request", message: routeMessages.unreadable },
+        };
+      }
+      return empty ? checked(schema, {}, options.subject) : unsupported;
+    }
   }
   const read = await readBody(request, options.limit);
   if (!read.ok) {

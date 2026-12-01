@@ -12,6 +12,7 @@ import type { Asset } from "../schema/asset";
 import type { BlockRegistry } from "../registry";
 import { allInvariantProblems, type InvariantProblem } from "../invariants";
 import { isPlainObject } from "../ops/content";
+import { pageName } from "../ops/locate";
 import type { Op } from "../ops/schema";
 import { readExactly } from "../schema/problems";
 import { fail, ok, type Result } from "../schema/result";
@@ -296,28 +297,78 @@ export function restoreOps(from: Site, to: Site): Op[] {
 // ---------------------------------------------------------------------------
 
 /**
+ * The pages sharing an id whose first copy is the only home page, with the
+ * page that becomes the home page when that copy is removed, in the
+ * invariants' words for the same site ("An id used twice"): removing the first
+ * copy alone is refused, and so is a change that first makes another page the
+ * home page by the id, which reaches the first copy. When every page uses the
+ * id, the page made the home page in the same change is the next copy, which
+ * the id reaches once the first is gone: "the other one" for two, named for
+ * more. Otherwise it is "another page", or, for three or more copies, "a page
+ * that isn't one of these", since a later copy picked would not be reached.
+ */
+function homeAfterRemoving(
+  site: Site,
+  twice: readonly InvariantProblem[],
+): { copies: number; home: string } | undefined {
+  for (const problem of twice) {
+    const id = problem.places[0]?.node?.id;
+    if (problem.places[0]?.node?.kind !== "page" || id === undefined) continue;
+    const pages = site.pages.flatMap((page, index) => (page.id === id ? [index] : []));
+    const first = pages[0];
+    if (first === undefined || site.pages[first]?.slug !== "") continue;
+    if (site.pages.some((page, index) => index !== first && page.slug === "")) continue;
+    if (site.pages.every((page) => page.id === id)) {
+      const second = site.pages[pages[1] ?? -1];
+      const home =
+        pages.length > 2 && second !== undefined
+          ? `${pageName(second)}, the second of them in the menu,`
+          : "the other one";
+      return { copies: pages.length, home };
+    }
+    return {
+      copies: pages.length,
+      home: pages.length > 2 ? "a page that isn't one of these" : "another page",
+    };
+  }
+  return undefined;
+}
+
+/**
  * What to do first about ids used twice, by the kind of node that uses them:
  * each step names the node by id, so it reaches the first of the two in the
  * order the site lists them, and is accepted with `final` (the one removed
  * cannot be put back while its twin holds the id). Removing the first of two
- * pages is refused when it is the home page; making another page the home page
- * first (both addresses in one change) lets it through.
+ * pages is refused when it is the only home page; the step is then the one the
+ * invariants name for the same site, removing it and, in the same change,
+ * making another page the home page (`homeAfterRemoving`).
  */
-function firstStep(twice: readonly InvariantProblem[]): string {
+function firstStep(twice: readonly InvariantProblem[], site: Site): string {
   const kinds = new Set(
     twice.flatMap((problem) => problem.places.map((place) => place.node?.kind ?? "")),
   );
   const only = kinds.size === 1 ? [...kinds][0] : undefined;
+  const home = homeAfterRemoving(site, twice);
+  const sameTime = (made: string) => `and, at the same time, make ${made} the home page`;
   switch (only) {
     case "section":
       return "First remove one of the two sections, or, if one of them is the section at the top or bottom of every page, replace that one;";
-    case "page":
-      return "First remove one of the two pages (if that would leave your site without a home page, make another page the home page before removing it);";
+    case "page": {
+      const copies = home?.copies ?? twice[0]?.places.length ?? 2;
+      const pages = copies > 2 ? "the pages the builder can't tell apart" : "the two pages";
+      if (home === undefined) return `First remove one of ${pages};`;
+      return `First remove one of ${pages} ${sameTime(home.home)};`;
+    }
     case "fact":
       return "First confirm one of the two details to check;";
-    default:
+    default: {
       // A mix (or a picture, which its own key keeps from being used twice).
-      return "First deal with each pair: remove one of two sections or pages (if that would leave your site without a home page, make another page the home page before removing it), replace the section at the top or bottom of every page, or confirm one of two details to check;";
+      const pages =
+        home === undefined
+          ? ""
+          : ` (for the pages that include your home page, remove one of them ${sameTime(home.home)})`;
+      return `First deal with each pair: remove one of two sections or pages${pages}, replace the section at the top or bottom of every page, or confirm one of two details to check;`;
+    }
   }
 }
 
@@ -397,7 +448,7 @@ export function restoreVersion(
       return fail(
         transactionError(
           "version-unfit",
-          `A saved version can't be brought back right now, because your site has two parts the builder can't tell apart. Your site hasn't changed. ${firstStep(twice)} then bring the version back.`,
+          `A saved version can't be brought back right now, because your site has two parts the builder can't tell apart. Your site hasn't changed. ${firstStep(twice, site)} then bring the version back.`,
           { problems: twice },
         ),
       );

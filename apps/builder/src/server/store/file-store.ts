@@ -333,6 +333,12 @@ function parseJson(data: Uint8Array): { ok: true; value: unknown } | { ok: false
 
 const encode = (text: string): Buffer => Buffer.from(text, "utf8");
 
+/** The words of a storage failure while opening a site that already speak of that one site, kept in the list. */
+const wordedForThisSite: ReadonlySet<string> = new Set([
+  messages.openWriteFailed,
+  messages.damagedProject,
+]);
+
 const versionFilePattern = /^(ver_[a-z0-9]{1,32})\.json$/u;
 const tempFilePattern = /^\..+\.tmp$/u;
 /** A project's working folder in `tmp/`: its id and a random part. */
@@ -450,9 +456,14 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
     return parsed.ok ? { kind: "ok", value: parsed.value } : { kind: "not-json" };
   }
 
-  /** Something that is not a file where a file the project can't do without should be: it can't be read, now or later. */
+  /**
+   * Something that is not a file where a file the project can't do without
+   * should be: it can't be read, now or later. That is this site's own files
+   * damaged, not the place that keeps every site refusing changes, so the
+   * person is told so, and that a new site from a version can be made now.
+   */
   const notAFile = (step: string): StoreFailure =>
-    failure("storage-failed", messages.projectUnreadable, `${step}: not a regular file`);
+    failure("storage-failed", messages.damagedProject, `${step}: not a regular file`);
 
   /**
    * Flushes a folder's entries after a rename or a new entry in it that has
@@ -1176,8 +1187,13 @@ export function createFileProjectStore(options: FileStoreOptions): ProjectStore 
         return { id, state: "damaged", message: messages.fault };
       }
       if (error.error.code === "unknown-project") return undefined;
+      // A failure already worded for this site (a write that tidying needed, a
+      // file that isn't one) keeps its words, and their next step; any other
+      // (a read that failed) can't tell this site's files from the place.
       const message =
-        error.error.code === "storage-failed" ? messages.projectUnreadable : error.error.message;
+        error.error.code === "storage-failed" && !wordedForThisSite.has(error.error.message)
+          ? messages.projectUnreadable
+          : error.error.message;
       return { id, state: "damaged", message };
     }
   }

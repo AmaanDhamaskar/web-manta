@@ -162,7 +162,8 @@ describe("creating, opening and listing projects", () => {
     expect(listed).toContainEqual({
       id: unreadable.id,
       state: "damaged",
-      message: messages.projectUnreadable,
+      // Its own files are damaged, so a new site from a version can be made now.
+      message: messages.damagedProject,
     });
     expect(listed).toHaveLength(3);
     expect(value(await makeStore(dataDir).readProject(folderRecord.id)).site).toStrictEqual(

@@ -377,10 +377,10 @@ describe("anything that is not a regular file is refused without waiting (point 
       await rm(path.join(dir, name));
       await makeFifo(path.join(dir, name));
       const listed = value(await withinTime(makeStore(dataDir).listProjects()));
-      expect(listed).toContainEqual({ id, state: "damaged", message: messages.projectUnreadable });
+      expect(listed).toContainEqual({ id, state: "damaged", message: messages.damagedProject });
       expect(listed).toContainEqual(expect.objectContaining({ id: other.id, state: "ready" }));
       const error = errorOf(await withinTime(makeStore(dataDir).readProject(id)));
-      expect(error).toMatchObject({ code: "storage-failed", message: messages.projectUnreadable });
+      expect(error).toMatchObject({ code: "storage-failed", message: messages.damagedProject });
       expect(error.detail).toMatch(/not a regular file$/u);
       await rm(projectPath(id), { recursive: true });
     }
@@ -533,15 +533,36 @@ describe("a site replaced behind the store's back is read again (point 5)", () =
 // ---------------------------------------------------------------------------
 
 describe("messages for what doesn't pass with time (point 8)", () => {
-  it("say what to do when trying again keeps failing", () => {
+  it("say what to do when trying again keeps failing, true to what the builder knows of the cause", () => {
     for (const message of [messages.projectUnreadable, messages.openWriteFailed]) {
       expect(message).toContain("If it keeps happening, restart the builder.");
-      expect(message).toContain(
-        "may be damaged or locked against changes; once that's put right, you can carry on from a version you saved of this site.",
-      );
-      // Not offered as a way on while the place is locked: a new site from a version is written there too.
-      expect(message).not.toContain("locked against changes: if you saved a version");
+      // A version is offered only if one was saved; none is assumed.
+      expect(message).toContain("if you saved a version of this site, you can carry on from that");
+      expect(message).not.toContain("a version you saved");
     }
+    // A write failed: the place may refuse changes, and a new site from a version is written there too.
+    expect(messages.openWriteFailed).toContain(
+      "If that doesn't help, the place it keeps your sites may be damaged or locked against changes; once that's put right, if you saved a version of this site, you can carry on from that.",
+    );
+    // A read failed: this site's own files, or the place. The version comes first, the repair only if that fails too.
+    expect(messages.projectUnreadable).toContain(
+      "If that doesn't help, and if you saved a version of this site, you can carry on from that; if that doesn't work either, the place it keeps your sites may be damaged or locked, and needs putting right first.",
+    );
+    expect(messages.projectUnreadable).not.toContain("once that's put right");
+    // Only this site's files are damaged: no repair to wait for, and no retrying what can't pass.
+    expect(messages.damagedProject).toContain(
+      "If you saved a version of it, you can carry on from that.",
+    );
+    expect(messages.damagedProject).not.toMatch(/put right|try again/iu);
+  });
+
+  it("a read that fails while listing can't tell this site's files from the place, and says so in the list", async () => {
+    const { id, dir } = await projectWithTwoChanges();
+    await rm(path.join(dir, "project.json"));
+    const store = makeStore(dataDir, { fs: failingFs("readLimited", "site.json") });
+    expect(value(await store.listProjects())).toEqual([
+      { id, state: "damaged", message: messages.projectUnreadable },
+    ]);
   });
 
   it("a recovery that can't be written on a disk that refuses writes says so in the list, with that next step", async () => {
@@ -559,7 +580,7 @@ describe("messages for what doesn't pass with time (point 8)", () => {
       removeFile: refuse,
     };
     expect(value(await makeStore(dataDir, { fs: readOnly }).listProjects())).toEqual([
-      { id, state: "damaged", message: messages.projectUnreadable },
+      { id, state: "damaged", message: messages.openWriteFailed },
     ]);
   });
 });
