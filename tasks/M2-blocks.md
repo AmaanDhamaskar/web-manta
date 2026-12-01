@@ -44,44 +44,74 @@ Accept:
 - The README exists and a reader could add a block from it.
 Not here: the `hero` block, the gallery page and the browser scan (M2-T07); the other blocks; the preview route; editing; presets.
 
-### M2-T07 · The hero block, the block gallery page and the browser scan (split from M2-T01)
-Owns: `packages/blocks/src/blocks/hero/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the hero's lines only), `apps/builder/src/app/dev/blocks/**`, `apps/builder/e2e/**` (the block scan and its helper), `apps/builder/package.json` and `package-lock.json` (only if a dependency is needed), `apps/builder/src/server/listen.test.ts` (only if a script is added or changed), `packages/blocks/README.md` (if the hero shows the README wrong), `docs/decisions.md` (entries)
+### M2-T07 · The block gallery page, the browser scan, and the header tuned by it (split in three before it started: this, M2-T09 and M2-T08)
+Owns: `apps/builder/src/app/dev/blocks/**`, `apps/builder/e2e/**` (the block scan and its helper), `apps/builder/package.json` and `package-lock.json` (only if a dependency is needed), `apps/builder/src/server/listen.test.ts` (only if a script is added or changed), `packages/blocks/src/blocks/header/**`, `packages/blocks/src/testing/**` (only what the gallery and the scan need from the samples, such as a longest-words sample for each block), `packages/blocks/README.md` (the lines these points name), `docs/decisions.md` (entries, and the corrections to the M2-T01 entry named below)
 Depends on: M2-T01
 Parallel: no
-Read first: `packages/blocks/README.md`; the `header` block as the pattern; `apps/builder/e2e/` as M0 left it (how the accessibility scans are run)
-Goal: The second reference block, and the page and scan every later block is checked on.
+Read first: `packages/blocks/README.md`; the `header` block; the `docs/decisions.md` entries for M2-T01; `apps/builder/e2e/` as M0 left it (how the accessibility scans are run)
+Goal: The page and the scan every block is checked on, and a header that the scan shows is right at every width.
 Deliver:
-- `hero` (layouts: split, centred, image-behind), written by following the README; anything the README gets wrong or leaves out is corrected there.
-- A `/dev/blocks` page in the app listing every registered block and layout, rendered from fixtures with a brand switcher that restyles without a reload. It renders the site's blocks without the builder's own styles reaching them (say how; the preview route's own root layout is M2-T05).
-- A browser test helper that, for every registered block and layout, at 390 and 1440 wide: runs the accessibility scan, checks there is no horizontal overflow, and takes a screenshot. It reads the list of blocks from the registry, so a block added later is scanned without editing the test.
-- **From M2-T01's first review** (small points left for this task; the reviewer's words, shortened; each code change needs a test that fails without it). This task's Owns gains `packages/blocks/src/render/addresses.ts`, `packages/blocks/src/primitives/**`, `packages/blocks/src/testing/css-check.ts`, `packages/blocks/src/blocks/header/styles.ts`, `tooling/boundaries/**`, `eslint.config.mjs` and `docs/architecture.md` (Dependency rules) for these points only:
-  1. `render/addresses.ts` (`ownAddress`): the scheme test is defeated by a leading space, a control character or a tab (" javascript:…"), and it accepts `//evil.com`. These addresses come from the caller's own code and React blocks `javascript:` itself, so this is a second line: refuse whitespace and control characters and a leading `//`.
-  2. `primitives/rich-text.ts`: `[ ](https://a.com)` renders a link with no name in an export; `[x](https://example.com/a_(b))` cuts the address at the first `)`; `[h](<https://example.com>)` is not linked. All output is safe; make the first render as text and decide the other two.
-  3. `blocks/header/styles.ts`: in the fallback for a browser without `::details-content`, the open panel at desktop widths lines up with the screen edge, not the content column.
-  4. `primitives/SiteImage.tsx`: when a picture's file exists but fails to load, the builder placeholder still says "Picture to add: …"; give that case its own words.
-  5. `brand/fonts.test.tsx` is a `.tsx` file only to get past the boundary rule. Let a package's test files import that package's own `dependencies` (the rule in `tooling/boundaries`, the lint table and the Dependency rules section of `docs/architecture.md`, together), then rename the test to `.ts`.
-  6. `testing/css-check.ts` does not catch `calc(var(--site-radius-md) * 2)`, `inset`, `letter-spacing`, `line-height` or `width` written with literal values. It also passes a CSS-escaped `url()` (`\75 rl(…)`, which a browser fetches) and `color-mix(…, transparent)`. Decide which of these a block may set freely and which must come from a variable; make the check and the README agree.
-- The browser scan also runs at 320 wide (the narrowest phone the product supports: say so in `docs/decisions.md`) and at 768, because M2-T01's review found overflow at 320 and a squeezed header at 768 that 390 and 1440 do not show. It also runs at about 900 wide, where a folded menu on a wide screen is tightest, and it checks that controls do not overlap (for the interactive elements of each block, bounding boxes do not intersect and the element at each one's centre is that element), not only that the page does not scroll sideways: M2-T01's second review found a menu button covered by another button on a page with no sideways overflow. Use the longest words each field allows in at least one sample.
-- **From M2-T01's third review** (Owns gains `packages/blocks/src/blocks/header/menu-fit.ts`, `packages/blocks/src/blocks/header/header.test.tsx`, `packages/blocks/src/testing/check-block.tsx`, `packages/blocks/src/testing/testing.test.tsx` and `packages/blocks/src/render/structured-data.ts` for these points only):
+- A `/dev/blocks` page in the app listing every registered block and layout, rendered from its starting content and its fixtures, with a brand switcher that restyles without a reload. It renders the site's blocks without the builder's own styles reaching them (say how; the preview route's own root layout is M2-T05). Builder mode renders in a client component (a picture's `onError` is a function); export mode renders anywhere: the page shows which it is using and can show either.
+- A browser scan that, for every registered block and layout and every sample, at 320, 390, 768, about 900 and 1440 wide: runs the accessibility scan; checks the page does not scroll sideways; checks that nothing is clipped; checks that controls do not overlap (for the interactive elements of each block, bounding boxes do not intersect and the element at each one's centre is that element); and takes a screenshot. It reads the list of blocks and samples from the registry and catalogue, so a block added later is scanned without editing the test. 320 is the narrowest phone the product supports: say so in `docs/decisions.md`.
+- A longest-words sample for each block, built from its schema's limits, with wide letters ("W", "M"), Chinese or Japanese text, Korean, Thai and emoji, and for the header a 20-character menu-button word: lowercase filler hid a fault from two reviews. The scan compares the accessibility tree's names with the fields' words, and reads the header's chevron through the summary's `::after` box (its bounding rectangle cannot be read the usual way).
+- **The header, tuned with the scan** (from M2-T01's reviews; the reviewers' words, shortened; each code change needs a test that fails without it, or a scan case where only a browser can see it):
   1. **The header folds its menu too readily.** In the simple layout, 9 of 20 ordinary small-business headers show a "Menu" button at every width, 1440 and 1920 included, two of them with only three links ("Smith & Daughters Family Solicitors | Home, About, Contact | Call 0113 496 0000"); forced into the bar, every one fits on one row from 768 to 1024. It does not look broken; it looks like a phone layout on a desktop. Three cautions stack: the estimate uses the largest text size for every brand, a 1.15 margin, and generous character widths. Estimate with the site's own text size and spacing (the component has the brand through its context), keep the lean towards folding when unsure, and prove with the browser scan that an ordinary three-link and five-link header sits in the bar on a 1280 and a 1440 screen on the standard brand, and that no menu in the bar wraps, overlaps or overflows for the contents the reviewers used (their generators are in the scratch directories named in the brief). Server and browser must still agree on the class.
   2. `menu-fit.ts`: emoji count 0.53em but draw at about 1.2 to 1.3em, and a joined emoji counts each code point; emoji-heavy menus in the bar wrap to two or three rows. Count pictographs at about 1.3em, and joiners and variation selectors at 0. `buttonSpace` is 3 but the button's real inline space is 3.25rem at standard spacing and 4rem at roomy; setting it to 0 fails no test.
-  3. `testing/check-block.tsx`: the export scan is pinned only through the exported helper; `checkBlock`'s own loop written as `["builder"]` survives. Test the function `checkBlock` itself calls against the toy block whose export markup alone is faulty.
-  4. `render/structured-data.ts`: an async hook adds `{}` and a result whose `toJSON` returns an array adds an array; refuse both (nothing throws today).
-  5. With the longest content the header's fields allow on the largest brand at 768 to 800, the name is about three letters a line; readable, but decide a floor (for example the name never narrower than a share of the bar, the buttons wrapping below it first).
-- **From M2-T01's fourth review** (approved with minors): `blocks/header/styles.ts` (`.sb-header__toggle::after`): when the menu button's word wraps, the chevron's box shrinks and its strokes become unequal; add `flex-shrink: 0`. `docs/decisions.md` (the M2-T01 entry, header bullet): the folded panel lines up with the end of the bar in the simple layout only (in the centred layout it is centred under the bar), and the Chromium counts are those of the check after review round 2: say so and add this task's own check. `README.md` ("keeps its width … capped at the line"): true only in a row that wraps or beside a child that shrinks; say so. For the scan: read the chevron through the summary's `::after` box (its bounding rectangle cannot be read the usual way), compare the accessibility tree's names with the fields' words, and include Korean and Thai words.
-- In the longest-words samples for the scan, use wide letters ("W", "M"), Chinese or Japanese text and emoji, and a 20-character menu-button word: lowercase filler hid a fault from two reviews. Recheck the header's estimate when M2-T06 adds wider display fonts.
-- Builder mode renders in a client component (a picture's `onError` is a function); export mode renders anywhere. The gallery page chooses accordingly.
-- The app's home page and the `harness`, `checks` and `exporter` packages still read `blockDefinitionsPlaceholder` and `BlockComponentsPlaceholder` from M0; remove the placeholders and their uses (Owns gains those few lines in `apps/builder/src/app/page.tsx` and the three packages' `src/index.ts`, and their tests).
+  3. With the longest content the header's fields allow on the largest brand at 768 to 800, the name is about three letters a line; readable, but decide a floor (for example the name never narrower than a share of the bar, the buttons wrapping below it first).
+  4. `blocks/header/styles.ts`: in the fallback for a browser without `::details-content`, the open panel at desktop widths lines up with the screen edge, not the content column.
+  5. `blocks/header/styles.ts` (`.sb-header__toggle::after`): when the menu button's word wraps, the chevron's box shrinks and its strokes become unequal; add `flex-shrink: 0`.
+  6. `docs/decisions.md` (the M2-T01 entry, header bullet): the folded panel lines up with the end of the bar in the simple layout only (in the centred layout it is centred under the bar), and the Chromium counts are those of the check after review round 2: say so and add this task's own check. `README.md` ("keeps its width … capped at the line"): true only in a row that wraps or beside a child that shrinks; say so.
+- Recheck the header's estimate when M2-T06 adds wider display fonts (a note for that task, written into its block by the orchestrator).
 Accept:
-- `header` and `hero`, all layouts: render from defaults and from fixtures; zero accessibility violations at 320, 390, 768 and 1440 wide; no horizontal overflow at any of them, also with the longest words each field allows.
-- Changing the brand in `/dev/blocks` restyles both blocks with no reload; screenshots at both widths in the report, and you looked at them.
-- The hero's full sample passes `validateSection`; its stylesheet uses only `--site-*` variables (the shared helper).
-- The 67 existing browser tests still pass.
-Not here: the other blocks; the preview route; editing; replacing the API's stand-in registry (M2-T05).
+- `/dev/blocks` lists `header` in both layouts from its starting content and every fixture; changing the brand restyles with no reload; screenshots at 390 and 1440 in the report, and you looked at them.
+- The scan passes for `header`, both layouts, every sample including the longest-words one, at all five widths: zero accessibility violations, no sideways scrolling, nothing clipped, no overlapping or covered control.
+- The scan fails when it should: with the header's `flex-shrink` rule removed it reports the covered menu button, and with `overflow-wrap` removed it reports the overflow (show both runs).
+- An ordinary three-link and an ordinary five-link header sit in the bar at 1280 and at 1440 on the standard brand; no menu in the bar wraps for the reviewers' contents; server and browser agree on the class.
+- The 67 existing browser tests still pass; the scan's time is in the report (it runs in `npm run e2e`, not in `npm run verify`).
+Not here: the `hero` block (M2-T09); the small points in the primitives, the checks and the boundary rule (M2-T08); the other blocks; the preview route; editing; replacing the API's stand-in registry (M2-T05).
+
+### M2-T09 · The hero block (split from M2-T07)
+Owns: `packages/blocks/src/blocks/hero/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the hero's lines only), `packages/blocks/README.md` (where the hero shows it wrong or silent), `docs/decisions.md` (entries)
+Depends on: M2-T07
+Parallel: no
+Read first: `packages/blocks/README.md`; the `header` block as the pattern; `/dev/blocks` and the browser scan as M2-T07 left them
+Goal: The second reference block, written by following the README, which tests the README.
+Deliver:
+- `hero` (layouts: split, centred, image-behind): a heading, supporting text, one or two actions, a picture (decorative or described). Text over a picture stays readable whatever the picture (say how). The page's one `h1` is the hero's heading when the hero is the first section; decide and document how heading levels are chosen for a block that may or may not be first on a page.
+- Its fixtures, including a longest-words sample, and its registration lines; it then appears in `/dev/blocks` and is scanned without editing the scan.
+- Anything the README gets wrong or leaves out is corrected there, in under a page.
+Accept:
+- `hero`, all three layouts: `checkBlock` passes (starting content, full sample, fixtures, labels, stylesheet variables, accessibility in both modes).
+- The browser scan passes for `hero`, all layouts and samples, at all five widths; screenshots at 390 and 1440 of each layout in the report, and you looked at them.
+- Text over the picture in the image-behind layout meets contrast for every brand the gallery offers (measured in the scan or computed; say which).
+- No test outside `blocks/hero/` was edited to register it.
+Not here: other blocks; changes to the contract or primitives (report what is missing).
+
+### M2-T08 · Small points from M2-T01's reviews (split from M2-T07)
+Owns: `packages/blocks/src/render/addresses.ts`, `packages/blocks/src/render/structured-data.ts`, `packages/blocks/src/primitives/**`, `packages/blocks/src/testing/**`, `packages/blocks/src/brand/fonts.test.tsx` (renamed), the test files beside them, `tooling/boundaries/**`, `eslint.config.mjs` (the boundary table), `docs/architecture.md` (Dependency rules), `apps/builder/src/app/page.tsx` with its test, and `packages/{harness,checks,exporter}/src/index.ts` with their tests (the placeholders only), `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the placeholders only), `packages/blocks/README.md` (the lines these points change), `docs/decisions.md` (entries)
+Depends on: M2-T09
+Parallel: no
+Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T01; `tooling/boundaries/` and the Dependency rules section of `docs/architecture.md`
+Goal: Close what M2-T01's reviews left outside the header, before twelve more blocks are built on the primitives and the checks.
+Deliver (the reviewers' words, shortened; each code change needs a test that fails without it):
+1. `render/addresses.ts` (`ownAddress`): the scheme test is defeated by a leading space, a control character or a tab (" javascript:…"), and it accepts `//evil.com`. These addresses come from the caller's own code and React blocks `javascript:` itself, so this is a second line: refuse whitespace and control characters and a leading `//`.
+2. `primitives/rich-text.ts`: `[ ](https://a.com)` renders a link with no name in an export; `[x](https://example.com/a_(b))` cuts the address at the first `)`; `[h](<https://example.com>)` is not linked. All output is safe; make the first render as text and decide the other two.
+3. `primitives/SiteImage.tsx`: when a picture's file exists but fails to load, the builder placeholder still says "Picture to add: …"; give that case its own words.
+4. `brand/fonts.test.tsx` is a `.tsx` file only to get past the boundary rule. Let a package's test files import that package's own `dependencies` (the rule in `tooling/boundaries`, the lint table and the Dependency rules section of `docs/architecture.md`, together), then rename the test to `.ts`.
+5. `testing/css-check.ts` does not catch `calc(var(--site-radius-md) * 2)`, `inset`, `letter-spacing`, `line-height` or `width` written with literal values. It also passes a CSS-escaped `url()` (`\75 rl(…)`, which a browser fetches) and `color-mix(…, transparent)`. Decide which of these a block may set freely and which must come from a variable; make the check and the README agree.
+6. `testing/check-block.tsx`: the export scan is pinned only through the exported helper; `checkBlock`'s own loop written as `["builder"]` survives. Test the function `checkBlock` itself calls against the toy block whose export markup alone is faulty.
+7. `render/structured-data.ts`: an async hook adds `{}` and a result whose `toJSON` returns an array adds an array; refuse both (nothing throws today).
+8. The app's home page and the `harness`, `checks` and `exporter` packages still read `blockDefinitionsPlaceholder` and `BlockComponentsPlaceholder` from M0; remove the placeholders and their uses.
+Accept:
+- Each point is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
+- `header` and `hero` still pass `checkBlock` and the browser scan untouched (if point 5 makes the stylesheet check stricter and a block's CSS must change, say which lines and why).
+- The boundary rule's own tests cover the new allowance and still refuse a test file importing a package that is in neither list; `brand/fonts.test.ts` is a `.ts` file.
+- `npm run verify` and the browser tests pass.
+Not here: new behaviour in the primitives; other blocks.
 
 ### M2-T02 · Content blocks A
 Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T07
+Depends on: M2-T08
 Parallel: yes
 Read first: `packages/blocks/README.md`; the `hero` block as the pattern
 Goal: Five content blocks, each with at least two layouts.
@@ -91,7 +121,7 @@ Not here: changes to the contract or primitives. If the contract is missing some
 
 ### M2-T03 · Content blocks B
 Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T07
+Depends on: M2-T08
 Parallel: yes
 Read first: as M2-T02
 Goal: Five more content blocks.
@@ -101,7 +131,7 @@ Not here: a form back end.
 
 ### M2-T04 · Menu and booking blocks
 Owns: `packages/blocks/src/blocks/{menu,booking}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T07
+Depends on: M2-T08
 Parallel: yes
 Read first: as M2-T02; `docs/product-spec.md` (component 7, Menus and Booking)
 Goal: The two business blocks in v0.
@@ -133,6 +163,7 @@ Owns: `packages/blocks/src/brand/presets/**`, `packages/blocks/src/packs/**`
 Depends on: M2-T02, M2-T03, M2-T04
 Parallel: no
 Read first: `docs/v0-scope.md`; `docs/product-spec.md` (component 6)
+From M2-T01 and M2-T07: this task adds the other six font pairings (M2-T01 shipped Lora with Work Sans and Fraunces with DM Sans, and the mechanism: `packages/blocks/src/brand/fonts.ts`); the header's estimate of whether its menu fits was calibrated on the shipped fonts, so rerun the browser scan's header cases with each new display font and correct the estimate if a menu in the bar wraps.
 Goal: Good starting points that are data, not code.
 Deliver:
 - Eight brand presets, distinct in colour, type and shape, each passing the token contrast check.

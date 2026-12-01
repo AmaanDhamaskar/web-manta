@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · M2-T07 split in three before it started
+Decided by: orchestrator
+Choice: M2-T07 had grown to a block, a page, a browser scan and seventeen points carried from M2-T01's reviews. It is now three tasks, run in this order before the other blocks: **M2-T07** the `/dev/blocks` page, the browser scan (five widths; sideways scrolling, clipping, overlap and reachability of controls; a longest-words sample for each block) and the header points only a browser can prove, first among them that the header folds its menu too readily; **M2-T09** the `hero` block, written by following the README and checked by that scan; **M2-T08** the small points outside the header (addresses, formatted text, a placeholder's words, the boundary rule for test files, the stylesheet check, two edge cases in structured data, M0's placeholders). M2-T02 to M2-T04 now depend on M2-T08.
+Why: The rule adopted after M0. The scan comes first because M2-T01 spent three rounds on layout faults that only a browser shows; with the scan in the repository, the next block's layout is checked by a test, not found by a reviewer.
+Rules out / revisit when: nothing.
+
 ## 2026-12-01 · M2-T01 approved in its fourth round; two departures from the task as written
 Decided by: orchestrator
 Choice: M2-T01 (the block contract, registry, brand variables, renderers, primitives and the header block) is committed as `143c057`.
