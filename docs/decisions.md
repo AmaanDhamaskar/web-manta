@@ -14,6 +14,16 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · M2's first task split in two; M2's tasks run one at a time, in a changed order
+Decided by: orchestrator
+Choice:
+- **M2-T01 is split before it starts.** M2-T01 keeps what lives in `packages/blocks`: the block contract, the registry, brand variables and the font mechanism, the renderers, the primitives, the `header` block, a test helper in jsdom and the README. **M2-T07** takes the `hero` block (written by following the README, which tests the README), the `/dev/blocks` page with its brand switcher, and the browser scan of every block and layout at two widths.
+- **Two font pairings in M2-T01, six in M2-T06.** M2-T01 proves the mechanism for shipping open-licence fonts with no request to another company's servers; the rest arrive with the presets that use them.
+- **M2's tasks run one at a time**, although the plan marks M2-T02 to M2-T05 as able to run side by side. They share one working tree: every block registers itself in the same two files, every agent's `npm run verify` would see the others' half-finished work, and a reviewer could not get a clean run. Order: M2-T01, M2-T07, M2-T02, M2-T03, M2-T04, M2-T05, M2-T06.
+- **The API's stand-in registry is replaced in M2-T05**, which now depends on M2-T03: a real site needs a real footer block before a project can be created from real blocks, and the preview route renders projects the API made.
+Why: The rule adopted after M0 (split a large task before it starts). The original M2-T01 held a contract, a registry, a renderer, three primitives, a font mechanism, two blocks, two kinds of test helper, a page in the app and a README.
+Rules out / revisit when: M2-T02 to M2-T04 prove slow one at a time; they could then run side by side if each agent runs only its own project's tests and I run verify at each commit.
+
 ## 2026-12-01 · M1 gate passed
 Decided by: orchestrator
 Choice: The M1 gate passed and the report is `docs/reports/M1.md`. From a fresh clone: `npm ci`, `npm run verify` (99 test files, 3,262 tests), the 67 browser tests and the history's random test at 5,000 runs all passed; CI on GitHub passed for commit `99ef94b`; the `curl` demo against the built app did what the gate asks, the files it left are what `docs/architecture.md` says, and the API refused a connection from the machine's network address. I read the site schema, the 23 operations and their error, the stored transaction and version, the block registry interfaces, the site check's problems and the store interface, and found nothing to send back through the task loop.

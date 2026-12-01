@@ -18,33 +18,52 @@ Blocks are what the owner's site is made of, and what gets exported. They import
 
 ---
 
-### M2-T01 · Block contract, renderer, brand variables, first two blocks
-Owns: `packages/blocks/src/contract/**`, `packages/blocks/src/registry.ts`, `packages/blocks/src/render/**`, `packages/blocks/src/brand/**`, `packages/blocks/src/primitives/**`, `packages/blocks/src/blocks/header/**`, `packages/blocks/src/blocks/hero/**`, `packages/blocks/src/definitions.ts`, `packages/blocks/src/components.ts`, `packages/blocks/src/testing/**`
+### M2-T01 · Block contract, registry, brand variables, renderer, primitives, the header block (split in two before it started: this and M2-T07)
+Owns: `packages/blocks/src/contract/**`, `packages/blocks/src/registry.ts`, `packages/blocks/src/render/**`, `packages/blocks/src/brand/**` (not `brand/presets/**`), `packages/blocks/src/primitives/**`, `packages/blocks/src/blocks/header/**`, `packages/blocks/src/definitions.ts`, `packages/blocks/src/components.ts`, `packages/blocks/src/testing/**`, `packages/blocks/src/entry-points.test.ts`, `packages/blocks/README.md`, `packages/blocks/package.json` and `package-lock.json` (dependencies this task needs), `vitest.config.mts` and `tooling/**` (only what the blocks project's tests need, such as importing a stylesheet as text; say what and why), `apps/builder/src/server/listen.test.ts` (only if a script is added or changed), `docs/architecture.md` (Rendering and the canvas), `docs/decisions.md` (entries)
 Depends on: M1
 Parallel: no
-Read first: `docs/site-model.md` (Blocks and the registry), `docs/architecture.md` (Rendering, Technology)
-Goal: Define how a block is written, and write two as the reference every other block copies.
+Read first: `docs/site-model.md` (Blocks and the registry, Labels and help text, Shared value types); `docs/architecture.md` (Rendering and the canvas, Technology); the notes at the top of this file
+Goal: Define how a block is written, and write the first one as the reference every other block copies.
 Deliver:
 - The folder convention for a block: `definition.ts` (no React), `Component.tsx`, `styles.css`, `fixtures.ts`, `*.test.tsx`.
-- The registry implementing `BlockRegistry`.
-- `brandToCss(brand)` producing the `--site-*` variables (colour, type scale, spacing steps, radius), and the font list (system stacks plus eight open-licence pairings via `@fontsource`).
-- `SiteRenderer` and `PageRenderer`: shared header, sections, shared footer; `data-node-id` on each section and `data-field` on each editable field, both removable by a flag for export.
-- Primitives used by all blocks: `SiteImage` (placeholder with the wanted description when no asset), `SiteLink` (resolves `Link` targets), `SiteRichText`.
-- `header` (layouts: simple, centred; mobile menu without JavaScript) and `hero` (layouts: split, centred, image-behind).
-- A shared test helper that renders any block and layout from its fixtures at 390 and 1440 wide and runs the accessibility scan.
-- A `/dev/blocks` page in the app listing every registered block and layout, rendered from fixtures with a brand switcher. (Owns `apps/builder/src/app/dev/blocks/**` too.)
+- The registry implementing `BlockRegistry`, made with the site model's `createRegistry` from the blocks' definitions and the font list, so every block's schema passes the allow-list; definitions are frozen.
+- `brandToCss(brand)` producing the `--site-*` variables (colour, type scale, spacing steps, radius). The font list: system stacks, and the mechanism for open-licence fonts shipped with the product (`@fontsource` packages or an equivalent that works in the preview and in both exports with no request to another company's servers), proved with two pairings. The other six pairings come with the presets in M2-T06.
+- `SiteRenderer` and `PageRenderer`: shared header, sections, shared footer; `data-node-id` on each section and `data-field` on each editable field, both removable by a flag for export; a hidden section is not rendered; a section whose block or layout the registry does not have renders a plain placeholder in the builder and nothing in an export, and never throws.
+- Primitives used by all blocks: `SiteImage` (reserves space from the picture's stored width and height; a placeholder with the wanted description when there is no asset or it cannot be loaded; the address of a picture's file is given by the caller, since the preview and each export serve pictures differently), `SiteLink` (resolves `Link` targets to addresses through a function the caller gives; renders nothing clickable for a target that is missing; calls `isSafeLinkAddress` on the decoded destination), `SiteRichText`.
+- `header` (layouts: simple, centred; mobile menu without JavaScript).
+- A shared test helper, in jsdom, that renders any block and layout from its defaults and from its fixtures, runs an accessibility scan on the markup, validates the full sample against the block's schema through `validateSection`, checks every schema field has a label and help text, and checks the block's stylesheet uses only `--site-*` variables for colour, font, space and radius. (The scan in a real browser at two widths, and the gallery page, are M2-T07.)
+- A `README.md` in `packages/blocks` that explains how to add a block in under a page.
 Accept:
-- Both blocks, all layouts: render from defaults and from fixtures; zero accessibility violations at both widths; no horizontal overflow at 390.
-- Every colour, font, space and radius in the two stylesheets is a `--site-*` variable (a test greps the CSS).
-- No import from `next`, the app, or `harness` in the package (lint proves it).
-- Changing the brand in `/dev/blocks` restyles both blocks with no reload; screenshots in the report.
+- `header`, both layouts: renders from defaults and from fixtures through the shared helper with zero accessibility violations; its full sample (every optional field present, every list with an item) passes `validateSection`.
+- Every colour, font, space and radius in the stylesheet is a `--site-*` variable (a test reads the CSS).
+- No import from `next`, the app, or `harness` in the package (lint proves it); the definitions entry loads no React (`entry-points.test.ts`).
+- `createRegistry` accepts the real registry; a test shows a block with a faulty schema is refused by it.
+- `SiteRenderer` renders the header, a page's sections in order and the footer from a site; with the export flag no `data-node-id` or `data-field` is in the markup; a hidden section and an unknown block behave as Deliver says (tests).
+- `brandToCss` is tested for every token it writes; the two shipped fonts load from the package with no request to another host (say how you checked).
 - Every schema field has a label and help text (a test walks the schemas).
-- A `README.md` in `packages/blocks` explains how to add a block in under a page.
-Not here: the other twelve blocks; the preview route; editing.
+- The README exists and a reader could add a block from it.
+Not here: the `hero` block, the gallery page and the browser scan (M2-T07); the other blocks; the preview route; editing; presets.
+
+### M2-T07 · The hero block, the block gallery page and the browser scan (split from M2-T01)
+Owns: `packages/blocks/src/blocks/hero/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the hero's lines only), `apps/builder/src/app/dev/blocks/**`, `apps/builder/e2e/**` (the block scan and its helper), `apps/builder/package.json` and `package-lock.json` (only if a dependency is needed), `apps/builder/src/server/listen.test.ts` (only if a script is added or changed), `packages/blocks/README.md` (if the hero shows the README wrong), `docs/decisions.md` (entries)
+Depends on: M2-T01
+Parallel: no
+Read first: `packages/blocks/README.md`; the `header` block as the pattern; `apps/builder/e2e/` as M0 left it (how the accessibility scans are run)
+Goal: The second reference block, and the page and scan every later block is checked on.
+Deliver:
+- `hero` (layouts: split, centred, image-behind), written by following the README; anything the README gets wrong or leaves out is corrected there.
+- A `/dev/blocks` page in the app listing every registered block and layout, rendered from fixtures with a brand switcher that restyles without a reload. It renders the site's blocks without the builder's own styles reaching them (say how; the preview route's own root layout is M2-T05).
+- A browser test helper that, for every registered block and layout, at 390 and 1440 wide: runs the accessibility scan, checks there is no horizontal overflow, and takes a screenshot. It reads the list of blocks from the registry, so a block added later is scanned without editing the test.
+Accept:
+- `header` and `hero`, all layouts: render from defaults and from fixtures; zero accessibility violations at both widths; no horizontal overflow at 390.
+- Changing the brand in `/dev/blocks` restyles both blocks with no reload; screenshots at both widths in the report, and you looked at them.
+- The hero's full sample passes `validateSection`; its stylesheet uses only `--site-*` variables (the shared helper).
+- The 67 existing browser tests still pass.
+Not here: the other blocks; the preview route; editing; replacing the API's stand-in registry (M2-T05).
 
 ### M2-T02 · Content blocks A
-Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`
-Depends on: M2-T01
+Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
+Depends on: M2-T07
 Parallel: yes
 Read first: `packages/blocks/README.md`; the `hero` block as the pattern
 Goal: Five content blocks, each with at least two layouts.
@@ -53,8 +72,8 @@ Accept: for every block and layout, the same checks as M2-T01 through the shared
 Not here: changes to the contract or primitives. If the contract is missing something, report it.
 
 ### M2-T03 · Content blocks B
-Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`
-Depends on: M2-T01
+Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
+Depends on: M2-T07
 Parallel: yes
 Read first: as M2-T02
 Goal: Five more content blocks.
@@ -63,8 +82,8 @@ Accept: as M2-T02, and: the contact form is fully usable by keyboard and screen 
 Not here: a form back end.
 
 ### M2-T04 · Menu and booking blocks
-Owns: `packages/blocks/src/blocks/{menu,booking}/**`
-Depends on: M2-T01
+Owns: `packages/blocks/src/blocks/{menu,booking}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
+Depends on: M2-T07
 Parallel: yes
 Read first: as M2-T02; `docs/product-spec.md` (component 7, Menus and Booking)
 Goal: The two business blocks in v0.
@@ -73,12 +92,13 @@ Accept: as M2-T02, and: a menu with 60 items across 6 sections renders correctly
 Not here: a native scheduler, ordering, payments.
 
 ### M2-T05 · Preview route and bridge
-Owns: `apps/builder/src/app/preview/**`, `apps/builder/src/editor/bridge/**`
-Depends on: M2-T01, M1-T04
+Owns: `apps/builder/src/app/preview/**`, `apps/builder/src/editor/bridge/**`, `apps/builder/src/server/blocks.ts` (replacing the stand-in registry with the real one), the test files that relied on the stand-in, `apps/builder/src/app/layout.tsx` and route-group layout files (the preview's own root layout), `docs/architecture.md`, `docs/decisions.md`
+Depends on: M2-T03 (the footer block, without which no real site can be created), M1
 Parallel: yes
 Read first: `docs/architecture.md` (Rendering and the canvas)
 Goal: A page of a project rendered live in a frame, kept current by operations instead of reloads.
 Deliver:
+- `apps/builder/src/server/blocks.ts` returns the real registry and starting brand from `@builder/blocks` in place of the site model's test registry (M1-T13's stand-in), so a project made through the API is built from real blocks; the route and store tests that used the stand-in keep passing, with their fixtures adjusted where they must be (say which).
 - `/preview/[projectId]/[pageId]` rendering the page with `SiteRenderer` and the brand variables, with none of the builder's own styles.
 - The bridge message protocol, defined once as Zod schemas shared by both sides: from the editor (`init`, `applyTransaction`, `setSelection`, `setMode`), from the preview (`ready`, `nodeRects`, `hover`, `select`, `resize`).
 - The preview side: holds a copy of the model, applies transactions, re-renders, and reports node rectangles when layout changes.

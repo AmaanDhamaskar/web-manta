@@ -71,7 +71,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 ### M2 · Blocks and rendering
 | Task | Status | Commit |
 | --- | --- | --- |
-| M2-T01 Block contract, renderer, brand variables, first two blocks | todo | |
+| M2-T01 Block contract, registry, brand variables, renderer, primitives, the header block (split in two before it started) | in progress | |
+| M2-T07 The hero block, the block gallery page and the browser scan (split from M2-T01) | todo | |
 | M2-T02 Content blocks A | todo | |
 | M2-T03 Content blocks B | todo | |
 | M2-T04 Menu and booking blocks | todo | |
