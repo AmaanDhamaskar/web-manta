@@ -14,6 +14,19 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · The hero is committed with M2-T11; M2-T10 is split in three
+Decided by: orchestrator
+Choice: M2-T11 (the one comment M2-T09's fifth review left open) was approved in its first review, and the hero's work is committed with it as `1835a96`, as M1-T10 was with M1-T11. My own `npm run verify` (118 files, 3,582 tests) and browser tests (305 passed, 8.8 minutes) passed first. Decisions I made for the person along the way:
+- **The hero owns `apps/builder/e2e/hero.spec.ts`.** The scan measures layout, not the contrast of words over a picture, a note at its longest or a picture whose file fails; the hero's own browser tests measure those. M2-T10 point 6 puts the long note into the scan for every block.
+- **`sample-query.test.ts` changed one example.** It used "hero" as its block that does not exist; it now says "carousel". I accepted this under the task's "no test outside the hero's folder edited to register it": the test was not edited to register the block, its example had become false.
+- **Faults in the shared picture code are worked round inside the hero's stylesheet**, each with a comment naming it; M2-T08 point 9 fixes them in the primitive, removes the workarounds, and has the list of what the move must keep.
+- **The README was left long** (972 words); M2-T13 trims it.
+- **M2-T10 is split in three before it starts**, not two as I had noted: M2-T12 (the sample helpers' own entry point, and the gallery), M2-T13 (the longest-words hook's messages, its guard's small points, the README's length), then M2-T10 (what the scan wrongly reports and what it costs), in that order, so the scan's cost is measured last with everything else in place. The guard took three of M2-T07's five rounds, so it gets a task of its own with its purpose stated: against an author's accident, not against evasion. Earlier entries name points by M2-T10's old numbers: old point 12 (the README) is M2-T13 point 5, old point 13 is M2-T13 point 4, old point 14 (the long note in the scan; contrast at a middle width) is M2-T10 point 6.
+- **M2-T11's one minor** (the comment names a failed file's description as the cause; a very wide picture or a long "what it should show" note does it too) goes to M2-T08 point 9 with the rules it describes. An exported stylesheet carrying developer comments is a note for M6.
+- **Time.** `npm run e2e` is now about nine minutes with two blocks (`CLAUDE.md` says so); CI allows thirty for everything. No block is added before M2-T10 has dealt with the scan's cost.
+Why: the approval that commits the hero is M2-T11's; that reviewer confirmed the other seventeen files were byte for byte what the fifth reviewer saw, ran verify and the whole browser suite on the state, and measured the comment clause by clause.
+Rules out / revisit when: a fourth task before the remaining blocks unless a review opens one. A second M2 task that ends five rounds without approval stops the build for the person.
+
 ## 2026-12-01 · M2-T09 stopped after five review rounds; M2-T11 takes what is open
 Decided by: orchestrator
 Choice: The hero block (M2-T09) had its fifth review and was not approved, so its loop stops as `docs/process.md` says. What is open is one comment in the hero's stylesheet; it is now M2-T11, with its own acceptance items, and goes through the same loop. M2-T09's work stays uncommitted in the working tree and is committed together with M2-T11 once M2-T11's reviewer approves (as M1-T10 was with M1-T11). Nothing is committed without that approval.

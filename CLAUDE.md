@@ -46,7 +46,7 @@ Run from the repository root. Keep this table current.
 | `npm run typecheck` | `tsc` in every workspace, and over `tooling/`, `scripts/` and the root config files |
 | `npm run test` | Unit and integration tests in every workspace, once (Vitest). One project: `npm run test -- --project site-model` |
 | `HISTORY_RUNS=5000 npm run test -- --project site-model src/history/property` | The site model's history property test at a raised run count (1,000 runs are part of `npm run test`; about 13 minutes at 5,000). `HISTORY_SEED=<n>` replays a failure |
-| `npm run e2e` | Browser tests against the mock provider (Playwright), including the scan of every block, layout and sample (`/dev/blocks` shows what it scans). About six minutes. Extra arguments pass through: `npm run e2e -- --trace on` |
+| `npm run e2e` | Browser tests against the mock provider (Playwright), including the scan of every block, layout and sample (`/dev/blocks` shows what it scans). About nine minutes. Extra arguments pass through: `npm run e2e -- --trace on` |
 | `BLOCK_SCAN=full npm run e2e` | The block scan at every width on every brand, in both kinds of markup (the every-run scan checks other brands at one width only). Close to an hour; run it at a milestone gate and when brands or fonts change |
 | `npm run eval -- --provider mock` | Harness evaluation suite (no suites yet); `anthropic` and `openai` need `LIVE=1` and keys |
 
