@@ -78,7 +78,7 @@ Read first: `packages/blocks/README.md`; the `header` block as the pattern; `/de
 Goal: The second reference block, written by following the README, which tests the README.
 Deliver:
 - `hero` (layouts: split, centred, image-behind): a heading, supporting text, one or two actions, a picture (decorative or described). Text over a picture stays readable whatever the picture (say how). The page's one `h1` is the hero's heading when the hero is the first section; decide and document how heading levels are chosen for a block that may or may not be first on a page.
-- Its fixtures, including a longest-words sample, and its registration lines; it then appears in `/dev/blocks` and is scanned without editing the scan.
+- Its fixtures and its registration lines; it then appears in `/dev/blocks` and is scanned without editing the scan. The longest-words samples are generated from the schema (M2-T07); only where a field's pattern or rule makes a generated value invalid do the fixtures adjust it, through the `longest` hook the README describes.
 - Anything the README gets wrong or leaves out is corrected there, in under a page.
 Accept:
 - `hero`, all three layouts: `checkBlock` passes (starting content, full sample, fixtures, labels, stylesheet variables, accessibility in both modes).
@@ -101,10 +101,13 @@ Deliver (the reviewer's words, shortened; each code change needs a test or a nam
 5. The header's `flex: 1 1 33%` (and `margin-inline-start: auto`) on the name from 48rem has no test that fails without it: without it the menu button drops below a long name. Add one to the header's browser tests, or remove the rule if nothing needs it and say why.
 6. `/dev/blocks/sample` answers 200 for a sample that does not exist; answer 404.
 7. `/dev/blocks` shows every block at once: 48 frames with two blocks, about 480 with fourteen. Show one block by default, or draw frames only when they come into view; the gallery's own browser test still passes and the scan (which opens samples directly) is unaffected.
+8. The message `checkBlock` gives for a field the longest-words builder cannot fill names only the top key for a nested field or a list item's field (`box: …` for `box.code`), and for a rule across fields says `field "the content"` with suggested code in which "field" reads like a real key. Name the full path and write the suggestion so it cannot be pasted wrongly.
+9. A `longest` hook that throws breaks `blockSamples` for every block: `/dev/blocks` fails and the scan cannot collect its tests, with a message that does not name the block. Name the block and layout, and let the other blocks still be listed and scanned.
+10. When the scan's "did not draw its block" check fails, no screenshot is attached; and the check passes a component that draws its wrapper with nothing inside for content that is valid and not empty. Attach the screenshot; decide whether an empty wrapper for non-empty content is a fault the scan should report (a block that is empty by design, such as testimonials before the owner adds any, must still pass).
 Accept:
 - Each point is closed with its test or mutation named in the report; point 1 is shown with a toy block that has a scroll container (passes) and the same block with the page itself scrolling sideways (fails).
 - `header` and `hero` pass `checkBlock` and the browser scan untouched, apart from the lines points 3 and 5 name.
-- Every mutation M2-T07's reviewers used that the every-run scan caught is still caught (their logs are named in the M2-T07 decisions entry; rerun a sample of at least six, one per kind of fault).
+- Every kind of mutation M2-T07's reviewers used that the every-run scan caught is still caught (the kinds are listed in the M2-T07 decisions entry; rerun at least six, one per kind of fault), and point 3 is weighed against the fault M2-T07's own full run found: a logo placeholder clipped in builder markup on the largest brand only.
 - `npm run verify` and the browser tests pass; the scan run three times, with one worker and with four, does not flake; CI is green on the branch after the commit (the orchestrator checks this).
 Not here: new checks in the scan (vertical spill, focus, right-to-left: listed in the M2-T07 decisions entry as not looked at); other blocks; the small points of M2-T08.
 
