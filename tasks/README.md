@@ -66,7 +66,7 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M1-T08 Site-model clean-up: schema and registry (items 1 to 8 and 12) | done | `4e9ff67` |
 | M1-T16 Site-model clean-up: operations, invariants and history (items 9 to 11 and 13 to 17; split from M1-T08) | done | `e235fba` |
 | M1-T15 App server clean-up (five small points from M1-T13's review, one message from M1-T16's) | done | `307c064` |
-| **Gate M1** | in progress | |
+| **Gate M1** | done: report in `docs/reports/M1.md` | |
 
 ### M2 · Blocks and rendering
 | Task | Status | Commit |

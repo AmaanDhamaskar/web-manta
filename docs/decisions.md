@@ -14,6 +14,14 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · M1 gate passed
+Decided by: orchestrator
+Choice: The M1 gate passed and the report is `docs/reports/M1.md`. From a fresh clone: `npm ci`, `npm run verify` (99 test files, 3,262 tests), the 67 browser tests and the history's random test at 5,000 runs all passed; CI on GitHub passed for commit `99ef94b`; the `curl` demo against the built app did what the gate asks, the files it left are what `docs/architecture.md` says, and the API refused a connection from the machine's network address. I read the site schema, the 23 operations and their error, the stored transaction and version, the block registry interfaces, the site check's problems and the store interface, and found nothing to send back through the task loop.
+- The site-model document does not name every export (118 of 275 are described by what they do, not by name). I accepted that: each task's reviewer checked its own sections against the code.
+- No gate finding needed a fix task.
+Why: `docs/process.md`, "Milestone gates".
+Rules out / revisit when: nothing.
+
 ## 2026-12-01 · M1-T15 approved in its fourth round; every M1 task is done
 Decided by: orchestrator
 Choice: M1-T15 (app server clean-up) is committed as `307c064`. Five of its six points were verified in round 1; rounds 2 to 4 were all about one test, the guard on how the builder's server is started.

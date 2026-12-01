@@ -2,7 +2,7 @@
 
 A builder that takes a non-technical owner from a plain-language brief to a finished, editable website: describe the site in chat, watch it take shape on a canvas, edit text and layout in place, check it, export it as React or static HTML.
 
-**Status:** building. Milestone M0 (the foundation) is done; the current target is the **v0 harness**: the core loop (brief → build → edit → check → export) for one person on one machine, on Next.js, working with Anthropic and OpenAI API keys. Progress lives in `tasks/README.md`.
+**Status:** building. Milestones M0 (the foundation) and M1 (the site model, its history, the project store and its API) are done; the current target is the **v0 harness**: the core loop (brief → build → edit → check → export) for one person on one machine, on Next.js, working with Anthropic and OpenAI API keys. Progress lives in `tasks/README.md`.
 
 ## Who you are
 
