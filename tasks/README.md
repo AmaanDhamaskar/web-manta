@@ -73,7 +73,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | --- | --- | --- |
 | M2-T01 Block contract, registry, brand variables, renderer, primitives, the header block (split in two before it started) | done | `143c057` |
 | M2-T07 The block gallery page, the browser scan, and the header tuned by it (split from M2-T01, then in three) | done | `2f9bf4f` |
-| M2-T09 The hero block (split from M2-T07) | in progress | |
+| M2-T09 The hero block (split from M2-T07) | five review rounds without approval; finished by M2-T11 (uncommitted until then) | |
+| M2-T11 The comment on the hero's shrinking column (what M2-T09's fifth review left open) | in progress | |
 | M2-T10 The browser scan: what it wrongly reports, what it costs, where its samples live (from M2-T07's first review) | todo | |
 | M2-T08 Small points from M2-T01's reviews (split from M2-T07) | todo | |
 | M2-T02 Content blocks A | todo | |
