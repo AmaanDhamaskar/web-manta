@@ -14,6 +14,15 @@ const domSetup = path.join(repoRoot, "vitest.dom-setup.ts");
  */
 const domPackages = new Set(["blocks"]);
 
+/**
+ * Stylesheets a package's tests read as text with a `?raw` import. Vitest replaces
+ * every CSS import with an empty string unless `css.include` names it, and a
+ * `?raw` import is no exception. packages/blocks reads the font packages' own
+ * stylesheets this way to check its font list against them, since it may not use
+ * Node's file system (docs/decisions.md, M2-T01).
+ */
+const rawStylesheets: Record<string, RegExp[]> = { blocks: [/\.css\?raw$/u] };
+
 // One Vitest project per package, found on disk, so a new package is tested
 // without touching this file.
 const packageNames = readdirSync(path.join(repoRoot, "packages"), { withFileTypes: true })
@@ -35,6 +44,7 @@ export default defineConfig({
           ...(domPackages.has(name)
             ? { environment: "jsdom", setupFiles: [domSetup] }
             : { environment: "node" }),
+          ...(rawStylesheets[name] ? { css: { include: rawStylesheets[name] } } : {}),
         },
       })),
       {

@@ -1,0 +1,102 @@
+import { validateSection, type Placement, type Section } from "@builder/site-model";
+import type { ReactNode } from "react";
+
+import type { BlockCatalogue } from "../contract/renderable";
+import type { RenderContext } from "../contract/types";
+import { sectionAnchor } from "./addresses";
+import { nodeAttributes } from "./editing";
+
+export interface SectionRendererProps {
+  section: Section;
+  /** Where the section is: the shared header, the shared footer, or a page. */
+  placement: Placement;
+  context: RenderContext;
+  catalogue: BlockCatalogue;
+}
+
+/** Reads a section's own field without throwing (a site read with problems may hold anything). */
+function readField(section: unknown, key: "id" | "hidden"): unknown {
+  try {
+    return section !== null && typeof section === "object"
+      ? (section as Record<string, unknown>)[key]
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const faultMessage =
+  "Something went wrong showing this section. It isn't your doing: undo your last change, or remove the section and add it again.";
+
+/**
+ * A plain note in place of a section that cannot be shown, for the owner in the
+ * builder; nothing at all in an export.
+ */
+function SectionPlaceholder({
+  id,
+  detail,
+  context,
+}: {
+  id: string | undefined;
+  detail: string;
+  context: RenderContext;
+}) {
+  if (context.mode === "export") return null;
+  return (
+    <div
+      className="sb-section sb-placeholder"
+      role="note"
+      {...(id ? nodeAttributes(context, id) : {})}
+    >
+      <p className="sb-placeholder__title">This section can&apos;t be shown.</p>
+      <p className="sb-placeholder__detail">{detail}</p>
+    </div>
+  );
+}
+
+/**
+ * One section, through its block's component, inside an element that carries
+ * `data-node-id` in the builder and the section's anchor on a page.
+ *
+ * A hidden section renders nothing. A section the registry cannot show (its block
+ * or layout is not there, its content does not pass the layout's schema, its block
+ * is not made for this place) and a component that throws render a plain
+ * placeholder in the builder and nothing in an export. It never throws: a site
+ * read with problems is still shown.
+ */
+export function SectionRenderer({ section, placement, context, catalogue }: SectionRendererProps) {
+  if (readField(section, "hidden") === true) return null;
+  const rawId = readField(section, "id");
+  const id = typeof rawId === "string" ? rawId : undefined;
+
+  const checked = validateSection(section, catalogue.registry, { placement });
+  if (!checked.ok) {
+    return <SectionPlaceholder id={id} detail={checked.error.message} context={context} />;
+  }
+  const { block: type, layout, props, id: sectionId } = checked.value;
+  const block = catalogue.block(type);
+  if (!block) {
+    return (
+      <SectionPlaceholder
+        id={sectionId}
+        detail="This kind of section isn't available. Choose another kind of section."
+        context={context}
+      />
+    );
+  }
+  let content: ReactNode;
+  try {
+    content = block.render({ layout, props, sectionId, context });
+  } catch {
+    return <SectionPlaceholder id={sectionId} detail={faultMessage} context={context} />;
+  }
+  return (
+    <div
+      className={`sb-section sb-section--${type}`}
+      {...(placement === "page" ? { id: sectionAnchor(sectionId) } : {})}
+      {...nodeAttributes(context, sectionId)}
+    >
+      {content}
+    </div>
+  );
+}

@@ -1,9 +1,16 @@
+// @builder/blocks/components: the blocks' React components and their CSS, the
+// renderers and the primitives. The preview, the checks and the exports import it.
+
 import { createElement, type ReactElement } from "react";
-import { blockDefinitionsPlaceholder } from "./definitions";
+
+import { headerBlock } from "./blocks/header";
+import { createCatalogue } from "./contract/renderable";
+import { blockDefinitionsPlaceholder, blockRegistry } from "./definitions";
+import { siteStylesheet } from "./render/stylesheet";
 
 /**
  * Placeholder from the workspace scaffold (M0-T01). It proves the React entry
- * point renders inside the app; M2 replaces it with the block components.
+ * point renders inside the app; the app's home page still shows it.
  */
 export function BlockComponentsPlaceholder(): ReactElement {
   return createElement(
@@ -12,3 +19,47 @@ export function BlockComponentsPlaceholder(): ReactElement {
     `@builder/blocks/components (uses ${blockDefinitionsPlaceholder.name})`,
   );
 }
+
+// ---------------------------------------------------------------------------
+// The blocks' components. Each block adds one line here, beside its line in
+// definitions.ts.
+// ---------------------------------------------------------------------------
+export const blockComponents = Object.freeze([headerBlock]);
+
+/**
+ * The registry and the components the renderer draws a site with. Made when this
+ * file loads; it throws if a registered block has no component.
+ */
+export const siteCatalogue = createCatalogue({ registry: blockRegistry, blocks: blockComponents });
+
+/** The CSS for every block (the preview); an export passes only the blocks its site uses. */
+export const fullSiteStylesheet = (): string => siteStylesheet(siteCatalogue.blocks);
+
+export { headerBlock, HeaderBlock, headerFixtures, headerStyles } from "./blocks/header";
+
+// The contract's React half.
+export { createCatalogue, defineBlockComponent } from "./contract/renderable";
+export type {
+  AnyBlockFixtures,
+  BlockCatalogue,
+  BlockComponent,
+  BlockComponentProps,
+  RenderableBlock,
+  RenderInput,
+} from "./contract/renderable";
+
+// The renderers.
+export { SiteRenderer } from "./render/SiteRenderer";
+export type { SiteRendererProps } from "./render/SiteRenderer";
+export { PageRenderer } from "./render/PageRenderer";
+export type { PageRendererProps } from "./render/PageRenderer";
+export { SectionRenderer } from "./render/SectionRenderer";
+export type { SectionRendererProps } from "./render/SectionRenderer";
+
+// The primitives every block uses.
+export { SiteImage } from "./primitives/SiteImage";
+export type { SiteImageProps } from "./primitives/SiteImage";
+export { SiteLink } from "./primitives/SiteLink";
+export type { SiteLinkProps } from "./primitives/SiteLink";
+export { SiteRichText } from "./primitives/SiteRichText";
+export type { SiteRichTextProps } from "./primitives/SiteRichText";

@@ -1,0 +1,175 @@
+import { assetIdSchema, pageIdSchema, type Image, type Link } from "@builder/site-model";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { scanAccessibility } from "../testing/accessibility";
+import { testContext } from "../testing/render";
+import { SiteImage } from "./SiteImage";
+import { SiteLink } from "./SiteLink";
+
+const shopfront: Image = {
+  assetId: assetIdSchema.parse("ast_shopfront"),
+  alt: "The green shop front",
+  wanted: "The shop front in the morning",
+};
+const toBePlaced: Image = { alt: "", wanted: "A tray of loaves" };
+
+describe("SiteImage", () => {
+  it("shows the file from the caller's address, with its description and its stored size", () => {
+    const { container } = render(
+      <SiteImage picture={shopfront} context={testContext()} field={["picture"]} />,
+    );
+    const image = screen.getByRole("img", { name: "The green shop front" });
+    expect(image.getAttribute("src")).toMatch(/^\/pictures\/3f9a[0-9a-f]{60}\.jpg$/u);
+    expect(image.getAttribute("width")).toBe("1600");
+    expect(image.getAttribute("height")).toBe("1067");
+    expect(image.getAttribute("loading")).toBe("lazy");
+    expect(container.firstElementChild?.getAttribute("data-field")).toBe('["picture"]');
+  });
+
+  it("is not read aloud when it is only decoration, or when the block says so", () => {
+    const { container, rerender } = render(
+      <SiteImage
+        picture={{ ...shopfront, alt: "", decorative: true }}
+        context={testContext()}
+        field={["picture"]}
+      />,
+    );
+    expect(container.querySelector("img")?.getAttribute("alt")).toBe("");
+    rerender(
+      <SiteImage picture={shopfront} context={testContext()} field={["picture"]} decorative />,
+    );
+    expect(container.querySelector("img")?.getAttribute("alt")).toBe("");
+  });
+
+  it("with no file, shows the builder a placeholder saying what the picture should show, shaped as asked", async () => {
+    const { container } = render(
+      <SiteImage
+        picture={toBePlaced}
+        context={testContext()}
+        field={["picture"]}
+        placeholderRatio={2}
+      />,
+    );
+    expect(
+      screen.getByRole("img", { name: "Picture to add: A tray of loaves" }),
+    ).toBeInTheDocument();
+    const box = container.querySelector(".sb-image--missing");
+    expect(box?.getAttribute("style")).toBe("aspect-ratio: 2 / 1;");
+    expect(box?.getAttribute("data-field")).toBe('["picture"]');
+    expect(container.querySelector("img")).toBeNull();
+    expect(await scanAccessibility(container)).toEqual([]);
+  });
+
+  it("with no file, a file the site lacks, or one the caller cannot serve, shows nothing in an export", () => {
+    const exportContext = testContext({ mode: "export" });
+    const gone: Image = { assetId: assetIdSchema.parse("ast_gone"), alt: "Gone" };
+    for (const picture of [toBePlaced, gone]) {
+      expect(
+        renderToStaticMarkup(<SiteImage picture={picture} context={exportContext} field={["p"]} />),
+      ).toBe("");
+    }
+    const cannotServe = { ...exportContext, pictureAddress: () => undefined };
+    expect(
+      renderToStaticMarkup(<SiteImage picture={shopfront} context={cannotServe} field={["p"]} />),
+    ).toBe("");
+  });
+
+  it("in an export, writes the picture alone: no placeholder, no handler, no editing attribute", () => {
+    const markup = renderToStaticMarkup(
+      <SiteImage
+        picture={shopfront}
+        context={testContext({ mode: "export" })}
+        field={["picture"]}
+      />,
+    );
+    expect(markup).toMatch(
+      /^<span class="sb-image"><img class="sb-image__file" src="\/pictures\/3f9a[0-9a-f]+\.jpg" alt="The green shop front" width="1600" height="1067" loading="lazy" decoding="async"\/><\/span>$/u,
+    );
+  });
+
+  it("asks for a picture at the top of the page at once, which React also preloads", () => {
+    // React 19 adds a preload for an image that is not lazy; rendering a whole
+    // document puts it in the head.
+    const markup = renderToStaticMarkup(
+      <SiteImage
+        picture={shopfront}
+        context={testContext({ mode: "export" })}
+        field={["picture"]}
+        eager
+      />,
+    );
+    expect(markup).toMatch(
+      /^<link rel="preload" as="image" href="\/pictures\/3f9a[0-9a-f]+\.jpg"\/><span class="sb-image"><img [^>]*loading="eager"/u,
+    );
+  });
+
+  it("in the builder, uncovers the placeholder when the file fails to load", () => {
+    const { container } = render(
+      <SiteImage picture={shopfront} context={testContext()} field={["picture"]} />,
+    );
+    const image = container.querySelector("img");
+    if (!image) throw new Error("No picture");
+    const fallback = container.querySelector(".sb-image__fallback");
+    expect(fallback?.textContent).toBe("Picture to add: The shop front in the morning");
+    expect(fallback?.getAttribute("style")).toBe("aspect-ratio: 1600 / 1067;");
+    expect(image.hidden).toBe(false);
+    fireEvent.error(image);
+    expect(image.hidden).toBe(true);
+    // The stylesheet shows the fallback after a hidden picture.
+    expect(image.nextElementSibling).toBe(fallback);
+  });
+});
+
+describe("SiteLink", () => {
+  const toMenu: Link = {
+    label: "Our menu",
+    to: { kind: "page", pageId: pageIdSchema.parse("pg_menu") },
+  };
+
+  it("leads where its target says, with its words, marking the current page", () => {
+    const { container } = render(
+      <SiteLink
+        link={toMenu}
+        context={testContext({ page: testContext().site.pages[1] })}
+        field={["menu", 1]}
+        className="x"
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Our menu" });
+    expect(link.getAttribute("href")).toBe("/menu");
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(link.className).toBe("sb-link x");
+    expect(container.firstElementChild?.getAttribute("data-field")).toBe('["menu",1]');
+  });
+
+  it("is words, not a link, when its target leads nowhere", () => {
+    const gone: Link = {
+      label: "Old page",
+      to: { kind: "page", pageId: pageIdSchema.parse("pg_gone") },
+    };
+    const markup = renderToStaticMarkup(
+      <SiteLink link={gone} context={testContext({ mode: "export" })} field={["a"]} />,
+    );
+    expect(markup).toBe('<span class="sb-link sb-link--inert">Old page</span>');
+  });
+
+  it("shows other content in place of its words when given some", () => {
+    render(
+      <SiteLink link={toMenu} context={testContext()} field={["a"]}>
+        <span>See what we bake</span>
+      </SiteLink>,
+    );
+    expect(screen.getByRole("link", { name: "See what we bake" }).getAttribute("href")).toBe(
+      "/menu",
+    );
+  });
+
+  it("writes no editing attribute in an export", () => {
+    const markup = renderToStaticMarkup(
+      <SiteLink link={toMenu} context={testContext({ mode: "export" })} field={["a"]} />,
+    );
+    expect(markup).toBe('<a class="sb-link" href="/menu">Our menu</a>');
+  });
+});
