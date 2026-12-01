@@ -166,4 +166,30 @@ export interface BlockFixtures<Layouts extends readonly TypedLayout[]> {
   };
   /** More content worth rendering: a real business's, the longest words, the edge cases. */
   readonly examples: readonly ({ readonly name: string } & LayoutInput<Layouts[number]>)[];
+  /**
+   * Optional, by layout: the layout's longest-words samples adjusted, for a field
+   * the generated sample cannot fill validly (a text field with a pattern, a rule
+   * written with `.refine()`). Given each generated sample and which one it is,
+   * return content that passes. The guard (`testing/longest-guard.ts`) enforces
+   * the rest: return `generated` unchanged for a kind that already passes; only a
+   * value that fails (or the fields under a failing rule) may change, and never to
+   * anything shorter, so a text no shorter and a list with no fewer items:
+   * `(generated) => ({ ...generated, phone: "+44 113 496 0000 000" })`.
+   */
+  readonly longest?: {
+    readonly [Layout in Layouts[number] as Layout["id"]]?: (
+      generated: z.input<Layout["schema"]>,
+      kind: LongestWordsKind,
+    ) => z.input<Layout["schema"]>;
+  };
+}
+
+/** Which longest-words sample a block's `longest` adjusts (testing/longest-words.ts). */
+export interface LongestWordsKind {
+  /** "wide", "japanese", "mixed" or "wide-bare". */
+  readonly id: string;
+  /** The characters its text repeats: "wide" (W and M), "japanese" or "mixed". */
+  readonly characters: string;
+  /** Every optional field present (true), or every one left out (false). */
+  readonly optionalFields: boolean;
 }

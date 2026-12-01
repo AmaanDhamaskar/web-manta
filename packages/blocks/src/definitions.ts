@@ -41,6 +41,7 @@ export type {
   DefaultsByLayout,
   JsonValue,
   LayoutContent,
+  LongestWordsKind,
   RenderContext,
   RenderMode,
   StructuredData,
@@ -59,6 +60,29 @@ export type { StyledBlock } from "./render/stylesheet";
 export { structuredDataFor, structuredDataScript } from "./render/structured-data";
 export { decodeText, parseRichText, richTextLinks } from "./primitives/rich-text";
 export type { Inline, RichBlock } from "./primitives/rich-text";
+
+// What the block gallery shows and the browser scan checks (M2-T07): every
+// block's samples, longest words included, the brands and the sample site.
+export {
+  longestText,
+  longestWordsKinds,
+  longestWordsLabels,
+  longestWordsSample,
+  longestWordsVariants,
+} from "./testing/longest-words";
+export type { LongestWordsVariant } from "./testing/longest-words";
+export {
+  blockSamples,
+  findSample,
+  longestSampleOf,
+  sampleBrand,
+  sampleAssets,
+  sampleBrands,
+  sampleContext,
+  samplePageAddress,
+  samplePictureAddress,
+} from "./testing/samples";
+export type { BlockSample, SampleBrand, SampledBlock, SampleKind } from "./testing/samples";
 
 // The brand as CSS variables, and the fonts.
 export {

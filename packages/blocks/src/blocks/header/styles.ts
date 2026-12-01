@@ -62,8 +62,11 @@ export const headerStyles = css`
     object-fit: contain;
   }
 
+  /* A logo still to add (builder markup only): its words in full, the box growing
+     past its 3:1 shape when the brand's text is large rather than cutting them off. */
   .sb-header__logo.sb-image--missing {
     width: 9rem;
+    overflow: visible;
   }
 
   /* The nav holds the menu button: it keeps its width, so the name beside it wraps
@@ -98,9 +101,11 @@ export const headerStyles = css`
     display: none;
   }
 
-  /* A chevron drawn with two borders: a shape, the same in either direction of writing. */
+  /* A chevron drawn with two borders: a shape, the same in either direction of writing.
+     It keeps its size when the button's word wraps beside it. */
   .sb-header__toggle::after {
     content: "";
+    flex-shrink: 0;
     width: 0.45em;
     height: 0.45em;
     border-right: 2px solid currentColor;
@@ -173,17 +178,20 @@ export const headerStyles = css`
     font-size: var(--site-text-2xl);
   }
 
+  /* From 48rem the simple layout keeps the name, the menu button and the other
+     button on one row while the name has a third of it; past that the other button
+     moves to a row of its own, at the end, before the name is squeezed. */
   @media (min-width: 48rem) {
-    .sb-header__inner {
-      flex-wrap: nowrap;
+    .sb-header--simple .sb-header__home {
+      flex: 1 1 33%;
     }
 
     .sb-header--simple .sb-header__action {
       flex: 0 1 auto;
+      margin-inline-start: auto;
     }
 
     .sb-header--centred .sb-header__inner {
-      flex-wrap: wrap;
       padding-block-start: var(--site-space-5);
     }
 

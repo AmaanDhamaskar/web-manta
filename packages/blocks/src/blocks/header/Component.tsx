@@ -12,10 +12,10 @@ type HeaderProps = BlockComponentProps<typeof headerDefinition.layouts>;
 
 /**
  * The header. The menu is one list: on a screen wide enough for it (see
- * ./menu-fit.ts) it sits in the bar; otherwise it folds into a `<details>` disclosure, which opens and closes with no
- * script, by mouse, touch and keyboard, and which screen readers announce as
- * expanded or collapsed. Its summary names the menu (`aria-labelledby`), in the
- * owner's own word for it.
+ * ./menu-fit.ts) it sits in the bar; otherwise it folds into a `<details>`
+ * disclosure, which opens and closes with no script, by mouse, touch and
+ * keyboard, and which screen readers announce as expanded or collapsed. Its
+ * summary names the menu (`aria-labelledby`), in the owner's own word for it.
  */
 export function HeaderBlock({ layout, props, sectionId, context }: HeaderProps) {
   const home = context.site.pages.find((page) => page.slug === "");
@@ -34,16 +34,21 @@ export function HeaderBlock({ layout, props, sectionId, context }: HeaderProps) 
   const menu = props.menu.flatMap((link, index) => (leads(link) ? [{ link, index }] : []));
   const action = props.action && leads(props.action) ? props.action : undefined;
   // The width from which the menu sits in the bar; narrower, it folds behind its
-  // button. The logo is 2.75rem high, at most 12rem wide (the placeholder 9rem).
-  const fitsFrom = menuFitsFrom({
-    layout,
-    name: props.name,
-    ...(showLogo
-      ? { logoWidth: logoFile ? Math.min(12, (2.75 * logoFile.width) / logoFile.height) : 9 }
-      : {}),
-    links: menu.map(({ link }) => link.label),
-    ...(action ? { action: action.label } : {}),
-  });
+  // button. Estimated from the words and the site's brand, so the server and the
+  // browser agree. The logo is 2.75rem high, at most 12rem wide (the placeholder
+  // 9rem).
+  const fitsFrom = menuFitsFrom(
+    {
+      layout,
+      name: props.name,
+      ...(showLogo
+        ? { logoWidth: logoFile ? Math.min(12, (2.75 * logoFile.width) / logoFile.height) : 9 }
+        : {}),
+      links: menu.map(({ link }) => link.label),
+      ...(action ? { action: action.label } : {}),
+    },
+    context.site.brand,
+  );
   const classes = ["sb-header", `sb-header--${layout}`];
   if (fitsFrom) classes.push(`sb-header--inline-${fitsFrom}`);
 

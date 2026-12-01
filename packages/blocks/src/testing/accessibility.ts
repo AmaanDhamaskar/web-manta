@@ -1,6 +1,6 @@
 // The accessibility scan in jsdom: axe-core over rendered markup, with the rules
 // that need a real browser's layout or colours turned off. The same WCAG rule
-// sets as the browser scans (apps/builder/e2e/test.ts); M2-T07 runs those, at two
+// sets as the browser scans (apps/builder/e2e/test.ts); M2-T07 runs those, at five
 // widths, on every block and layout, with every rule on.
 
 import axe from "axe-core";

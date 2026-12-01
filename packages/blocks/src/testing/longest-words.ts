@@ -1,0 +1,259 @@
+// The longest words a block's fields allow: a sample built from a layout's schema
+// with every field at its limit, for the browser scan and the block gallery. A
+// block that looks right with its fixtures can still run off a phone's page when
+// a field holds as much as it may, and lowercase filler hides it: wide letters
+// ("W", "M"), Chinese and Japanese characters (about 1em each), Korean, Thai and
+// emoji (wider than a letter, and several code points each) are what break a
+// layout. No React here: the gallery and the scan read it through the
+// definitions entry.
+
+import {
+  describeFieldAt,
+  describeFields,
+  limits,
+  type FieldDescription,
+  type PathSegment,
+  type PropsSchema,
+} from "@builder/site-model";
+
+import type { LongestWordsKind } from "../contract/types";
+
+/** The kinds of longest-words sample: wide Latin, Japanese, and Korean, Thai and emoji mixed. */
+export const longestWordsVariants = ["wide", "japanese", "mixed"] as const;
+export type LongestWordsVariant = (typeof longestWordsVariants)[number];
+
+/** What each variant is, for a person reading the gallery or a failing scan. */
+export const longestWordsLabels: Readonly<Record<LongestWordsVariant, string>> = {
+  wide: "Longest words, wide letters (W and M)",
+  japanese: "Longest words, Japanese",
+  mixed: "Longest words, Korean, Thai and emoji",
+};
+
+/**
+ * The longest-words samples every layout gets: each variant with every optional
+ * field present, and the wide letters once more with every optional field left
+ * out. A field an optional one stands in for (a business name a logo replaces, a
+ * heading a picture's caption replaces) is laid out at its longest only when the
+ * optional field is not there, so "every optional field present" alone would
+ * hide it; leaving every optional field out, at every depth, covers whatever a
+ * later block's optional fields replace without knowing which they are. Wide
+ * letters, since an unbroken word of them is what runs off a page.
+ */
+export const longestWordsKinds: readonly (LongestWordsKind & {
+  readonly characters: LongestWordsVariant;
+  readonly label: string;
+})[] = Object.freeze([
+  ...longestWordsVariants.map((variant) => ({
+    id: variant,
+    characters: variant,
+    optionalFields: true,
+    label: longestWordsLabels[variant],
+  })),
+  {
+    id: "wide-bare",
+    characters: "wide" as const,
+    optionalFields: false,
+    label: "Longest words, wide letters, optional fields left out",
+  },
+]);
+
+/**
+ * The characters each variant repeats, in order. Each entry is one character as a
+ * reader sees it, which may be several code points (a family emoji joined with
+ * zero-width joiners, a flag of two regional indicators): a text is never cut
+ * inside one. There are no spaces: one unbroken word is what overflows.
+ */
+const characters: Readonly<Record<LongestWordsVariant, readonly string[]>> = {
+  wide: ["W", "M", "W", "W", "M"],
+  japanese: ["カ", "ー", "ク", "ス", "ト", "ー", "ル", "の", "ケ", "ー", "キ", "屋"],
+  mixed: [
+    "메",
+    "뉴",
+    "판",
+    "ภ",
+    "า",
+    "ษ",
+    "า",
+    "ไ",
+    "ท",
+    "ย",
+    "🍰",
+    "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}",
+    "케",
+    "이",
+    "크",
+    "🇬🇧",
+  ],
+};
+
+/** A character one code unit long, to fill the last place when the next character would not fit. */
+const filler: Readonly<Record<LongestWordsVariant, string>> = {
+  wide: "W",
+  japanese: "カ",
+  mixed: "메",
+};
+
+/**
+ * Text exactly `length` long, as the schema counts it (UTF-16 code units, which
+ * is what Zod's `.max()` counts), from the variant's characters starting at
+ * `offset`, never cutting a character in two.
+ */
+export function longestText(length: number, variant: LongestWordsVariant, offset = 0): string {
+  const list = characters[variant];
+  let text = "";
+  for (let index = offset; text.length < length; index += 1) {
+    const next = list[index % list.length] ?? filler[variant];
+    text += text.length + next.length <= length ? next : filler[variant];
+  }
+  return text;
+}
+
+/** A web address `length` long: a valid address with a long path. */
+function longestWebAddress(length: number): string {
+  const start = "https://example.com/";
+  return start + "w".repeat(Math.max(0, length - start.length));
+}
+
+/**
+ * The longest email address a mailbox can have and the schema allows: 64
+ * characters before the "@", and labels of at most 63 after it.
+ */
+function longestEmailAddress(length: number): string {
+  const local = "w".repeat(64);
+  const labels = ["w".repeat(63), "w".repeat(63), "com"];
+  const address = `${local}@${labels.join(".")}`;
+  return address.length <= length ? address : `${"w".repeat(Math.max(1, length - 12))}@example.com`;
+}
+
+/** The picture every sample shows: the bakery fixture site's one picture, described at length. */
+const pictureAssetId = "ast_shopfront";
+
+/** A field's value at its limit. `offset` varies the text of the items of a list. */
+function valueAt(
+  field: FieldDescription,
+  variant: LongestWordsVariant,
+  offset: number,
+  optionalFields: boolean,
+): unknown {
+  switch (field.kind) {
+    case "text":
+    case "longText":
+    case "richText":
+      return longestText(field.maxLength ?? limits.linkLabel, variant, offset);
+    case "choice":
+      // A choice has no limit: its last option, so a sample is not just the first.
+      return field.options?.at(-1)?.value;
+    case "toggle":
+      return true;
+    case "number":
+      return field.max ?? field.min ?? 0;
+    case "link":
+      return {
+        label: longestText(limits.linkLabel, variant, offset),
+        to: { kind: "url", href: "https://example.com" },
+      };
+    case "image":
+      return {
+        assetId: pictureAssetId,
+        alt: longestText(limits.imageAlt, variant, offset),
+        wanted: longestText(limits.imageWanted, variant, offset + 1),
+      };
+    case "webAddress":
+      return longestWebAddress(field.maxLength ?? limits.url);
+    case "emailAddress":
+      return longestEmailAddress(field.maxLength ?? limits.email);
+    case "group":
+      return groupAt(field.fields ?? [], variant, offset, optionalFields);
+    case "list": {
+      const item = field.item;
+      if (!item) return [];
+      return Array.from({ length: field.maxItems ?? 1 }, (_, index) =>
+        valueAt(item, variant, offset + index, optionalFields),
+      );
+    }
+    case "unsupported":
+      throw new Error(
+        `Field "${field.path.join(".")}" is of a kind the longest-words sample cannot fill.`,
+      );
+  }
+}
+
+/** Every field of a group at its limit, optional ones included or left out. */
+function groupAt(
+  fields: readonly FieldDescription[],
+  variant: LongestWordsVariant,
+  offset: number,
+  optionalFields: boolean,
+): Record<string, unknown> {
+  const value: Record<string, unknown> = {};
+  fields.forEach((field, index) => {
+    if (field.key === null || (field.optional && !optionalFields)) return;
+    value[field.key] = valueAt(field, variant, offset + index, optionalFields);
+  });
+  return value;
+}
+
+/** The value at `path` inside `root` set to `value` (the containers on the way exist). */
+function setAt(root: unknown, path: readonly PathSegment[], value: unknown): void {
+  let container = root as Record<string | number, unknown>;
+  for (const step of path.slice(0, -1)) {
+    container = container[step] as Record<string | number, unknown>;
+  }
+  const last = path.at(-1);
+  if (last !== undefined) container[last] = value;
+}
+
+const samePath = (a: readonly PropertyKey[], b: readonly PathSegment[]): boolean =>
+  a.length === b.length && a.every((step, index) => step === b[index]);
+
+/**
+ * A number the schema refuses at its maximum (a step, `multipleOf`), brought down
+ * to the largest whole number under it that the schema takes: what the
+ * description cannot say, tried against the schema itself, at most a thousand
+ * values for each field.
+ */
+function fitNumbers(schema: PropsSchema, sample: unknown): void {
+  const result = schema.safeParse(sample);
+  if (result.success) return;
+  for (const issue of result.error.issues) {
+    const path = issue.path.filter(
+      (step): step is PathSegment => typeof step === "string" || typeof step === "number",
+    );
+    const field = describeFieldAt(schema, path);
+    if (field?.kind !== "number" || field.max === undefined) continue;
+    const lowest = field.min ?? field.max - 1000;
+    for (
+      let value = Math.floor(field.max);
+      value >= Math.max(lowest, field.max - 1000);
+      value -= 1
+    ) {
+      setAt(sample, path, value);
+      const retry = schema.safeParse(sample);
+      if (retry.success || !retry.error.issues.some((other) => samePath(other.path, path))) break;
+    }
+  }
+}
+
+/**
+ * A layout's content with every field at its limit: text as long as allowed,
+ * every list as long as allowed, every optional field present (or, with
+ * `optionalFields: false`, every one left out), in one variant's characters.
+ * Links lead to a web address and pictures show the bakery fixture site's
+ * picture, so the content passes `validateSection` in the site the fixtures
+ * render in. A number its schema refuses at its maximum (a step) is brought down
+ * to one it takes.
+ *
+ * The sample knows each field's kind and limits only: a text field with a
+ * pattern of its own, or a rule written with `.refine()`, needs the block to
+ * adjust its sample (`longest` in its fixtures; `longestSampleOf` applies it).
+ * `checkBlock` says which field when one is needed.
+ */
+export function longestWordsSample(
+  schema: PropsSchema,
+  variant: LongestWordsVariant,
+  options: { optionalFields?: boolean } = {},
+): unknown {
+  const sample = groupAt(describeFields(schema), variant, 0, options.optionalFields ?? true);
+  fitNumbers(schema, sample);
+  return sample;
+}

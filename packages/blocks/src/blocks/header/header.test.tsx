@@ -1,3 +1,4 @@
+import type { Brand } from "@builder/site-model";
 import { makeBakerySite } from "@builder/site-model/fixtures";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5,11 +6,12 @@ import { describe, expect, it } from "vitest";
 
 import { decodeFieldPath } from "../../contract/field-path";
 import { checkBlock } from "../../testing/check-block";
+import { sampleBrands } from "../../testing/samples";
 import { renderSample, sampleMarkup, testContext } from "../../testing/render";
 import { headerDefinition } from "./definition";
 import { headerFixtures } from "./fixtures";
 import { headerBlock } from "./index";
-import { menuFitsFrom, menuRow, roomAt } from "./menu-fit";
+import { headerLook, menuFitsFrom, menuRow, roomAt, textWidth } from "./menu-fit";
 
 checkBlock(headerBlock);
 
@@ -36,10 +38,15 @@ describe("the header", () => {
   });
 
   it("marks each layout with its own class", () => {
-    for (const layout of ["simple", "centred"]) {
+    // The full sample: in the bar from 64rem in the simple layout, from 48rem in
+    // the centred one, where the name has a row of its own.
+    for (const [layout, from] of [
+      ["simple", "lg"],
+      ["centred", "md"],
+    ] as const) {
       const { container, unmount } = renderSample({ block: headerBlock, layout, props: full });
       expect(container.querySelector("header")?.className).toBe(
-        `sb-header sb-header--${layout} sb-header--inline-lg`,
+        `sb-header sb-header--${layout} sb-header--inline-${from}`,
       );
       unmount();
     }
@@ -84,56 +91,130 @@ describe("the header", () => {
 
   describe("the width the menu sits in the bar from", () => {
     const words = (count: number, label = "About us") => Array.from({ length: count }, () => label);
-    const bakery = { layout: "simple" as const, name: "Kirkstall Crumb", action: "Order a cake" };
+    const brandOf = (id: string) => {
+      const found = sampleBrands.find((entry) => entry.id === id);
+      if (!found) throw new Error(`No brand "${id}"`);
+      return found.brand;
+    };
+    const standard = brandOf("standard");
+    const largest = brandOf("largest");
+    const lookOf = (brand: Brand) => {
+      const look = headerLook(brand);
+      if (!look) throw new Error("The brand cannot be read");
+      return look;
+    };
+    const bakery = {
+      layout: "simple" as const,
+      name: "Kirkstall Crumb",
+      links: ["Home", "Menu", "Cake orders", "About us", "Find us"],
+      action: "Order a cake",
+    };
+    const solicitors = {
+      layout: "simple" as const,
+      name: "Smith & Daughters Family Solicitors",
+      links: ["Home", "About", "Contact"],
+      action: "Call 0113 496 0000",
+    };
 
-    it("is the narrowest the name, the menu and the button fit at, leaning towards folding", () => {
-      expect(menuFitsFrom({ layout: "simple", name: "Ty", links: words(3, "Home") })).toBe("md");
-      expect(menuFitsFrom({ ...bakery, links: words(5) })).toBe("xl");
-      expect(menuFitsFrom({ ...bakery, links: words(7) })).toBeUndefined();
+    it("puts an ordinary three-link and five-link menu in the bar from 1024 on the standard brand", () => {
+      // The reviewers' typical headers: both folded at every width when the
+      // estimate assumed the largest text and spacing for every brand.
+      expect(menuFitsFrom(solicitors, standard)).toBe("lg");
+      expect(menuFitsFrom(bakery, standard)).toBe("lg");
+      expect(menuFitsFrom({ ...bakery, links: words(3, "Home") }, standard)).toBe("md");
     });
 
-    it("leaves out the name in the centred layout, where it has a row of its own", () => {
-      const measure = {
-        name: "Siop Goffi a Becws Teuluol Llanfair",
-        links: words(4),
-        action: "Call us",
-      };
-      expect(menuRow({ ...measure, layout: "centred" })).toBeLessThan(
-        menuRow({ ...measure, layout: "simple" }),
+    it("estimates with the site's own text size and spacing: larger folds later", () => {
+      expect(menuFitsFrom(solicitors, largest)).toBe("xl");
+      const standardLook = lookOf(standard);
+      const largestLook = lookOf(largest);
+      expect(standardLook.textSize).toBe(1);
+      expect(standardLook.nameSize).toBe(1.375);
+      expect(standardLook.gap).toBe(1);
+      expect(largestLook.textSize).toBe(1.125);
+      expect(largestLook.nameSize).toBe(1.5);
+      expect(largestLook.gap).toBe(1.25);
+      expect(menuRow(bakery, largestLook, 100)).toBeGreaterThan(
+        menuRow(bakery, standardLook, 100) ?? Infinity,
       );
-      expect(menuFitsFrom({ ...measure, layout: "centred" })).toBe("md");
-      expect(menuFitsFrom({ ...measure, layout: "simple" })).toBeUndefined();
     });
 
-    it("has, at the widest, the bar's content less its side space: 65rem, not 72", () => {
-      expect(roomAt("md")).toBe(41);
-      expect(roomAt("lg")).toBe(57);
-      expect(roomAt("xl")).toBe(65);
-      // A row of 65 to 72rem, which would wrap at 1280 and 1440, folds.
-      const links: string[] = [];
-      while (menuRow({ ...bakery, links }) <= 65) links.push("Gallery");
-      expect(menuRow({ ...bakery, links })).toBeLessThanOrEqual(72);
-      expect(menuFitsFrom({ ...bakery, links })).toBeUndefined();
+    it("reads every text size and spacing a brand may choose", () => {
+      for (const scale of ["compact", "default", "large"] as const) {
+        for (const space of ["tight", "normal", "airy"] as const) {
+          const look = headerLook({ ...standard, type: { ...standard.type, scale }, space });
+          expect(look, `${scale} ${space}`).toBeDefined();
+        }
+      }
+      // A brand read with problems is drawn with the standard values, and estimated with them.
+      const damaged = { ...standard, space: "huge" } as unknown as Brand;
+      expect(headerLook(damaged)).toEqual(lookOf(standard));
     });
 
-    it("counts Chinese, Japanese and Korean characters at about 1em, and capitals wider", () => {
-      const one = (label: string) => menuRow({ layout: "centred", name: "", links: [label] });
-      expect(one("ケーキのご注文")).toBeCloseTo(7 * 1.125 * 1.15);
-      expect(one("메뉴판")).toBeCloseTo(3 * 1.125 * 1.15);
-      expect(one("WWWW")).toBeGreaterThan(one("HOLE"));
-      expect(one("HOLE")).toBeGreaterThan(one("hole"));
-      const japanese = ["ホーム", "メニュー", "ケーキのご注文", "私たちについて", "アクセス"];
-      expect(
-        menuFitsFrom({
-          layout: "simple",
-          name: "カークストール・クラム",
-          links: japanese,
-          action: "電話する",
-        }),
-      ).toBeUndefined();
-      expect(
-        menuFitsFrom({ layout: "centred", name: "", links: japanese, action: "電話する" }),
-      ).toBe("lg");
+    it("leans further towards folding with the fonts every device has", () => {
+      const system = { ...standard, type: { ...standard.type, heading: "system-serif" } };
+      expect(lookOf(standard).margin).toBe(1.05);
+      expect(lookOf(system).margin).toBe(1.12);
+      expect(menuRow(bakery, lookOf(system), 100)).toBeGreaterThan(
+        menuRow(bakery, lookOf(standard), 100) ?? Infinity,
+      );
+    });
+
+    it("has the room of the bar's content at each width and every wider screen, less a scroll bar", () => {
+      const look = lookOf(standard);
+      // 48rem less a scroll bar (1.0625rem) and the side space there (1.7rem each side).
+      expect(roomAt("md", look)).toBeCloseTo(48 - 1.0625 - 3.4);
+      expect(roomAt("lg", look)).toBeCloseTo(64 - 1.0625 - 4.2);
+      // The bar stops at 72rem and its side space at 2.5rem: 67rem from 80rem on.
+      expect(roomAt("xl", look)).toBeCloseTo(67);
+      // Roomy spacing: the side space grows to 3.5rem past 80rem, so 65rem, not 65.4.
+      expect(roomAt("xl", lookOf(largest))).toBeCloseTo(65);
+    });
+
+    it("counts the button's own room: its padding and borders at the brand's spacing", () => {
+      expect(lookOf(standard).buttonSpace).toBe(3.25);
+      expect(lookOf(largest).buttonSpace).toBe(4);
+      const look = lookOf(standard);
+      const { action: _action, ...noButton } = bakery;
+      const without = menuRow(noButton, look, 100) ?? 0;
+      const withButton = menuRow(bakery, look, 100) ?? 0;
+      expect(withButton - without).toBeCloseTo(
+        (textWidth("Order a cake") * look.textSize + 3.25 + look.gap) * look.margin,
+      );
+    });
+
+    it("counts a picture character at 1.3em, and what joins or changes it at nothing", () => {
+      expect(textWidth("🍰")).toBeCloseTo(1.3);
+      // A family: three pictures joined by zero-width joiners, drawn as one.
+      expect(textWidth("\u{1f468}\u200d\u{1f469}\u200d\u{1f467}")).toBeCloseTo(1.3);
+      // A flag: two regional indicators, drawn as one.
+      expect(textWidth("🇬🇧")).toBeCloseTo(1.3);
+      expect(textWidth("🇬🇧🇫🇷")).toBeCloseTo(2.6);
+      // A variation selector and a skin tone add nothing.
+      expect(textWidth("\u2615\ufe0f")).toBeCloseTo(1.3);
+      expect(textWidth("👍🏽")).toBeCloseTo(1.3);
+      expect(textWidth("⭐⭐⭐⭐⭐")).toBeCloseTo(6.5);
+    });
+
+    it("counts Chinese, Japanese and Korean characters at 1.05em, capitals and W wider, accents as their letter", () => {
+      expect(textWidth("ケーキのご注文")).toBeCloseTo(7 * 1.05);
+      expect(textWidth("메뉴판")).toBeCloseTo(3 * 1.05);
+      expect(textWidth("WWWW")).toBeGreaterThan(textWidth("HOLE"));
+      expect(textWidth("HOLE")).toBeGreaterThan(textWidth("hole"));
+      expect(textWidth("Café")).toBeCloseTo(textWidth("Cafe"));
+      expect(textWidth("ภาษาไทย")).toBeCloseTo(7 * 0.7);
+    });
+
+    it("lets the name take half the row and wrap once, and folds a name that would need a third line", () => {
+      const look = lookOf(standard);
+      const room = roomAt("xl", look);
+      const long = { ...solicitors, name: "The Kirkstall Crumb Bakery and Celebration Cake Shop" };
+      const row = menuRow(long, look, room) ?? Infinity;
+      const half = menuRow({ ...long, name: "x" }, look, room) ?? 0;
+      // The name counts as half the row, not its full width.
+      expect(row - half).toBeCloseTo((room / 2 - textWidth("x") * look.nameSize) * look.margin);
+      expect(menuRow({ ...long, name: "W".repeat(60) }, look, roomAt("md", look))).toBeUndefined();
+      expect(menuFitsFrom({ ...long, name: "W".repeat(60) }, standard)).not.toBe("md");
     });
 
     it("is never for a menu too long for the widest bar, or no menu", () => {
@@ -148,18 +229,33 @@ describe("the header", () => {
         "Wholesale",
       ];
       expect(
-        menuFitsFrom({
-          layout: "simple",
-          name: "x",
-          logoWidth: 4,
-          links: reviewers,
-          action: "Call 0113 496 0000",
-        }),
+        menuFitsFrom(
+          {
+            layout: "simple",
+            name: "x",
+            logoWidth: 4,
+            links: reviewers,
+            action: "Call 0113 496 0000",
+          },
+          standard,
+        ),
       ).toBeUndefined();
-      expect(menuFitsFrom({ layout: "simple", name: "x", links: [] })).toBeUndefined();
+      expect(menuFitsFrom({ layout: "simple", name: "x", links: [] }, standard)).toBeUndefined();
+      expect(
+        menuFitsFrom({ ...bakery, links: words(8, "Opening hours and prices") }, standard),
+      ).toBeUndefined();
     });
 
-    it("marks the header with it, so the stylesheet shows the menu in the bar only from there", () => {
+    it("leaves out the name in the centred layout, where it has a row of its own", () => {
+      const look = lookOf(standard);
+      const measure = { ...bakery, name: "Siop Goffi a Becws Teuluol Llanfair-ym-Muallt" };
+      expect(menuRow({ ...measure, layout: "centred" }, look, 100)).toBeLessThan(
+        menuRow({ ...measure, layout: "simple" }, look, 100) ?? 0,
+      );
+      expect(menuFitsFrom({ ...measure, layout: "centred" }, standard)).toBe("md");
+    });
+
+    it("marks the header with it, from the site's brand, so the stylesheet shows the menu in the bar only from there", () => {
       const eight = {
         ...full,
         menu: words(8, "Opening hours and prices").map((label) => ({
@@ -174,11 +270,21 @@ describe("the header", () => {
       });
       expect(container.querySelector("header")?.className).toBe("sb-header sb-header--simple");
       unmount();
-      const short = { name: "Ty", menu: [full.menu[0]], menuButton: "Menu" };
-      renderSample({ block: headerBlock, layout: "simple", props: short });
-      expect(document.querySelector("header")?.className).toBe(
-        "sb-header sb-header--simple sb-header--inline-md",
-      );
+      const { logo: _logo, ...noLogo } = full;
+      const props = { ...noLogo, name: solicitors.name, menu: full.menu.slice(0, 3) };
+      const classIn = (brand: Brand) => {
+        const site = { ...makeBakerySite(), brand };
+        const markup = sampleMarkup({
+          block: headerBlock,
+          layout: "simple",
+          props,
+          mode: "export",
+          context: testContext({ site, mode: "export" }),
+        });
+        return /<header class="([^"]*)"/u.exec(markup)?.[1];
+      };
+      expect(classIn(standard)).toBe("sb-header sb-header--simple sb-header--inline-lg");
+      expect(classIn(largest)).toBe("sb-header sb-header--simple sb-header--inline-xl");
     });
   });
 

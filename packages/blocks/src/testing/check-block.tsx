@@ -3,8 +3,8 @@
 //   checkBlock(headerBlock);
 //
 // It registers, for the block and every one of its layouts, every check the
-// block contract asks for, in jsdom. The browser scan at two widths is
-// apps/builder/e2e (M2-T07).
+// block contract asks for, in jsdom. The browser scan at five widths is
+// apps/builder/e2e/blocks.spec.ts (M2-T07).
 
 import { validateSection, type BlockRegistry } from "@builder/site-model";
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,9 @@ import { blockRegistry } from "../definitions";
 import { scanAccessibility } from "./accessibility";
 import { findStyleProblems } from "./css-check";
 import { renderSample, sampleMarkup, sampleSectionId } from "./render";
+import { longestSampleProblems } from "./longest-check";
+import { longestWordsKinds } from "./longest-words";
+import { longestSampleOf } from "./samples";
 import { fieldsWithoutText, missingFromSample } from "./schema-checks";
 
 /** A sample as a section of the block, for `validateSection`. */
@@ -112,7 +115,15 @@ function expectValid(
  *   accessibility problems in both, and renders for an export with no
  *   `data-node-id` or `data-field`;
  * - every example passes `validateSection` and renders with no accessibility
- *   problems, in both markups.
+ *   problems, in both markups;
+ * - for every layout, each longest-words sample (`longestWordsKinds`: every field
+ *   at its limit, in wide letters, in Japanese, and in Korean, Thai and emoji,
+ *   with every optional field present, and in wide letters with every one left
+ *   out), adjusted by the block's own `longest` in its fixtures if it has one,
+ *   passes `validateSection` (and is full, when its optional fields are present)
+ *   and renders with no accessibility problems; a field the generated sample
+ *   cannot fill validly is named, with what to add to the fixtures.
+ *   The browser scan (apps/builder/e2e/blocks.spec.ts) lays the same samples out.
  */
 export function checkBlock(
   block: RenderableBlock,
@@ -161,6 +172,14 @@ export function checkBlock(
         it("renders its full sample with no accessibility problems, for the builder and an export", async () => {
           await expectRendersAccessibly(block, layout.id, fixtures.full[layout.id], registry);
         });
+
+        for (const kind of longestWordsKinds) {
+          it(`has a longest-words sample (${kind.id}) that passes validateSection and renders with no accessibility problems`, async () => {
+            expect(longestSampleProblems(block, layout.id, kind, registry)).toEqual([]);
+            const sample = longestSampleOf(block, layout.id, kind);
+            await expectRendersAccessibly(block, layout.id, sample, registry);
+          });
+        }
 
         it("writes no data-node-id or data-field for an export", () => {
           const markup = sampleMarkup({

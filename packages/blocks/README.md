@@ -7,7 +7,7 @@ The sections a site is made of. `@builder/blocks/definitions` has no React (defi
 - `definition.ts`: each layout's schema, then `defineBlock({ type, label, description, placement, layouts, defaults, tweaks?, needs?, structuredData? })`. No React. `defaults` holds each layout's starting content as a value written inline; a value two layouts share is a `const` typed as the layout's content.
 - `Component.tsx`: `export function <Name>Block({ layout, props, sectionId, context }: BlockComponentProps<typeof <type>Definition.layouts>)`. A plain function: no hooks, no state, no `document` or `window`. Call helpers as functions, not as JSX components. `switch (layout)` narrows `props`.
 - `styles.ts`: ``export const <type>Styles = css`…` ``.
-- `fixtures.ts`: `BlockFixtures`. `full` gives every layout with every optional field and an item in every list; `examples` gives real businesses and edge cases (longest words, a removed page, a picture still to add).
+- `fixtures.ts`: `BlockFixtures`. `full` gives every layout with every optional field and an item in every list; `examples` gives real businesses and edge cases (a removed page, a picture still to add). The longest words are generated from the schema; for a field with a pattern or a `.refine()`, add `longest: { <layout>: (generated, kind) => ({ ...generated, <field>: <a valid value at its limit> }) }` (`checkBlock` names the field). The hook may only make the sample valid, and never shorter: change a value that fails its schema, or the fields under a failing rule (only the field it names, if it names one with `path`), with no text shorter and no list shorter than generated; everything else comes back exactly as generated (return `generated` for a kind that already passes), or `checkBlock` fails and the generated sample is used. So give a patterned field the `.max()` of the longest value its pattern matches.
 - `index.tsx`: `defineBlockComponent(definition, Component, styles, fixtures)`.
 - `<type>.test.tsx`: `checkBlock(<type>Block)`, then the block's own behaviour.
 
@@ -42,8 +42,8 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
   - `--site-radius-{sm,md,lg,pill}`
 - Write narrow screens first. Only `@media`, `@supports` and `@container` wrap rules: no nesting, no `@font-face`, no variables of your own, no `url()`.
 - Use logical directions: `padding-inline-start`, `inset-inline`, `text-align: start`.
-- Long words wrap. Give a flex or grid child that holds text `min-width: 0`, and a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control, such as the menu button, keeps its width (`flex-shrink: 0`) but is capped at the line (`max-width: 100%`), and the control's words may break (`overflow-wrap: anywhere`).
-- Render the block at 320 wide with its longest words and look. jsdom cannot see layout.
+- Long words wrap. Give a flex or grid child that holds text `min-width: 0`, and a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control, such as the menu button, keeps its width (`flex-shrink: 0`) but is capped at the line (`max-width: 100%`), and the control's words may break (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks, so in a row that cannot wrap, give a neighbour room to give.
+- Look at the block in `/dev/blocks` (`npm run dev`): every layout and sample, its longest words included, at 390 and 1440 wide, in each brand. jsdom cannot see layout.
 
 ## Checks
 
@@ -54,9 +54,10 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 - an export writes no editing attributes;
 - every example passes and renders;
 - every field has a label and help text;
-- the stylesheet passes its check.
+- the stylesheet passes its check;
+- each layout's longest-words samples (every field at its limit, in wide letters, Japanese, and Korean, Thai and emoji; and wide letters with every optional field left out), after `longest`, pass `validateSection` and render.
 
-M2-T07's browser scan runs at 320, 390, 768, about 900 and 1440 wide, and checks that no two controls overlap. `npm run verify` must pass.
+The browser scan (`apps/builder/e2e/blocks.spec.ts`, in `npm run e2e`) finds a new block in the catalogue by itself and lays out every sample at 320, 390, 768, 900 and 1440 wide, closed and open: that it drew its block, sideways scrolling, clipping, overlapping or covered controls, and (in builder markup) the accessibility tree's names; accessibility at 320 and 1440. It also lays each sample out on every brand at 390 in export markup, with accessibility. `BLOCK_SCAN=full` checks everything on every brand at every width. `npm run verify` and `npm run e2e` must pass.
 
 ## Services and structured data
 

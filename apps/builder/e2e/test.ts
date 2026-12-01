@@ -58,4 +58,4 @@ export function describeViolations(violations: readonly AccessibilityViolation[]
       `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.target.join(" ")).join(", ")})`,
   );
 }
-export type { Locator, Page } from "@playwright/test";
+export type { CDPSession, Frame, Locator, Page, TestInfo } from "@playwright/test";

@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import type {
   BlockContent,
   BlockFixtures,
+  LongestWordsKind,
   RenderContext,
   TypedBlockDefinition,
   TypedLayout,
@@ -46,6 +47,10 @@ export interface AnyBlockFixtures {
     readonly layout: string;
     readonly props: unknown;
   }[];
+  /** Each layout's longest-words adjustment, its argument's type erased (`never`). */
+  readonly longest?: {
+    readonly [layout: string]: ((generated: never, kind: LongestWordsKind) => unknown) | undefined;
+  };
 }
 
 /** A block the renderer can draw: its definition, its stylesheet, and how to render it. */
