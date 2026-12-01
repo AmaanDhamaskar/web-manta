@@ -79,7 +79,7 @@ Goal: The second reference block, written by following the README, which tests t
 Deliver:
 - `hero` (layouts: split, centred, image-behind): a heading, supporting text, one or two actions, a picture (decorative or described). Text over a picture stays readable whatever the picture (say how). The page's one `h1` is the hero's heading when the hero is the first section; decide and document how heading levels are chosen for a block that may or may not be first on a page.
 - Its fixtures and its registration lines; it then appears in `/dev/blocks` and is scanned without editing the scan. The longest-words samples are generated from the schema (M2-T07); only where a field's pattern or rule makes a generated value invalid do the fixtures adjust it, through the `longest` hook the README describes.
-- Anything the README gets wrong or leaves out is corrected there, in under a page.
+- Anything the README gets wrong or leaves out is corrected there, adding as little as the correction needs (the README is over its page since M2-T07; M2-T10 trims it).
 Accept:
 - `hero`, all three layouts: `checkBlock` passes (starting content, full sample, fixtures, labels, stylesheet variables, accessibility in both modes).
 - The browser scan passes for `hero`, all layouts and samples, at all five widths; screenshots at 390 and 1440 of each layout in the report, and you looked at them.
@@ -88,6 +88,7 @@ Accept:
 Not here: other blocks; changes to the contract or primitives (report what is missing).
 
 ### M2-T10 · The browser scan: what it wrongly reports, what it costs, and where its samples live (from M2-T07's first review)
+> Twelve points: the orchestrator splits this in two before it starts (the scan's reach and cost; the samples, the hook and the gallery).
 Owns: `apps/builder/e2e/**` (the block scan, its helper and its specs), `apps/builder/playwright.config.ts`, `.github/workflows/ci.yml` (the browser tests' workers and time limit only), `apps/builder/src/app/dev/blocks/**`, `packages/blocks/package.json` (the `exports` entry and `sideEffects` only), `packages/blocks/src/definitions.ts` (removing the sample helpers only), a new `packages/blocks/src/samples.ts` entry, `packages/blocks/src/entry-points.test.ts`, `packages/blocks/src/testing/css-check.ts` with its test (point 3 only), `packages/blocks/src/blocks/header/**` (point 5 only), `tooling/boundaries/**` and `eslint.config.mjs` (the new entry point in the boundary table), `docs/architecture.md` (Dependency rules), `apps/builder/src/server/listen.test.ts` (only if a script or the browser tests' server command changes), `packages/blocks/README.md` (the lines these points change), `docs/decisions.md` (entries)
 Depends on: M2-T09
 Parallel: no
@@ -104,6 +105,8 @@ Deliver (the reviewer's words, shortened; each code change needs a test or a nam
 8. The message `checkBlock` gives for a field the longest-words builder cannot fill names only the top key for a nested field or a list item's field (`box: …` for `box.code`), and for a rule across fields says `field "the content"` with suggested code in which "field" reads like a real key. Name the full path and write the suggestion so it cannot be pasted wrongly.
 9. A `longest` hook that throws breaks `blockSamples` for every block: `/dev/blocks` fails and the scan cannot collect its tests, with a message that does not name the block. Name the block and layout, and let the other blocks still be listed and scanned.
 10. When the scan's "did not draw its block" check fails, no screenshot is attached; and the check passes a component that draws its wrapper with nothing inside for content that is valid and not empty. Attach the screenshot; decide whether an empty wrapper for non-empty content is a fault the scan should report (a block that is empty by design, such as testimonials before the owner adds any, must still pass).
+11. The guard on the `longest` hook (M2-T07's third review): under a failing rule across fields an on/off, a number or a choice may change freely, so a hook could switch off a field that shows text; "not shorter" counts characters, so forty wide letters may become forty narrow ones (ask for the kind's own characters, or check it); a key that is not in the schema at all is reported as "added the optional field"; the hook receives the shared kind entry unfrozen; a refused hook repeats the whole rule for every refused path (13 times for a header hook that ignores the kind). Tighten what is cheap, say what you left and why.
+12. `packages/blocks/README.md` has grown to about 870 words against M2-T01's "under a page" (630 before M2-T07): the `fixtures.ts` bullet and the scan paragraph are the long ones. Bring it back under a page without losing a rule a block author needs; anything longer belongs in the doc comments of the contract.
 Accept:
 - Each point is closed with its test or mutation named in the report; point 1 is shown with a toy block that has a scroll container (passes) and the same block with the page itself scrolling sideways (fails).
 - `header` and `hero` pass `checkBlock` and the browser scan untouched, apart from the lines points 3 and 5 name.
