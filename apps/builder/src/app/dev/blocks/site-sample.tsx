@@ -46,6 +46,8 @@ export function SiteSample({ type, layout, props, brand, mode }: SiteSampleProps
       placement={placement}
       context={context}
       catalogue={siteCatalogue}
+      // A page block's sample is alone on its page, so it leads it (its heading the page's h1).
+      headingLevel={placement === "page" ? 1 : 2}
     />
   );
   return (

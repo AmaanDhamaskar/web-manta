@@ -1,11 +1,11 @@
 # @builder/blocks
 
-The sections a site is made of. `@builder/blocks/definitions` has no React (definitions, registry, fonts, `brandToCss`); `@builder/blocks/components` has the components, CSS, renderers and primitives. Copy the `header` block. Reasons are in `docs/decisions.md` (M2-T01).
+The sections a site is made of. `@builder/blocks/definitions` has no React (definitions, registry, fonts, `brandToCss`); `@builder/blocks/components` has the components, CSS, renderers and primitives. Copy the `hero` block, or the `header`. Reasons are in `docs/decisions.md` (M2-T01).
 
 ## A block is six files in `src/blocks/<type>/`
 
 - `definition.ts`: each layout's schema, then `defineBlock({ type, label, description, placement, layouts, defaults, tweaks?, needs?, structuredData? })`. No React. `defaults` holds each layout's starting content as a value written inline; a value two layouts share is a `const` typed as the layout's content.
-- `Component.tsx`: `export function <Name>Block({ layout, props, sectionId, context }: BlockComponentProps<typeof <type>Definition.layouts>)`. A plain function: no hooks, no state, no `document` or `window`. Call helpers as functions, not as JSX components. `switch (layout)` narrows `props`.
+- `Component.tsx`: `export function <Name>Block({ layout, props, sectionId, context, headingLevel }: BlockComponentProps<typeof <type>Definition.layouts>)`. A plain function: no hooks, no state, no `document` or `window`. Call helpers as functions, not as JSX components. `switch (layout)` narrows `props`.
 - `styles.ts`: ``export const <type>Styles = css`…` ``.
 - `fixtures.ts`: `BlockFixtures`. `full` gives every layout with every optional field and an item in every list; `examples` gives real businesses and edge cases (a removed page, a picture still to add). The longest words are generated from the schema; for a field with a pattern or a `.refine()`, add `longest: { <layout>: (generated, kind) => ({ ...generated, <field>: <a valid value at its limit> }) }` (`checkBlock` names the field). The hook may only make the sample valid, and never shorter: change a value that fails its schema, or the fields under a failing rule (only the field it names, if it names one with `path`), with no text shorter and no list shorter than generated; everything else comes back exactly as generated (return `generated` for a kind that already passes), or `checkBlock` fails and the generated sample is used. So give a patterned field the `.max()` of the longest value its pattern matches.
 - `index.tsx`: `defineBlockComponent(definition, Component, styles, fixtures)`.
@@ -25,7 +25,8 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 
 - Use `SiteLink`, `SiteImage` and `SiteRichText`, never a bare `<a>` or `<img>`, for content.
 - Mark each field edited in place with `{...editable(context, path)}`; the primitives take `field`.
-- In an export, leave out what leads nowhere.
+- In an export, leave out what leads nowhere (`linkHref(…) === undefined`).
+- `headingLevel`: 1 for the page's first shown section, else 2. With a heading, write it at that level and items one below; without, items at that level, but at 1 `<PageTitleHeading>` then items at 2. At 1, load pictures `eager`.
 - Classes start with `sb-<type>`; the shared ones are `sb-button` and `sb-visually-hidden`. Ids come from `sectionId`. Words visitors read come from fields.
 - Use HTML first: `<details>` for anything that opens and closes.
 - Builder markup renders in a client component; export markup renders anywhere.
@@ -42,7 +43,8 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
   - `--site-radius-{sm,md,lg,pill}`
 - Write narrow screens first. Only `@media`, `@supports` and `@container` wrap rules: no nesting, no `@font-face`, no variables of your own, no `url()`.
 - Use logical directions: `padding-inline-start`, `inset-inline`, `text-align: start`.
-- Long words wrap. Give a flex or grid child that holds text `min-width: 0`, and a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control, such as the menu button, keeps its width (`flex-shrink: 0`) but is capped at the line (`max-width: 100%`), and the control's words may break (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks, so in a row that cannot wrap, give a neighbour room to give.
+- Long words wrap. Give a flex or grid child that holds text `min-width: 0`, and a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control, such as the menu button, keeps its width (`flex-shrink: 0`) but is capped at the line (`max-width: 100%`), and the control's words may break (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks, so in a row that cannot wrap, give a neighbour room to give. A picture placeholder's box must grow with a 300-character note (the hero's `.sb-hero__picture` rules).
+- Words over a picture need a scrim whose contrast a test computes; the scan cannot (`hero/scrim.ts`).
 - Look at the block in `/dev/blocks` (`npm run dev`): every layout and sample, its longest words included, at 390 and 1440 wide, in each brand. jsdom cannot see layout.
 
 ## Checks

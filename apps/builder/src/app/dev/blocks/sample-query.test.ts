@@ -47,8 +47,8 @@ describe("resolveSampleQuery", () => {
       const result = resolveSampleQuery(raw);
       return result.ok ? "found" : result.reason;
     };
-    expect(reason({ block: "hero", layout: "split", sample: "full" })).toBe(
-      'There is no block "hero".',
+    expect(reason({ block: "carousel", layout: "split", sample: "full" })).toBe(
+      'There is no block "carousel".',
     );
     expect(reason({ block: "header", layout: "sideways", sample: "full" })).toBe(
       'The block "header" has no layout "sideways".',

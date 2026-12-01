@@ -14,11 +14,28 @@ import type {
   TypedLayout,
 } from "./types";
 
+/**
+ * The level of a section's own heading. 1 for the page's lead section (the first
+ * one shown), 2 for every other section and for the shared header and footer.
+ * A block with a heading writes it at this level and its items one below; a
+ * block without one puts its items at this level, except that given 1 it writes
+ * the page's title as a visually hidden `<h1>` and its items at 2. Below items,
+ * each nested level is one below its parent (a menu's categories, then their
+ * dishes). So a page has exactly one `<h1>` and no level is skipped.
+ * `PageRenderer` chooses the level (`leadSectionIndex`). The hidden `<h1>` is
+ * `PageTitleHeading`, from `render/SectionRenderer.tsx` (a block imports it from
+ * there, as it imports the primitives); call it as a function like any helper:
+ * `PageTitleHeading({ context })`.
+ */
+export type HeadingLevel = 1 | 2;
+
 /** What a block's component is given: its layout and content, its section's id, and the context. */
 export type BlockComponentProps<Layouts extends readonly TypedLayout[]> = BlockContent<Layouts> & {
   /** The section's id: unique on the page, so it can make ids for the block's own elements. */
   readonly sectionId: string;
   readonly context: RenderContext;
+  /** The level of the section's own heading; 1 also means it is the top of the page. */
+  readonly headingLevel: HeadingLevel;
 };
 
 /**
@@ -37,6 +54,8 @@ export interface RenderInput {
   readonly props: unknown;
   readonly sectionId: string;
   readonly context: RenderContext;
+  /** 2 when left out: only the page's lead section is given 1. */
+  readonly headingLevel?: HeadingLevel;
 }
 
 /** A block's fixtures with their types erased, as the gallery and the shared test helper read them. */
@@ -91,6 +110,7 @@ export function defineBlockComponent<const Layouts extends readonly TypedLayout[
         props: input.props,
         sectionId: input.sectionId,
         context: input.context,
+        headingLevel: input.headingLevel ?? 2,
       } as BlockComponentProps<Layouts>),
   });
 }

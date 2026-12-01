@@ -13,9 +13,11 @@ import {
   testShowcaseSplitSchema,
   testShowcaseStackedSchema,
 } from "@builder/site-model/fixtures";
+import { field } from "@builder/site-model";
 import { render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import * as z from "zod";
 
 import { headerBlock } from "../blocks/header";
 import { fontChoices } from "../brand/fonts";
@@ -26,6 +28,8 @@ import {
   type BlockComponentProps,
 } from "../contract/renderable";
 import { testFonts } from "@builder/site-model/fixtures";
+import { leadSectionIndex } from "./PageRenderer";
+import { PageTitleHeading } from "./SectionRenderer";
 import { SiteRenderer } from "./SiteRenderer";
 
 // The bakery fixture site with the real header in its shared slot, and simple
@@ -53,20 +57,74 @@ const baseboard = defineBlock({
   defaults: { plain: { note: "" } },
 });
 
-function Showcase({ props, layout }: BlockComponentProps<typeof showcase.layouts>) {
+function Showcase({ props, layout, headingLevel }: BlockComponentProps<typeof showcase.layouts>) {
   if (props.heading === "Throw") throw new Error("A component that fails");
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <section className={`showcase showcase--${layout}`}>
-      <h2>{props.heading}</h2>
+      <Heading>{props.heading}</Heading>
     </section>
   );
 }
-function Baseboard({ props }: BlockComponentProps<typeof baseboard.layouts>) {
-  return <footer>{props.note}</footer>;
+// A list whose own heading is optional, as many blocks' are: it follows the
+// heading rule (contract/renderable.tsx, HeadingLevel).
+const listSchema = z.strictObject({
+  heading: field(z.string().min(1).max(40), {
+    label: "Heading",
+    help: "The list's heading.",
+    start: "A list",
+  }).exactOptional(),
+  items: field(
+    z
+      .array(
+        field(
+          z.strictObject({
+            title: field(z.string().min(1).max(40), { label: "Title", help: "The item." }),
+          }),
+          {
+            label: "Item",
+            help: "One item.",
+            start: { title: "New item" },
+          },
+        ),
+      )
+      .max(10),
+    { label: "Items", help: "The list's items." },
+  ),
+});
+const list = defineBlock({
+  type: "test-list",
+  label: "Test list",
+  description: "A list whose heading is optional.",
+  placement: "page",
+  layouts: [{ id: "plain", label: "Plain", schema: listSchema }],
+  defaults: { plain: { items: [] } },
+});
+function List({ props, headingLevel, context }: BlockComponentProps<typeof list.layouts>) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
+  // With a heading of its own, items one level below it; without, at its own
+  // level (given 1, the page's title is the h1 and the items are at 2).
+  const Item = props.heading !== undefined && headingLevel === 2 ? "h3" : "h2";
+  return (
+    <section>
+      {props.heading !== undefined ? (
+        <Heading>{props.heading}</Heading>
+      ) : headingLevel === 1 ? (
+        PageTitleHeading({ context })
+      ) : null}
+      {props.items.map((item, index) => (
+        <Item key={index}>{item.title}</Item>
+      ))}
+    </section>
+  );
+}
+
+function Baseboard({ props, headingLevel }: BlockComponentProps<typeof baseboard.layouts>) {
+  return <footer data-heading-level={headingLevel}>{props.note}</footer>;
 }
 
 const registry = createRegistry({
-  blocks: [headerBlock.definition, showcase, baseboard],
+  blocks: [headerBlock.definition, showcase, baseboard, list],
   fonts: [...fontChoices, ...testFonts],
 });
 const catalogue = createCatalogue({
@@ -78,6 +136,7 @@ const catalogue = createCatalogue({
       examples: [],
     }),
     defineBlockComponent(baseboard, Baseboard, "", { full: { plain: { note: "" } }, examples: [] }),
+    defineBlockComponent(list, List, "", { full: { plain: { items: [] } }, examples: [] }),
   ],
 });
 
@@ -183,6 +242,169 @@ describe("SiteRenderer", () => {
     }
     site.shared.footer.hidden = true;
     expect(renderToStaticMarkup(renderSite(site, "builder"))).not.toContain("<footer");
+  });
+
+  describe("heading levels", () => {
+    const levels = (markup: string) =>
+      [...markup.matchAll(/<h([1-6])[^>]*>([^<]*)</gu)].map((match) => `h${match[1]} ${match[2]}`);
+
+    it("gives the page's first shown section the one h1, every other section h2, in both markups", () => {
+      // The home page: two shown sections, then a hidden one.
+      for (const mode of ["builder", "export"] as const) {
+        expect(levels(renderToStaticMarkup(renderSite(siteWithHeader(), mode)))).toEqual([
+          "h1 Fresh bread and celebration cakes in Leeds",
+          "h2 Baked this morning",
+        ]);
+      }
+    });
+
+    it("passes over a first section that is hidden or cannot be shown, the same in both markups", () => {
+      const site = siteWithHeader();
+      const [first, second] = home(site).sections;
+      first!.hidden = true;
+      for (const mode of ["builder", "export"] as const) {
+        expect(levels(renderToStaticMarkup(renderSite(site, mode)))).toEqual([
+          "h1 Baked this morning",
+        ]);
+      }
+      first!.hidden = false;
+      first!.layout = "gone";
+      second!.hidden = true;
+      home(site).sections[2]!.hidden = false;
+      for (const mode of ["builder", "export"] as const) {
+        expect(levels(renderToStaticMarkup(renderSite(site, mode)))).toEqual([
+          "h1 Christmas orders",
+        ]);
+      }
+    });
+
+    it("gives the shared header and footer level 2: they are not the page's sections", () => {
+      const markup = renderToStaticMarkup(renderSite(siteWithHeader(), "export"));
+      expect(markup).toContain('<footer data-heading-level="2">');
+    });
+
+    /** Exactly one h1, first, and no level more than one below the one before it. */
+    const outlineProblems = (found: string[]) => {
+      const numbers = found.map((entry) => Number(entry.slice(1, 2)));
+      const problems: string[] = [];
+      if (numbers.filter((level) => level === 1).length !== 1) problems.push("not exactly one h1");
+      if (numbers[0] !== 1) problems.push("the h1 is not first");
+      numbers.forEach((level, index) => {
+        if (index > 0 && level > (numbers[index - 1] ?? 0) + 1)
+          problems.push(`skips to ${found[index]}`);
+      });
+      return problems;
+    };
+    const listSection = (id: string, extra: Record<string, unknown> = {}) =>
+      ({
+        id,
+        block: "test-list",
+        layout: "plain",
+        props: { items: [{ title: "Sponge" }, { title: "Rye" }], ...extra },
+      }) as unknown as Site["pages"][number]["sections"][number];
+
+    it("puts the items of a block with no heading at its own level, so no level is skipped", () => {
+      const site = siteWithHeader();
+      const [first] = home(site).sections;
+      home(site).sections = [
+        first!,
+        listSection("sec_list"),
+        listSection("sec_named", { heading: "Breads" }),
+      ];
+      for (const mode of ["builder", "export"] as const) {
+        const found = levels(renderToStaticMarkup(renderSite(site, mode)));
+        expect(found).toEqual([
+          "h1 Fresh bread and celebration cakes in Leeds",
+          "h2 Sponge",
+          "h2 Rye",
+          "h2 Breads",
+          "h3 Sponge",
+          "h3 Rye",
+        ]);
+        expect(outlineProblems(found)).toEqual([]);
+      }
+      // Leading the page with no heading: the page's title is the h1, the items at 2.
+      home(site).sections = [listSection("sec_list"), first!];
+      for (const mode of ["builder", "export"] as const) {
+        const found = levels(renderToStaticMarkup(renderSite(site, mode)));
+        expect(found).toEqual([
+          "h1 Home",
+          "h2 Sponge",
+          "h2 Rye",
+          "h2 Fresh bread and celebration cakes in Leeds",
+        ]);
+        expect(outlineProblems(found)).toEqual([]);
+      }
+    });
+
+    describe("a page with no section to lead it keeps one h1, the page's title, hidden", () => {
+      const pages: [string, (site: Site) => void][] = [
+        ["an empty page", (site) => void (home(site).sections = [])],
+        ["every section hidden", (site) => home(site).sections.forEach((s) => (s.hidden = true))],
+        [
+          "every section unshowable",
+          (site) => home(site).sections.forEach((s) => (s.layout = "gone")),
+        ],
+        [
+          "every section of a block the site cannot draw",
+          (site) => home(site).sections.forEach((s) => (s.block = "carousel")),
+        ],
+      ];
+      for (const [name, change] of pages) {
+        it(name, () => {
+          const site = siteWithHeader();
+          change(site);
+          for (const mode of ["builder", "export"] as const) {
+            const markup = renderToStaticMarkup(renderSite(site, mode));
+            expect(levels(markup)).toEqual(["h1 Home"]);
+            expect(markup).toContain(
+              '<main class="sb-main" id="main"><h1 class="sb-visually-hidden">Home</h1>',
+            );
+          }
+        });
+      }
+
+      it("a lead section whose component fails", () => {
+        const site = siteWithHeader();
+        home(site).sections[0]!.props = {
+          ...(home(site).sections[0]!.props as object),
+          heading: "Throw",
+        };
+        for (const mode of ["builder", "export"] as const) {
+          const markup = renderToStaticMarkup(renderSite(site, mode));
+          expect(levels(markup)).toEqual(["h1 Home", "h2 Baked this morning"]);
+        }
+      });
+
+      it("a section after the lead whose component fails adds no h1", () => {
+        const site = siteWithHeader();
+        home(site).sections[1]!.props = {
+          ...(home(site).sections[1]!.props as object),
+          heading: "Throw",
+        };
+        for (const mode of ["builder", "export"] as const) {
+          const markup = renderToStaticMarkup(renderSite(site, mode));
+          expect(levels(markup)).toEqual(["h1 Fresh bread and celebration cakes in Leeds"]);
+        }
+      });
+
+      it("the site's name when the page has no title", () => {
+        const site = siteWithHeader();
+        home(site).sections = [];
+        (home(site) as { title: string }).title = " ";
+        expect(levels(renderToStaticMarkup(renderSite(site, "export")))).toEqual([
+          "h1 Kirkstall Crumb",
+        ]);
+      });
+    });
+
+    it("chooses the lead section by what is shown, not by the mode", () => {
+      const site = siteWithHeader();
+      expect(leadSectionIndex(home(site).sections, catalogue)).toBe(0);
+      home(site).sections[0]!.hidden = true;
+      expect(leadSectionIndex(home(site).sections, catalogue)).toBe(1);
+      expect(leadSectionIndex([], catalogue)).toBe(-1);
+    });
   });
 
   describe("a section that cannot be shown", () => {

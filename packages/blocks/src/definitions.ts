@@ -7,6 +7,7 @@
 import { siteModelPlaceholder } from "@builder/site-model";
 
 import { headerDefinition } from "./blocks/header/definition";
+import { heroDefinition } from "./blocks/hero/definition";
 import { createBlockRegistry } from "./registry";
 
 /**
@@ -21,13 +22,24 @@ export const blockDefinitionsPlaceholder = {
 // ---------------------------------------------------------------------------
 // The blocks. Each block adds one line here, in the order the owner sees them.
 // ---------------------------------------------------------------------------
-export const blockDefinitions = Object.freeze([headerDefinition]);
+export const blockDefinitions = Object.freeze([headerDefinition, heroDefinition]);
 
 /** The registry every site is checked against. Made, and checked, when this file loads. */
 export const blockRegistry = createBlockRegistry(blockDefinitions);
 
 export { headerDefinition, headerMenuMax, headerSchema } from "./blocks/header/definition";
 export type { HeaderContent } from "./blocks/header/definition";
+export {
+  heroCentredSchema,
+  heroDefinition,
+  heroImageBehindSchema,
+  heroSplitSchema,
+} from "./blocks/hero/definition";
+export type {
+  HeroCentredContent,
+  HeroImageBehindContent,
+  HeroSplitContent,
+} from "./blocks/hero/definition";
 
 // The contract, without React.
 export { createBlockRegistry } from "./registry";

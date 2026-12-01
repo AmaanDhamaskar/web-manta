@@ -4,6 +4,7 @@
 import { createElement, type ReactElement } from "react";
 
 import { headerBlock } from "./blocks/header";
+import { heroBlock } from "./blocks/hero";
 import { createCatalogue } from "./contract/renderable";
 import { blockDefinitionsPlaceholder, blockRegistry } from "./definitions";
 import { siteStylesheet } from "./render/stylesheet";
@@ -24,7 +25,7 @@ export function BlockComponentsPlaceholder(): ReactElement {
 // The blocks' components. Each block adds one line here, beside its line in
 // definitions.ts.
 // ---------------------------------------------------------------------------
-export const blockComponents = Object.freeze([headerBlock]);
+export const blockComponents = Object.freeze([headerBlock, heroBlock]);
 
 /**
  * The registry and the components the renderer draws a site with. Made when this
@@ -36,6 +37,7 @@ export const siteCatalogue = createCatalogue({ registry: blockRegistry, blocks: 
 export const fullSiteStylesheet = (): string => siteStylesheet(siteCatalogue.blocks);
 
 export { headerBlock, HeaderBlock, headerFixtures, headerStyles } from "./blocks/header";
+export { heroBlock, HeroBlock, heroFixtures, heroStyles } from "./blocks/hero";
 
 // The contract's React half.
 export { createCatalogue, defineBlockComponent } from "./contract/renderable";
@@ -44,6 +46,7 @@ export type {
   BlockCatalogue,
   BlockComponent,
   BlockComponentProps,
+  HeadingLevel,
   RenderableBlock,
   RenderInput,
 } from "./contract/renderable";
@@ -51,9 +54,9 @@ export type {
 // The renderers.
 export { SiteRenderer } from "./render/SiteRenderer";
 export type { SiteRendererProps } from "./render/SiteRenderer";
-export { PageRenderer } from "./render/PageRenderer";
+export { leadSectionIndex, PageRenderer } from "./render/PageRenderer";
 export type { PageRendererProps } from "./render/PageRenderer";
-export { SectionRenderer } from "./render/SectionRenderer";
+export { PageTitleHeading, SectionRenderer } from "./render/SectionRenderer";
 export type { SectionRendererProps } from "./render/SectionRenderer";
 
 // The primitives every block uses.

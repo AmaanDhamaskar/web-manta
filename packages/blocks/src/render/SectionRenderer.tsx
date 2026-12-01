@@ -1,7 +1,7 @@
 import { validateSection, type Placement, type Section } from "@builder/site-model";
 import type { ReactNode } from "react";
 
-import type { BlockCatalogue } from "../contract/renderable";
+import type { BlockCatalogue, HeadingLevel } from "../contract/renderable";
 import type { RenderContext } from "../contract/types";
 import { sectionAnchor } from "./addresses";
 import { nodeAttributes } from "./editing";
@@ -12,10 +12,12 @@ export interface SectionRendererProps {
   placement: Placement;
   context: RenderContext;
   catalogue: BlockCatalogue;
+  /** The level of the section's own heading: 1 for the page's lead section, else 2 (the default). */
+  headingLevel?: HeadingLevel;
 }
 
 /** Reads a section's own field without throwing (a site read with problems may hold anything). */
-function readField(section: unknown, key: "id" | "hidden"): unknown {
+export function readField(section: unknown, key: "id" | "hidden"): unknown {
   try {
     return section !== null && typeof section === "object"
       ? (section as Record<string, unknown>)[key]
@@ -23,6 +25,28 @@ function readField(section: unknown, key: "id" | "hidden"): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** Reads text a site read with problems may not hold, without throwing. */
+function readText(from: unknown, key: string): string {
+  try {
+    const value =
+      from !== null && typeof from === "object" ? (from as Record<string, unknown>)[key] : "";
+    return typeof value === "string" ? value.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The page's title as its one `<h1>`, visually hidden, for a page with no lead
+ * section to give it one (no section is shown, or the lead section's component
+ * failed); the site's name for a page with no title. Blocks given level 1 with no
+ * heading of their own write the same.
+ */
+export function PageTitleHeading({ context }: { context: RenderContext }) {
+  const title = readText(context.page, "title") || readText(context.site, "name");
+  return <h1 className="sb-visually-hidden">{title}</h1>;
 }
 
 const faultMessage =
@@ -61,10 +85,17 @@ function SectionPlaceholder({
  * A hidden section renders nothing. A section the registry cannot show (its block
  * or layout is not there, its content does not pass the layout's schema, its block
  * is not made for this place) and a component that throws render a plain
- * placeholder in the builder and nothing in an export. It never throws: a site
- * read with problems is still shown.
+ * placeholder in the builder and nothing in an export (a lead section that
+ * fails leaves the page's title as its `h1`). It never throws: a site read with
+ * problems is still shown.
  */
-export function SectionRenderer({ section, placement, context, catalogue }: SectionRendererProps) {
+export function SectionRenderer({
+  section,
+  placement,
+  context,
+  catalogue,
+  headingLevel = 2,
+}: SectionRendererProps) {
   if (readField(section, "hidden") === true) return null;
   const rawId = readField(section, "id");
   const id = typeof rawId === "string" ? rawId : undefined;
@@ -86,9 +117,15 @@ export function SectionRenderer({ section, placement, context, catalogue }: Sect
   }
   let content: ReactNode;
   try {
-    content = block.render({ layout, props, sectionId, context });
+    content = block.render({ layout, props, sectionId, context, headingLevel });
   } catch {
-    return <SectionPlaceholder id={sectionId} detail={faultMessage} context={context} />;
+    // The page keeps its one h1 when its lead section fails.
+    return (
+      <>
+        {headingLevel === 1 ? <PageTitleHeading context={context} /> : null}
+        <SectionPlaceholder id={sectionId} detail={faultMessage} context={context} />
+      </>
+    );
   }
   return (
     <div
