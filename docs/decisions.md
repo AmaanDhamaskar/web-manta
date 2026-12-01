@@ -14,6 +14,17 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-01 · M2-T01 approved in its fourth round; two departures from the task as written
+Decided by: orchestrator
+Choice: M2-T01 (the block contract, registry, brand variables, renderers, primitives and the header block) is committed as `143c057`.
+- **A block's styles are plain CSS as text in `styles.ts`, not a `styles.css` file.** The task's folder convention said `styles.css`. The installed Next.js routes every `.css` import from a component into its own CSS pipeline and cannot hand it over as text (two reviewers confirmed it with scratch builds), and the preview and both exports need the text. It is still plain CSS over the `--site-*` variables, in a tag that takes no values, so CLAUDE.md's rule 7 holds. The folder convention in `tasks/M2-blocks.md` now says so. A block author loses CSS support in an editor without a plug-in.
+- **`brand/fonts.test.tsx` is a `.tsx` file though it renders nothing**, to satisfy a lint boundary rule; M2-T07 changes the rule and renames it.
+- **What the four rounds were about.** Round 1 verified the contract (a reviewer wrote a second block from the README alone) and the safety of everything a person types, and found long words running off the page. Rounds 2 to 4 were the header's layout: each fix for one width disturbed another, and each was caught only by measuring in a real browser, since jsdom cannot see layout. The last reviewer measured 2,270 header pages at up to thirteen widths: no sideways scrolling, no covered or clipped control.
+- **Not accepted, and first in M2-T07:** the header folds its menu behind a button too readily. Ordinary three-link and five-link menus fold on wide screens although they would fit, because the estimate assumes the largest text size for every brand.
+- **Two things I now do for anything with a layout:** say in the brief what the block must do and for which content, so a reviewer grades against a purpose; and require overlap and reachability to be measured in a real browser, not only sideways scrolling. M2-T07 builds that scan for every block.
+Why: Steps 7 and 8 of the task loop.
+Rules out / revisit when: a later Next.js can hand a `.css` file to a component as text; then `styles.css` could come back.
+
 ## 2026-12-01 · The block contract: typed layouts, CSS as text, fonts the caller serves, the header
 Decided by: M2-T01
 Choice:
