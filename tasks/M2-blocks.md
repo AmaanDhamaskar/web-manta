@@ -87,9 +87,30 @@ Accept:
 - No test outside `blocks/hero/` was edited to register it.
 Not here: other blocks; changes to the contract or primitives (report what is missing).
 
+### M2-T10 · The browser scan: what it wrongly reports, what it costs, and where its samples live (from M2-T07's first review)
+Owns: `apps/builder/e2e/**` (the block scan, its helper and its specs), `apps/builder/playwright.config.ts`, `.github/workflows/ci.yml` (the browser tests' workers and time limit only), `apps/builder/src/app/dev/blocks/**`, `packages/blocks/package.json` (the `exports` entry and `sideEffects` only), `packages/blocks/src/definitions.ts` (removing the sample helpers only), a new `packages/blocks/src/samples.ts` entry, `packages/blocks/src/entry-points.test.ts`, `packages/blocks/src/testing/css-check.ts` with its test (point 3 only), `packages/blocks/src/blocks/header/**` (point 5 only), `tooling/boundaries/**` and `eslint.config.mjs` (the new entry point in the boundary table), `docs/architecture.md` (Dependency rules), `apps/builder/src/server/listen.test.ts` (only if a script or the browser tests' server command changes), `packages/blocks/README.md` (the lines these points change), `docs/decisions.md` (entries)
+Depends on: M2-T09
+Parallel: no
+Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T07; `apps/builder/e2e/block-scan.ts` and `blocks.spec.ts`; `.github/workflows/ci.yml`
+Goal: Before twelve more blocks are scanned on every push, the scan stops reporting what is not a fault, costs what CI can pay, and its sample helpers leave the product entry point. What the scan is for does not change: it fails when a block is broken in a way an owner's content can reach, for a block added later with no edit to the scan.
+Deliver (the reviewer's words, shortened; each code change needs a test or a named mutation that fails without it):
+1. A horizontal scroll container (`overflow-x: auto` or `scroll`) is reported as "content spills out sideways", and its off-screen children as "past the page's edge". A pricing table or a scroller in M2-T02 would trip on it. Treat such a container as one and measure its children against it; the page itself must still not scroll sideways, and a control inside it must still be reachable by scrolling it.
+2. The sample helpers (`longestWordsSample`, `blockSamples`, `sampleBrands` and the others M2-T07 added to `packages/blocks/src/definitions.ts`) move to a third entry point, `@builder/blocks/samples`, as the site model has `@builder/site-model/fixtures`: the package's `exports`, the boundary table and the Dependency rules section together. The definitions entry still loads no React; the product bundle no longer carries the sample brands and pictures (say how you checked).
+3. Builder markup is scanned in full for every sample, which doubles the scan. Scan a sample's builder markup for layout only where it can differ from the export markup (a picture that is missing, a link that leads nowhere, a placeholder), keep the names check at one width, and make that safe: the stylesheet check refuses selectors on `[data-field]` and `[data-node-id]`, so a block's layout cannot differ in the builder without the check saying so. If you find the saving is small or the rule unsafe, say so and leave it.
+4. CI's time: `ci.yml` gives npm ci, verify and the browser tests thirty minutes together, on two workers. Give the browser tests the workers the runner has (check what GitHub's runners offer today; do not rely on memory) or their own job, and a time limit that fourteen blocks fit under with room. Report the every-run scan's time with two blocks, and the estimate for fourteen with the count formula.
+5. The header's `flex: 1 1 33%` (and `margin-inline-start: auto`) on the name from 48rem has no test that fails without it: without it the menu button drops below a long name. Add one to the header's browser tests, or remove the rule if nothing needs it and say why.
+6. `/dev/blocks/sample` answers 200 for a sample that does not exist; answer 404.
+7. `/dev/blocks` shows every block at once: 48 frames with two blocks, about 480 with fourteen. Show one block by default, or draw frames only when they come into view; the gallery's own browser test still passes and the scan (which opens samples directly) is unaffected.
+Accept:
+- Each point is closed with its test or mutation named in the report; point 1 is shown with a toy block that has a scroll container (passes) and the same block with the page itself scrolling sideways (fails).
+- `header` and `hero` pass `checkBlock` and the browser scan untouched, apart from the lines points 3 and 5 name.
+- Every mutation M2-T07's reviewers used that the every-run scan caught is still caught (their logs are named in the M2-T07 decisions entry; rerun a sample of at least six, one per kind of fault).
+- `npm run verify` and the browser tests pass; the scan run three times, with one worker and with four, does not flake; CI is green on the branch after the commit (the orchestrator checks this).
+Not here: new checks in the scan (vertical spill, focus, right-to-left: listed in the M2-T07 decisions entry as not looked at); other blocks; the small points of M2-T08.
+
 ### M2-T08 · Small points from M2-T01's reviews (split from M2-T07)
 Owns: `packages/blocks/src/render/addresses.ts`, `packages/blocks/src/render/structured-data.ts`, `packages/blocks/src/primitives/**`, `packages/blocks/src/testing/**`, `packages/blocks/src/brand/fonts.test.tsx` (renamed), the test files beside them, `tooling/boundaries/**`, `eslint.config.mjs` (the boundary table), `docs/architecture.md` (Dependency rules), `apps/builder/src/app/page.tsx` with its test, and `packages/{harness,checks,exporter}/src/index.ts` with their tests (the placeholders only), `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the placeholders only), `packages/blocks/README.md` (the lines these points change), `docs/decisions.md` (entries)
-Depends on: M2-T09
+Depends on: M2-T10 (both change `tooling/boundaries/**`, `eslint.config.mjs` and `packages/blocks/src/testing/css-check.ts`)
 Parallel: no
 Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T01; `tooling/boundaries/` and the Dependency rules section of `docs/architecture.md`
 Goal: Close what M2-T01's reviews left outside the header, before twelve more blocks are built on the primitives and the checks.
@@ -148,6 +169,7 @@ Goal: A page of a project rendered live in a frame, kept current by operations i
 Deliver:
 - `apps/builder/src/server/blocks.ts` returns the real registry and starting brand from `@builder/blocks` in place of the site model's test registry (M1-T13's stand-in), so a project made through the API is built from real blocks; the route and store tests that used the stand-in keep passing, with their fixtures adjusted where they must be (say which).
 - `/preview/[projectId]/[pageId]` rendering the page with `SiteRenderer` and the brand variables, with none of the builder's own styles.
+- **From M2-T07's review.** `/dev/blocks/fonts/:file` serves the site fonts with a year's `immutable` caching under file names that carry no version: fine for a developer's page, wrong for the preview, where an upgrade of a font package would leave stale files in owners' browsers. If the preview serves fonts the same way, put a version in the address or shorten the caching.
 - The bridge message protocol, defined once as Zod schemas shared by both sides: from the editor (`init`, `applyTransaction`, `setSelection`, `setMode`), from the preview (`ready`, `nodeRects`, `hover`, `select`, `resize`).
 - The preview side: holds a copy of the model, applies transactions, re-renders, and reports node rectangles when layout changes.
 - An editor-side `PreviewFrame` component that owns the frame, scales it to a given width, and exposes the protocol as typed functions.
