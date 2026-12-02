@@ -62,11 +62,11 @@ export const headerStyles = css`
     object-fit: contain;
   }
 
-  /* A logo still to add (builder markup only): its words in full, the box growing
-     past its 3:1 shape when the brand's text is large rather than cutting them off. */
+  /* A logo still to add (builder markup only) is as wide as the menu's fit
+     estimate counts it (9rem, in Component.tsx); the primitive grows it down
+     with its note. */
   .sb-header__logo.sb-image--missing {
     width: 9rem;
-    overflow: visible;
   }
 
   /* The nav holds the menu button: it keeps its width, so the name beside it wraps

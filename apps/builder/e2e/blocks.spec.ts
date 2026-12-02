@@ -18,10 +18,13 @@ import { expect, test } from "./test";
 //
 // Every run: each sample in builder and export markup on the test brand; the
 // longest-words samples also on the largest brand; and a brand sweep, each
-// sample on every brand of the gallery at 390 wide in export markup. With
-// BLOCK_SCAN=full, every sample in both markups on every brand at every width
-// (docs/decisions.md, M2-T07, has the times). Tests per block, every run:
-// 2 × (6 × layouts + examples) + 2 × 4 × layouts + (6 × layouts + examples).
+// sample on every brand of the gallery at 390 wide in export markup. A sample
+// only builder markup draws (every picture still to add, its note at the limit:
+// "longest-picture-to-add") is scanned in builder markup alone, with no sweep.
+// With BLOCK_SCAN=full, every sample in its markups on every brand at every
+// width (docs/decisions.md, M2-T07, has the times). Tests per block, every run:
+// 2 × (6 × layouts + examples) + 2 × 4 × layouts + (6 × layouts + examples)
+// + 2 × layouts with a picture.
 
 const full = process.env.BLOCK_SCAN === "full";
 const modes: readonly Mode[] = ["export", "builder"];
@@ -40,7 +43,7 @@ for (const block of siteCatalogue.blocks) {
   test.describe(`the "${type}" block in a browser`, () => {
     for (const sample of blockSamples(block)) {
       for (const brand of brandsFor(sample)) {
-        for (const mode of modes) {
+        for (const mode of sample.markup ? [sample.markup] : modes) {
           test(`${sample.layout}, ${sample.name}, ${brand} brand, ${mode} markup`, async ({
             page,
           }, testInfo) => {
@@ -57,7 +60,7 @@ for (const block of siteCatalogue.blocks) {
           });
         }
       }
-      if (!full) {
+      if (!full && sample.markup !== "builder") {
         test(`${sample.layout}, ${sample.name}, every brand at ${sweepWidth} wide, export markup`, async ({
           page,
         }, testInfo) => {

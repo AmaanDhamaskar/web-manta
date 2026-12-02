@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 
-import { atWidth, openSample, settle } from "./block-scan";
+import { atWidth, layoutProblems, openSample, settle } from "./block-scan";
 import { expect, test, type Frame, type Page } from "./test";
 
 // The hero in a browser (M2-T09): what jsdom and the block scan cannot see.
@@ -11,8 +11,11 @@ import { expect, test, type Frame, type Page } from "./test";
 //   that fails, in both markups, on the test brand and the dark one, at 320,
 //   600, 768 and 1440 (each of the hero's bands: below 30rem, from 30rem, from
 //   48rem). The accessibility scan only marks text over a picture "needs review".
-// - In the builder, a note for a picture still to add, at its 300-character
-//   limit, stays inside its own panel, readable, in every layout.
+// - In the builder, a short note for a picture still to add fills the picture's
+//   shape, in every layout; and a box a block holds to a height cuts the note
+//   off where the scan sees it (the primitive's `overflow: clip`). That a note
+//   at its limit stays inside its box, readable, is the scan's
+//   "longest-picture-to-add" sample (blocks.spec.ts).
 // - In the builder, beside and below the words, a picture whose file fails to
 //   load: a 300-character description stays inside its panel, readable, and the
 //   panel is the box's whole height; a short one keeps the box the picture's
@@ -407,31 +410,11 @@ test("a picture whose file fails keeps its shape and is read aloud once, beside 
   expect(problems).toEqual([]);
 });
 
-test("a 300-character note for a picture still to add stays inside its panel, readable, in every layout", async ({
+test("a short note for a picture still to add fills the picture's shape, in every layout", async ({
   page,
 }) => {
   const problems: string[] = [];
-  for (const [layout, suffix] of [
-    ["split", ""],
-    ["centred", "-centred"],
-    ["image-behind", "-behind-the-words"],
-  ] as const) {
-    const frame = await openSample(page, {
-      block: "hero",
-      layout,
-      sample: `example-the-longest-note-for-a-picture-still-to-add${suffix}`,
-      brand: "largest",
-      mode: "builder",
-    });
-    for (const width of [320, 390, 768]) {
-      await atWidth(page, frame, width);
-      problems.push(
-        ...(await noteProblems(page, frame)).map(
-          (problem) => `${layout}, ${width} wide: ${problem}`,
-        ),
-      );
-    }
-    // A short note: the panel still fills the picture's shape.
+  for (const layout of ["split", "centred", "image-behind"]) {
     const starting = await openSample(page, {
       block: "hero",
       layout,
@@ -455,4 +438,28 @@ test("a 300-character note for a picture still to add stays inside its panel, re
     if (!fills) problems.push(`${layout}: a short note's panel does not fill the picture's shape`);
   }
   expect(problems).toEqual([]);
+});
+
+test("a picture still to add whose box a block holds to a height has its note cut off, which the scan reports", async ({
+  page,
+}) => {
+  const frame = await openSample(page, {
+    block: "hero",
+    layout: "split",
+    sample: "longest-picture-to-add",
+    brand: "standard",
+    mode: "builder",
+  });
+  // A block's mistake: a height on its picture, too short for a long note.
+  await frame.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = ".sb-hero__picture { height: 10rem; }";
+    document.head.append(style);
+  });
+  await atWidth(page, frame, 390);
+  expect(await layoutProblems(frame)).toContainEqual(
+    expect.stringMatching(
+      /^span\.sb-image\.sb-hero__picture\.sb-image--missing "[^"]*" cuts off its content by \d+px$/u,
+    ),
+  );
 });

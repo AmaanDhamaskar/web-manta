@@ -4,9 +4,13 @@ import { describe, expect, it } from "vitest";
 
 import { headerDefinition } from "../blocks/header/definition";
 import { headerFixtures } from "../blocks/header/fixtures";
+import { heroDefinition } from "../blocks/hero/definition";
+import { heroFixtures } from "../blocks/hero/fixtures";
 import { blockRegistry } from "../definitions";
+import { longestWordsKinds } from "./longest-words";
 import {
   blockSamples,
+  longestSampleOf,
   findSample,
   sampleBrand,
   sampleBrands,
@@ -16,6 +20,7 @@ import {
 } from "./samples";
 
 const header = { definition: headerDefinition, fixtures: headerFixtures };
+const hero = { definition: heroDefinition, fixtures: heroFixtures };
 
 describe("blockSamples", () => {
   it("lists each layout's starting content, full sample and longest words, then the examples", () => {
@@ -27,6 +32,7 @@ describe("blockSamples", () => {
       "longest-japanese",
       "longest-mixed",
       "longest-wide-bare",
+      "longest-picture-to-add",
     ];
     expect(samples.map((sample) => `${sample.layout}/${sample.id}`)).toEqual([
       ...perLayout.map((id) => `simple/${id}`),
@@ -51,6 +57,36 @@ describe("blockSamples", () => {
       );
       expect(result.ok, `${sample.layout}/${sample.id}`).toBe(true);
     }
+  });
+
+  it("gives each layout with a picture the wide letters with every picture still to add, for builder markup only", () => {
+    const wide = longestWordsKinds.find((kind) => kind.id === "wide");
+    if (!wide) throw new Error("No wide kind");
+    for (const [block, type, placement, field] of [
+      [header, "header", "header", "logo"],
+      [hero, "hero", "page", "picture"],
+    ] as const) {
+      const found = blockSamples(block).filter((sample) => sample.id === "longest-picture-to-add");
+      expect(found.map((sample) => sample.layout)).toEqual(
+        block.definition.layouts.map((layout) => layout.id),
+      );
+      for (const sample of found) {
+        expect(sample).toMatchObject({ kind: "longest", variant: "wide", markup: "builder" });
+        const props = sample.props as Record<string, Record<string, unknown>>;
+        const longest = longestSampleOf(block, sample.layout, wide) as typeof props;
+        const picture = props[field];
+        expect(picture && "assetId" in picture).toBe(false);
+        expect(picture?.wanted).toMatch(/^[WM]{300}$/u);
+        expect({ ...props, [field]: undefined }).toEqual({ ...longest, [field]: undefined });
+        const result = validateSection(
+          { id: "sec_sample", block: type, layout: sample.layout, props },
+          blockRegistry,
+          { placement },
+        );
+        expect(result.ok, `${type} ${sample.layout}`).toBe(true);
+      }
+    }
+    expect(blockSamples(header).filter((sample) => sample.markup !== undefined)).toHaveLength(2);
   });
 
   it("keeps example ids unique within a layout", () => {

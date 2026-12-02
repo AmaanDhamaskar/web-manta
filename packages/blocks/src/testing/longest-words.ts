@@ -263,3 +263,52 @@ export function longestWordsSample(
   fitNumbers(schema, sample);
   return sample;
 }
+
+/** A picture's value still to add: no file, its note of what it should show at the field's limit. */
+function toAdd(value: unknown, offset: number): unknown {
+  if (value === null || typeof value !== "object") return value;
+  const picture: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+  delete picture.assetId;
+  return { ...picture, wanted: longestText(limits.imageWanted, "wide", offset) };
+}
+
+/** Every picture in `value` (a group's or a list's fields, at any depth) made still to add. */
+function picturesToAdd(
+  fields: readonly FieldDescription[],
+  value: unknown,
+  found: { count: number },
+): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  const out: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+  for (const field of fields) {
+    if (field.key === null || !Object.hasOwn(out, field.key)) continue;
+    out[field.key] = fieldToAdd(field, out[field.key], found);
+  }
+  return out;
+}
+
+function fieldToAdd(field: FieldDescription, value: unknown, found: { count: number }): unknown {
+  if (field.kind === "image") {
+    found.count += 1;
+    return toAdd(value, found.count);
+  }
+  if (field.kind === "group") return picturesToAdd(field.fields ?? [], value, found);
+  if (field.kind === "list" && field.item && Array.isArray(value)) {
+    const item = field.item;
+    return value.map((entry) => fieldToAdd(item, entry, found));
+  }
+  return value;
+}
+
+/**
+ * A longest-words sample with every picture in it still to add: no file, and
+ * its note of what it should show as long as the field allows, in unbroken wide
+ * letters, which only builder markup draws (a placeholder holding the note). A
+ * copy; `undefined` when the sample holds no picture. Everything else is left as
+ * it is, so a sample a block's `longest` hook adjusted stays adjusted.
+ */
+export function longestWithPicturesToAdd(schema: PropsSchema, sample: unknown): unknown {
+  const found = { count: 0 };
+  const changed = picturesToAdd(describeFields(schema), sample, found);
+  return found.count === 0 ? undefined : changed;
+}

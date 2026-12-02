@@ -11,7 +11,12 @@ import type { Asset, BlockDefinition, Brand, Page, Site } from "@builder/site-mo
 import type { RenderContext, RenderMode } from "../contract/types";
 import type { LongestWordsKind } from "../contract/types";
 import { hookProblems } from "./longest-guard";
-import { longestWordsKinds, longestWordsSample, type LongestWordsVariant } from "./longest-words";
+import {
+  longestWithPicturesToAdd,
+  longestWordsKinds,
+  longestWordsSample,
+  type LongestWordsVariant,
+} from "./longest-words";
 
 /** What a block brings to the gallery: its definition and its fixtures (a `RenderableBlock` has both). */
 export interface SampledBlock {
@@ -103,7 +108,7 @@ export type SampleKind = "starting" | "full" | "example" | "longest";
 
 /** One content of one layout of a block, as the gallery shows it and the scan checks it. */
 export interface BlockSample {
-  /** Unique within the block's layout: "starting", "full", "longest-wide", "longest-wide-bare", "example-a-bakery". */
+  /** Unique within the block's layout: "starting", "full", "longest-wide", "longest-wide-bare", "longest-picture-to-add", "example-a-bakery". */
   readonly id: string;
   readonly layout: string;
   /** What the gallery calls it. */
@@ -113,6 +118,8 @@ export interface BlockSample {
   readonly variant?: LongestWordsVariant;
   /** For a longest-words sample, whether its optional fields are present. */
   readonly optionalFields?: boolean;
+  /** The only markup the sample is scanned in, when it shows something only that markup draws. */
+  readonly markup?: RenderMode;
   readonly props: unknown;
 }
 
@@ -126,8 +133,10 @@ const slug = (name: string): string =>
 
 /**
  * Every sample of a block, layout by layout in the definition's order: the
- * starting content, the full sample and the four longest-words samples; then
- * the examples, each in its own layout.
+ * starting content, the full sample and the four longest-words samples, and for
+ * a layout with a picture the wide-letters one with every picture still to add
+ * (`longestWithPicturesToAdd`; builder markup only); then the examples, each in
+ * its own layout.
  */
 export function blockSamples(block: SampledBlock): BlockSample[] {
   const { definition, fixtures } = block;
@@ -156,6 +165,21 @@ export function blockSamples(block: SampledBlock): BlockSample[] {
         variant: longest.characters,
         optionalFields: longest.optionalFields,
         props: longestSampleOf(block, layout.id, longest),
+      });
+    }
+    const wide = longestWordsKinds.find((kind) => kind.id === "wide");
+    const toAdd =
+      wide && longestWithPicturesToAdd(layout.schema, longestSampleOf(block, layout.id, wide));
+    if (wide && toAdd !== undefined) {
+      samples.push({
+        id: "longest-picture-to-add",
+        layout: layout.id,
+        name: "Longest words, pictures still to add with their longest notes",
+        kind: "longest",
+        variant: wide.characters,
+        optionalFields: wide.optionalFields,
+        markup: "builder",
+        props: toAdd,
       });
     }
   }

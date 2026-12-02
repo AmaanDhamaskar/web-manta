@@ -17,6 +17,7 @@ import { fontChoices } from "../brand/fonts";
 import { longestSampleProblems } from "./longest-check";
 import {
   longestText,
+  longestWithPicturesToAdd,
   longestWordsKinds,
   longestWordsSample,
   longestWordsVariants,
@@ -277,5 +278,64 @@ describe("a field the generated sample cannot fill from its kind and limits", ()
     expect(listed.map((sample) => sample.props)).toEqual(
       longestWordsKinds.map(() => ({ phone: "+44 113 496 0000 000", guests: 9 })),
     );
+  });
+});
+
+describe("the longest-words sample with every picture still to add", () => {
+  const picture = (label: string) =>
+    field(imageSchema, { label, help: "A picture.", start: { alt: "", wanted: "A picture" } });
+  const schema = z.strictObject({
+    title: field(z.string().max(10), { label: "Title", help: "The title." }),
+    logo: picture("Logo").exactOptional(),
+    band: field(z.strictObject({ backdrop: picture("Backdrop") }), {
+      label: "Band",
+      help: "A band.",
+    }),
+    cards: field(
+      z
+        .array(
+          field(z.strictObject({ photo: picture("Photo") }), {
+            label: "Card",
+            help: "A card.",
+            start: { photo: { alt: "", wanted: "A photo" } },
+          }),
+        )
+        .max(2),
+      { label: "Cards", help: "Some cards." },
+    ),
+    gallery: field(z.array(picture("Picture")).max(2), { label: "Gallery", help: "Pictures." }),
+  });
+
+  it("takes every picture's file away, at any depth, and gives each a 300-letter note in wide letters", () => {
+    const generated = longestWordsSample(schema, "wide");
+    const before = structuredClone(generated);
+    const toAdd = longestWithPicturesToAdd(schema, generated) as Record<string, unknown>;
+    expect(generated).toEqual(before);
+    const parsed = schema.parse(toAdd);
+    const pictures = [
+      parsed.logo,
+      parsed.band.backdrop,
+      ...parsed.cards.map((card) => card.photo),
+      ...parsed.gallery,
+    ];
+    expect(pictures).toHaveLength(6);
+    for (const found of pictures) {
+      expect(found).toBeDefined();
+      expect(found && "assetId" in found).toBe(false);
+      expect(found?.wanted).toMatch(/^[WM]{300}$/u);
+      expect(found?.alt).toHaveLength(300);
+    }
+    expect(new Set(pictures.map((found) => found?.wanted)).size).toBeGreaterThan(1);
+    expect(parsed.title).toBe((generated as { title: string }).title);
+  });
+
+  it("is nothing for content that holds no picture, and adds none that was left out", () => {
+    const words = z.strictObject({
+      title: field(z.string().max(10), { label: "Title", help: "The title." }),
+    });
+    expect(longestWithPicturesToAdd(words, longestWordsSample(words, "wide"))).toBeUndefined();
+    const bare = longestWordsSample(schema, "wide", { optionalFields: false });
+    const toAdd = longestWithPicturesToAdd(schema, bare) as Record<string, unknown>;
+    expect(Object.hasOwn(toAdd, "logo")).toBe(false);
   });
 });

@@ -101,20 +101,6 @@ export const heroStyles = css`
     object-fit: cover;
   }
 
-  /* A picture still to add (builder markup only): its shape is the box's least
-     height, and the box grows with its note, so every word of a long note is
-     inside it, on its own panel colour. */
-  .sb-hero__picture.sb-image--missing {
-    display: flex;
-    flex-direction: column;
-    overflow: visible;
-  }
-
-  .sb-hero__picture .sb-image__placeholder {
-    flex: 1 0 auto;
-    height: auto;
-  }
-
   /* A file that failed (builder markup only): the file stays in its cell,
      unseen, holding the picture's capped shape, and the panel with its note lies
      over it in the same cell, which grows when the note needs more room. The
@@ -130,13 +116,6 @@ export const heroStyles = css`
 
   .sb-hero__picture .sb-image__fallback .sb-image__placeholder {
     grid-area: 1 / 1;
-  }
-
-  /* An unbroken run in the note (a web address) wraps rather than widening the
-     page. Goes when M2-T08 gives the primitive's own words these rules. */
-  .sb-hero__picture .sb-image__placeholder-words {
-    min-width: 0;
-    overflow-wrap: anywhere;
   }
 
   .sb-hero__picture--to-add {

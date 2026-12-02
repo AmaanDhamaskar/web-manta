@@ -398,6 +398,36 @@ test.describe("the header at desktop widths", () => {
     }
   });
 
+  // Component.tsx counts a logo still to add as 9rem wide when it works out
+  // where the menu fits; the stylesheet must draw it that wide.
+  test("draws a logo still to add as wide as the menu's fit estimate counts it, whatever its note", async ({
+    page,
+  }) => {
+    const props = sample("simple", "example-a-logo-still-to-add-and-every-kind-of-link").props as {
+      logo: { alt: string; wanted: string };
+    };
+    for (const layout of ["simple", "centred"]) {
+      for (const wanted of ["W", "WMWWM".repeat(60)]) {
+        const frame = await openSample(page, {
+          block: "header",
+          layout,
+          content: { ...props, logo: { ...props.logo, wanted } },
+          brand: "standard",
+          mode: "builder",
+        });
+        await atWidth(page, frame, 1440);
+        const sizes = await frame.evaluate(() => ({
+          logo: document.querySelector(".sb-header__logo")?.getBoundingClientRect().width ?? 0,
+          rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+        }));
+        expect(sizes.logo, `${layout}, a note of ${wanted.length} letters`).toBeCloseTo(
+          9 * sizes.rem,
+          0,
+        );
+      }
+    }
+  });
+
   test("names its menu by the menu button's word, in any script", async ({ page }) => {
     for (const id of ["longest-japanese", "longest-mixed", "full"]) {
       const props = sample("centred", id).props as { menuButton: string };

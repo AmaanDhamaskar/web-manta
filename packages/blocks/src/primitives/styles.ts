@@ -41,9 +41,36 @@ export const primitiveStyles = css`
     text-align: center;
   }
 
+  /* A note with an unbroken run (a web address, a long compound) wraps inside
+     its box. Without it every "longest-picture-to-add" sample in blocks.spec.ts
+     fails: the picture's box cuts its note off sideways. */
+  .sb-image__placeholder-words {
+    overflow-wrap: anywhere;
+  }
+
   .sb-image--missing,
   .sb-image__fallback {
     width: 100%;
+  }
+
+  /* A picture still to add (builder markup only): its shape is its least height
+     and it grows with its note, so no block needs a rule of its own for it.
+     Without its display, flex-direction, overflow or height a
+     "longest-picture-to-add" sample in blocks.spec.ts fails; without its flex,
+     hero.spec.ts's "a short note for a picture still to add fills the
+     picture's shape". Clipped, not visible, so that a block holding the box to
+     a height has the note cut off where the scan sees it: with visible,
+     hero.spec.ts's "a picture still to add whose box a block holds to a
+     height …" fails. */
+  .sb-image.sb-image--missing {
+    display: flex;
+    flex-direction: column;
+    overflow: clip;
+  }
+
+  .sb-image--missing > .sb-image__placeholder {
+    flex: 1 0 auto;
+    height: auto;
   }
 
   .sb-link--inert {
