@@ -14,6 +14,17 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-02 · A header fault found by the scan's new sample; M2-T14 and M2-T15 added; CI sized for two processors
+Decided by: orchestrator
+Choice: M2-T10's implementer wrote the longest-words sample in which a picture is still to add and its note is at the limit, ran it, and stopped as the task said: the header fails it. In the builder, a logo still to add with a long note spills out of the header (77px on the standard brand, 98px on the largest, with an ordinary 300-character note that holds a web address, at every width tried) and can push the page sideways (1,696px with 300 wide letters at 320). The fault is in work already committed (M2-T07's header and the shared picture code); no owner has seen it, since nothing uses the blocks yet. What I decided:
+- **The sample and the fix go together to a new task, M2-T14**, which fixes the placeholder in the shared picture code so that no block needs a rule of its own for it, removes the hero's workarounds, and adds the sample as the test that fails without the fix. M2-T10 finishes without the sample; its work on it is saved as a patch for M2-T14.
+- **A picture whose file fails to load becomes M2-T15** (M2-T08's points 3 and 9, with everything the reviews of M2-T09, M2-T11 and M2-T13 said the move must keep). It was too large to sit among M2-T08's small points.
+- **Order now:** M2-T10, M2-T14, M2-T15, M2-T08, then the blocks (M2-T02 to M2-T04), the preview (M2-T05), the presets (M2-T06), the gate.
+- **CI is sized for a runner with two processors.** The repository is public today (I had briefed it as private), so GitHub's hosted runner has four; a private repository gets two. Fourteen blocks, with M2-T14's sample counted, must fit CI's limit on two, so that making the repository private later does not break CI. M2-T10 works out how (its own job or shards) and records the runner facts with their source.
+- **M2-T10's second point is left as it is**, as the task allowed: scanning less of the builder's markup would save about 13 seconds of 8 minutes (only 22 of 86 sample and brand pairs draw the same in both markups) and could not be made safe, because a component may branch on the mode in its own code where a stylesheet check cannot see it.
+Why: the fault and the test that finds it belong in one change, reviewed together, and a red test cannot be committed with the scan task; the scan did here what it exists to do.
+Rules out / revisit when: committing the sample before the fix; fixing the header alone and leaving the next block to repeat it. The milestone now has more clean-up tasks before its first new block than I planned; if M2-T14 or M2-T15 grows, split it before it starts a second round.
+
 ## 2026-12-02 · M2-T13 approved in its fourth round; the hook advice made simpler, and a choice a rule names
 Decided by: orchestrator
 Choice: M2-T13 is committed (`bd6ae5f`) on its fourth reviewer's approval; my own `npm run verify` (122 files, 3,668 tests) and browser tests (310 passed, 8.2 minutes) passed first. Decisions I made for the person along the way (the implementer's entry below has the detail):
