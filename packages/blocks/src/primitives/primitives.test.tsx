@@ -1,12 +1,15 @@
 import { assetIdSchema, pageIdSchema, type Image, type Link } from "@builder/site-model";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { scanAccessibility } from "../testing/accessibility";
 import { testContext } from "../testing/render";
 import { SiteImage } from "./SiteImage";
 import { SiteLink } from "./SiteLink";
+import { primitiveStyles } from "./styles";
 
 const shopfront: Image = {
   assetId: assetIdSchema.parse("ast_shopfront"),
@@ -199,6 +202,75 @@ describe("SiteImage", () => {
           />,
         ),
       ).toBe("");
+    }
+  });
+});
+
+describe("SiteImage drawn on the server, then hydrated in the builder", () => {
+  // jsdom loads no file, so each test sets the file's `complete` and
+  // `naturalWidth` itself, before hydrating, to what Chromium reports for it
+  // (docs/decisions.md, M2-T16): a file that failed, true and 0; one still
+  // loading, false and 0; one that loaded, true and its width. The primitives'
+  // stylesheet is on the page, so what is read aloud is what it shows.
+  const undo: (() => void)[] = [];
+  afterEach(() => {
+    for (const step of undo.splice(0).reverse()) step();
+  });
+
+  function hydrateWithFile(file: { complete: boolean; naturalWidth: number }) {
+    const style = document.createElement("style");
+    style.textContent = primitiveStyles;
+    document.head.append(style);
+    const picture = <SiteImage picture={shopfront} context={testContext()} field={["picture"]} />;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(picture);
+    document.body.append(container);
+    const image = container.querySelector("img");
+    if (!image) throw new Error("No picture");
+    // What the browser knew of the file before the page's scripts ran.
+    Object.defineProperty(image, "complete", { configurable: true, value: file.complete });
+    Object.defineProperty(image, "naturalWidth", { configurable: true, value: file.naturalWidth });
+    const errors: unknown[] = [];
+    let root: Root | undefined;
+    act(() => {
+      root = hydrateRoot(container, picture, { onRecoverableError: (error) => errors.push(error) });
+    });
+    undo.push(() => {
+      act(() => root?.unmount());
+      container.remove();
+      style.remove();
+    });
+    return { image, errors };
+  }
+
+  const failedWords = "This picture didn't load. Add it again: The green shop front";
+
+  it("hides a file that had already failed, uncovering the panel saying so", () => {
+    const { image, errors } = hydrateWithFile({ complete: true, naturalWidth: 0 });
+    expect(errors).toEqual([]);
+    expect(image.hidden).toBe(true);
+    expect(getComputedStyle(image).visibility).toBe("hidden");
+    expect(screen.queryByRole("img", { name: "The green shop front" })).toBeNull();
+    expect(screen.getByRole("img", { name: failedWords })).toHaveTextContent(failedWords);
+    // React heard nothing of the failure: a good file put in its place is shown again.
+    fireEvent.load(image);
+    expect(image.hidden).toBe(false);
+  });
+
+  it("leaves a file still loading, or one that loaded, shown", () => {
+    for (const file of [
+      { complete: false, naturalWidth: 0 },
+      { complete: true, naturalWidth: 1600 },
+    ]) {
+      const { image, errors } = hydrateWithFile(file);
+      expect(errors).toEqual([]);
+      expect(image.hidden).toBe(false);
+      expect(screen.getByRole("img", { name: "The green shop front" })).toBe(image);
+      expect(screen.queryByRole("img", { name: failedWords })).toBeNull();
+      // Hydrated: the picture hears the error event from now on.
+      fireEvent.error(image);
+      expect(image.hidden).toBe(true);
+      for (const step of undo.splice(0).reverse()) step();
     }
   });
 });

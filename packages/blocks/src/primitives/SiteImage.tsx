@@ -41,7 +41,23 @@ function showOnLoad(event: SyntheticEvent<HTMLImageElement>) {
   event.currentTarget.hidden = false;
 }
 
-/** The picture's description, or else what it should show; "" when it has neither. */
+/**
+ * In the builder, when React first draws or hydrates the picture, a file the
+ * browser has finished with and could not draw (`complete`, no width) is hidden,
+ * as `hideOnError` does. In markup drawn on the server, a file that failed before
+ * the page's scripts ran had its error event before React hydrated the picture,
+ * and React does not replay it. A file still loading, or a lazy one not yet asked
+ * for, is not `complete`; in Chromium, one that loaded has a width
+ * (docs/decisions.md, M2-T16).
+ */
+function hideIfAlreadyFailed(image: HTMLImageElement | null) {
+  if (image?.complete === true && image.naturalWidth === 0) image.hidden = true;
+}
+
+/**
+ * The picture's description or its note of what it should show, whichever
+ * `first` names, else the other; "" when it has neither.
+ */
 function describe(picture: Image, first: "alt" | "wanted"): string {
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const [preferred, other] =
@@ -85,8 +101,11 @@ function panel(words: string, quiet: boolean) {
  * shows a plain placeholder with what the picture should show, and an export shows
  * nothing at all: a published site never shows a grey box or a broken picture, and
  * the checks tell the owner before they download. In the builder, a file that fails
- * to load in the browser is hidden, keeping its shape, under a panel saying so,
- * until a file that loads is put in its place.
+ * to load in the browser is hidden under a panel saying so, until a file that
+ * loads is put in its place. The hidden file still takes its room, with the panel
+ * over it (primitives/styles.ts says how high the box is then); a block may set
+ * the box's width (the header's failed logo is 12rem wide, the header's cap,
+ * whatever its file).
  */
 export function SiteImage({
   picture,
@@ -140,7 +159,7 @@ export function SiteImage({
         height={source.height}
         loading={eager ? "eager" : "lazy"}
         decoding="async"
-        {...(builder ? { onError: hideOnError, onLoad: showOnLoad } : {})}
+        {...(builder ? { onError: hideOnError, onLoad: showOnLoad, ref: hideIfAlreadyFailed } : {})}
       />
       {builder ? (
         <span className="sb-image__fallback">{panel(failedWords(picture), quiet)}</span>

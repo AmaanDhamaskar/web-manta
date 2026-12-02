@@ -22,9 +22,16 @@ export const primitiveStyles = css`
 
   /* A picture whose file fails to load (builder markup only: SiteImage marks
      the file hidden). The file and the builder's panel share one cell: the
-     file unseen, holding the picture's shape, the panel over it, as high as
-     the file or as its words need, whichever is more. No block needs a rule
-     of its own for it.
+     file unseen, still taking its room, the panel over it, and the cell as
+     high as the taller of the two (unless the block holds the box to a
+     height, below). The unseen file can be taller than the picture's shape:
+     Chromium lays out the file's description inside a file it cannot draw
+     (280px wide, a 300-character description: 255.9px, and 186.7px without
+     it). No block needs a rule of its own for it, except for a picture drawn
+     behind other content, whose panel could not be read there: the block
+     draws SiteImage's failedFileNote elsewhere and shows it while the file
+     is hidden (the hero's two rules for its backdrop: the panel not drawn,
+     the note shown).
      - A column that can shrink: without it a failed file can make the column
        wider than the picture's box, and the panel is cut off at the box's
        edge; hero.spec.ts's "a very wide picture whose file fails keeps its
@@ -95,11 +102,12 @@ export const primitiveStyles = css`
      holding the box to a height has the note cut off where the scan sees it:
      with visible, hero.spec.ts's "a picture still to add whose box a block
      holds to a height …" fails. A block's one-class display: none on such a
-     picture loses to this two-class rule, so the picture stays drawn in the
-     builder (no block hides one today). The note for a failed file drawn
-     apart from its picture (SiteImage's failedFileNote) is drawn the same way:
-     without it in these two rules the hero's image-behind
-     "longest-file-fails" samples fail. */
+     picture loses to this two-class rule, as it does on a picture whose file
+     failed to the failed-file rule above (its display: grid), so either
+     stays drawn in the builder (no block hides one today). The note for a
+     failed file drawn apart from its picture (SiteImage's failedFileNote) is
+     drawn the same way: without it in these two rules the hero's
+     image-behind "longest-file-fails" samples fail. */
   .sb-image.sb-image--missing,
   .sb-image.sb-image--note {
     display: flex;
