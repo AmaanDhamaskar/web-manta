@@ -230,6 +230,11 @@ Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**
 Depends on: M2-T08
 Parallel: yes
 Read first: `packages/blocks/README.md`; the `hero` block as the pattern
+From M2-T10's first review (the browser scan, `apps/builder/e2e/block-scan.ts`; this task may edit `apps/builder/e2e/block-scan.spec.ts` for the first point only):
+- The scan reports a section that shows nothing only when its content holds words. Nothing fails today if that condition is removed, because no block is empty by design yet: `testimonials` before the owner adds any is the first. Add a test through `scanSample` that the empty testimonials sample passes, and that it fails when the condition is taken out.
+- A row that scrolls sideways inside its block is measured as one box, and a control in it is reached by scrolling. Two controls that overlap are still reported when one is partly hidden by the scroller: arrows laid over the edge of a scrolling row would be reported as overlapping a partly hidden card's link (the reviewer's reading of the code; not measured on a real block). If a block here wants such arrows, stop and report it with the measurement rather than changing the scan.
+- An element whose `overflow-y` scrolls counts as a sideways scroller too (its computed `overflow-x` is `auto`): a long unbroken word directly inside it is no longer reported. See the M2-T10 decisions entry.
+- `gallery.spec.ts` draws every sample of each block; watch its time as blocks are added (not measured beyond two blocks).
 Goal: Five content blocks, each with at least two layouts.
 Deliver: `features` (grid, list, alternating), `gallery` (grid, masonry), `testimonials` (cards, single quote; starts empty with an owner prompt; never ships sample quotes as real), `faq` (accordion with `<details>`, two-column; emits FAQ structured data), `pricing` (columns, table; one plan may be marked as recommended).
 Accept: for every block and layout, the same checks as M2-T01 through the shared test helper; each appears in `/dev/blocks`; screenshots at both widths in the report.
