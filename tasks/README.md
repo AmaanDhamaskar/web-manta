@@ -76,8 +76,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T09 The hero block (split from M2-T07) | done (five review rounds without approval; finished by M2-T11) | `1835a96` |
 | M2-T11 The comment on the hero's shrinking column (what M2-T09's fifth review left open) | done | `1835a96` |
 | M2-T12 The sample helpers' own entry point, and the gallery (split from M2-T10 before it started) | done | `6fbbb5c` |
-| M2-T13 The longest-words hook: its messages, its guard's small points, the README's length (split from M2-T10 before it started) | in progress | |
-| M2-T10 The browser scan: what it wrongly reports and what it costs (from M2-T07's first review; split in three before it started) | todo | |
+| M2-T13 The longest-words hook: its messages, its guard's small points, the README's length (split from M2-T10 before it started) | done | `bd6ae5f` |
+| M2-T10 The browser scan: what it wrongly reports and what it costs (from M2-T07's first review; split in three before it started) | in progress | |
 | M2-T08 Small points from M2-T01's reviews (split from M2-T07) | todo | |
 | M2-T02 Content blocks A | todo | |
 | M2-T03 Content blocks B | todo | |

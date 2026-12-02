@@ -14,6 +14,19 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-02 · M2-T13 approved in its fourth round; the hook advice made simpler, and a choice a rule names
+Decided by: orchestrator
+Choice: M2-T13 is committed (`bd6ae5f`) on its fourth reviewer's approval; my own `npm run verify` (122 files, 3,668 tests) and browser tests (310 passed, 8.2 minutes) passed first. Decisions I made for the person along the way (the implementer's entry below has the detail):
+- **The advice gives code in one case and words otherwise** (after round 2). The task asked for a suggestion that "cannot be pasted wrongly", and the first two versions generated code for each shape of field; each review found shapes whose code the guard refused (an optional field; a field failing in some sample kinds only). I had the generator cut down instead of extended: one advice per failing field, worked out over all four kinds; code only where one unconditional hook is right in all four; words naming the kinds otherwise. Round 3 built 34 shapes against it and found one fault, which was in the guard.
+- **Where a kind leaves out an optional group above the field, the words do not list the group's other fields**; they say what the added group must equal, and the guard's refusals name what is missing or differs. Words and refusals together must be enough; neither alone.
+- **A choice a rule names with `path` may be set to any of its options** (after round 3). The guard compared options by the length of their names, which means nothing for layout, so a rule naming a link-or-embed choice could not be met by any hook. A choice under a rule that does not name it still keeps its value.
+- **Round 3 was sent back with majors and missing tests only**, wording left for later (the M1 lesson about late rounds); round 4 approved with three minors.
+- **Where the minors went.** M2-T08 point 13: pictures' optional parts, a link change reported three times, five wordings in the advice, the other fields' advice dropped once a layout has a hook, the generator's own handling of a number a rule names, two comments missing an exception, the options named for a wrong choice. The task file's notes now tell block authors which rules no hook can meet.
+- **My mistakes.** My brief said the header has `longest` hooks; no real block has one, so the guard is exercised by test blocks only until M2-T02. And I should have limited the code generator before round 1: "cannot be pasted wrongly" was the kind of open-ended requirement that cost M2-T07 three rounds.
+- **The count toward stopping** is unchanged: one M2 task (M2-T09) has ended five rounds without approval.
+Why: the messages are what a block author reads when stuck, and the README now leaves the hook's shape to them; an advice that is sometimes refused is worse than plainer advice that is always true.
+Rules out / revisit when: generating code per shape again. Revisit when M2-T02 or M2-T03 writes the first real hook: if the words prove hard to follow there, improve the words with that block as the test.
+
 ## 2026-12-02 · The longest-words hook: messages to act on, a hook that throws, the guard's small slips, the README under a page
 Decided by: M2-T13
 Choice: What the guard is for does not change: it stops a block author from making a longest-words sample easier to lay out by accident, and is no defence against someone getting round it. Each tightening below names the ordinary mistake it catches; `packages/blocks/src/testing/longest-guard.test.ts` and `longest-check.test.ts` hold each hook. Run against the code before this task, the hooks for a setting, a misspelt key under a rule and a write to the kind passed the guard, and the others were refused with the words this entry replaces.
