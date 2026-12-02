@@ -14,6 +14,17 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-02 · M2-T12 approved in its second round; what counts as a false text in a review
+Decided by: orchestrator
+Choice: M2-T12 is committed (`6fbbb5c`) on its second reviewer's approval; my own `npm run verify` (120 files, 3,613 tests) and browser tests (309 passed, 8.7 minutes) passed first. Decisions I made for the person:
+- **What a reviewer grades as a false text.** My rule that "a text false about what the code does is a major" cost M2-T09 its last two rounds and M2-T12 its first (three sentences; no code fault). From M2-T12's second review on, the brief says: a text is false when a reader who relies on it would be wrong about what the code does, or would do the wrong thing; a summary whose detail the same document, the next sentence or the message's own context gives precisely is not false, and is reported as a minor if it could still mislead. Implementers are told to write fewer, narrower claims and to point at what shows each one true.
+- **"The browser scan has the same number of tests"** (M2-T12's second Accept item) is read as the scan's own specs listing exactly the tests they listed before (`blocks.spec.ts` 169, `header.spec.ts` 56, `hero.spec.ts` 7); the gallery's own spec grew from 6 to 10 for the 404s and the one-block view, so the suite is 309 tests.
+- **The gallery has no every-block view any more.** It shows one block, named in the address; comparing two blocks takes two tabs. Accepted: the every-block page is the slow one the task exists to replace (about 480 frames at fourteen blocks). The gallery's three tests of its own mechanics now run on the first block only; the scan still covers every block, brand and markup.
+- **Who may import the samples** is the implementer's entry below; I accepted it, including leaving `@builder/site-model/fixtures` as it is until M2-T05 replaces the stand-in registry (noted in M2-T05).
+- **Minors sent on.** M2-T13 point 6 (a not-found page for an unknown block in the gallery) and point 7 (four sentences to make clearer); M2-T05's note (the components entry carries fixtures; the site model's fixtures; a test helper that imports the samples); `openSample` not checking the response status stays with M2-T10.
+Why: a review that fails a task for a sentence should be failing it because someone would be misled, which is what the texts are for; the narrower rule keeps that and stops rounds being spent on summaries.
+Rules out / revisit when: grading a doc summary as major for leaving out what the next line says. Revisit if a reviewer reports a misleading text as a minor and it later misleads an implementer.
+
 ## 2026-12-01 · The samples get their own entry point; the sample page answers 404; the gallery shows one block
 Decided by: M2-T12
 Choice:
