@@ -1,8 +1,3 @@
-// A .tsx file only because the boundary rules let a React-free .ts test import
-// its package's devDependencies, and the font packages are dependencies (product
-// code names them; it never imports them). .tsx files in this package may import
-// any package but Next.js and Node's built-ins.
-//
 // The shipped fonts are checked against their packages: the `@font-face` rules
 // written here must be the ones each package's own stylesheet declares, every
 // file they name must be in the package, and nothing may come from another host.

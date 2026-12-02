@@ -125,9 +125,13 @@ const schemePattern = /^([A-Za-z]+):/u;
  *
  * Everything else is refused: other schemes (`javascript:`, `data:`, `vbscript:`,
  * `file:`, `ftp:`…), addresses with no scheme (`example.com`, `/menu`, `#top`),
- * protocol-relative ones (`//example.com`), and anything with whitespace, a
- * control character or an invisible character anywhere, leading ones included,
- * since browsers skip those and would read a scheme behind them. A web address's
+ * protocol-relative ones (`//example.com`), and anything with a control
+ * character or an invisible character anywhere, leading ones included, since
+ * browsers skip those and would read a scheme behind them. Whitespace is refused
+ * everywhere too, but for the plain spaces the phone rule allows inside a phone
+ * number, after its first digit or opening bracket and before its last digit
+ * (`tel:+44 113 496 0000`, not `tel:+ 44…`); a tab, a non-breaking space or a
+ * space at either end is refused there as well. A web address's
  * host is an allow-list (see `webAddressPattern`). An email address takes nothing
  * after it (`?subject=…`). A percent-encoded character is allowed only in a web
  * address's path, query or fragment; it is never decoded here, and a scheme cannot

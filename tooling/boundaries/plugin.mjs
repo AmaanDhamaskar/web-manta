@@ -40,7 +40,7 @@ import { fileURLToPath } from "node:url";
  * @template {readonly unknown[]} Options
  * @typedef {import("@typescript-eslint/utils").TSESLint.RuleModule<MessageIds, Options>} RuleModule
  */
-/** @typedef {{ dir: string, name: string, entries: string[], devDependencies: string[] }} Workspace */
+/** @typedef {{ dir: string, name: string, entries: string[], dependencies: string[], devDependencies: string[] }} Workspace */
 /**
  * @typedef {object} ModuleGroup
  * @property {string} label
@@ -78,7 +78,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 /** The builder app's `@/` alias (apps/builder/tsconfig.json "paths"). */
 const appAlias = { prefix: "@/", workspace: "apps/builder", target: "apps/builder/src/" };
 
-/** Test files: they may also import vitest and their package's devDependencies. */
+/** Test files: they may also import vitest and their package's dependencies and devDependencies. */
 const testFilePattern = /\.test\.[cm]?[jt]sx?$/u;
 
 /**
@@ -112,7 +112,7 @@ const asRecord = (value) =>
 /**
  * Every workspace in the repository, read from the manifests: its directory
  * relative to the repository root, its package name, the specifiers its
- * `exports` field makes public, and its devDependencies.
+ * `exports` field makes public, its dependencies and its devDependencies.
  *
  * @returns {Workspace[]}
  */
@@ -139,8 +139,9 @@ function readWorkspaces() {
           key === "." ? name : `${name}/${key.replace(/^\.\//u, "")}`,
         );
       }
+      const dependencies = Object.keys(asRecord(manifest.dependencies));
       const devDependencies = Object.keys(asRecord(manifest.devDependencies));
-      workspaces.push({ dir, name, entries, devDependencies });
+      workspaces.push({ dir, name, entries, dependencies, devDependencies });
     }
   }
   return workspaces;
@@ -331,11 +332,11 @@ const forbidSchema = {
  * can be switched off on its own.
  *
  * With `relaxForTests`, test files and shared test helpers may also import
- * vitest and anything in their own package's devDependencies, unless the module
- * is in a forbidden group whose `testAllowance` excludes the file. `provider-sdk`
- * is built without it, and `workspace-imports` is a separate rule, so neither is
- * relaxed by it; `workspace-imports` lets tests import, besides a row's
- * `mayImport`, the entry points it names in `testsMayImport`.
+ * vitest and anything in their own package's dependencies or devDependencies,
+ * unless the module is in a forbidden group whose `testAllowance` excludes the
+ * file. `provider-sdk` is built without it, and `workspace-imports` is a separate
+ * rule, so neither is relaxed by it; `workspace-imports` lets tests import,
+ * besides a row's `mayImport`, the entry points it names in `testsMayImport`.
  *
  * @param {Workspace[]} workspaces
  * @param {string} description
@@ -366,7 +367,13 @@ function forbiddenModulesRule(workspaces, description, { relaxForTests }) {
       /** @type {"test file" | "test helper" | null} */
       const testKind = relaxForTests ? testKindOf(context.filename, relativeFile) : null;
       const testAllowance =
-        testKind === null ? [] : ["vitest", ...(ownWorkspace?.devDependencies ?? [])];
+        testKind === null
+          ? []
+          : [
+              "vitest",
+              ...(ownWorkspace?.dependencies ?? []),
+              ...(ownWorkspace?.devDependencies ?? []),
+            ];
 
       const groups = options.forbid.map((group) => ({
         label: group.label,

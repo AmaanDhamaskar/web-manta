@@ -42,7 +42,8 @@ const codeIn = (dir) => `${dir}/**/*.${codeExtensions}`;
 //
 // Test files (*.test.ts, *.test.tsx) and shared test helpers (any file under a
 // workspace's src/testing/) may also import vitest and anything in their own
-// package's devDependencies. That relaxes mustNotImport and allowOnly only,
+// package's dependencies or devDependencies; a package in neither list stays
+// refused where it was. That relaxes mustNotImport and allowOnly only,
 // never the workspace rules or the provider rule, and never a module group
 // whose `testAllowance` narrows it (see `modules` below). The same files, and
 // no others, may import a row's `testsMayImport`.
@@ -146,7 +147,8 @@ const boundaryTable = [
     mayImport: ["@builder/site-model", "@builder/site-model/fixtures"],
     mustNotImport: [modules.react, modules.next, modules.nodeBuiltins],
     allowOnly: {
-      label: "@builder/site-model, zod and its own React-free files",
+      label:
+        "@builder/site-model, zod and its own React-free files; a test file also vitest, its package's dependencies and devDependencies and its own React files, a shared test helper the same but React and React files",
       pattern: moduleAndSubpaths(["zod"]),
     },
     forbidRelative: {
@@ -155,7 +157,7 @@ const boundaryTable = [
       pattern: String.raw`^packages/blocks/(?:.+\.[jt]sx|src/components\.ts)$`,
       module: "react",
     },
-    rule: "In packages/blocks/src, React and JSX belong only in .tsx files and components.ts; every other .ts file is React-free and imports only site-model and zod, so the block definitions load without React (docs/architecture.md, Dependency rules).",
+    rule: "In packages/blocks/src, React and JSX belong only in .tsx files and components.ts; every other .ts file but a test is React-free and imports only site-model and zod, so the block definitions load without React. A test file (*.test.ts) may also import vitest, the package's dependencies and devDependencies, React among them, and the package's own React files; a shared test helper (src/testing/) the same but React and those files (docs/architecture.md, Dependency rules).",
   },
   {
     scope: "blocks",

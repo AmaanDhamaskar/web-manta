@@ -13,7 +13,7 @@ import { makeBakerySite } from "@builder/site-model/fixtures";
 import { render, type RenderResult } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { BlockCatalogue, RenderableBlock } from "../contract/renderable";
+import type { BlockCatalogue, HeadingLevel, RenderableBlock } from "../contract/renderable";
 import type { RenderContext, RenderMode } from "../contract/types";
 import { blockRegistry } from "../definitions";
 import { SectionRenderer } from "../render/SectionRenderer";
@@ -60,10 +60,20 @@ export interface SampleOptions {
   mode?: RenderMode;
   registry?: BlockRegistry;
   context?: RenderContext;
+  /** The level the renderer gives the section's heading; 2 when left out, as the renderer does. */
+  headingLevel?: HeadingLevel;
 }
 
 /** The sample section inside a site root, where the block's placement puts it. */
-function sampleElement({ block, layout, props, mode, registry, context }: SampleOptions) {
+function sampleElement({
+  block,
+  layout,
+  props,
+  mode,
+  registry,
+  context,
+  headingLevel,
+}: SampleOptions) {
   const renderContext = context ?? testContext(mode === undefined ? {} : { mode });
   const placement = block.definition.placement;
   const sample: Section = {
@@ -78,6 +88,7 @@ function sampleElement({ block, layout, props, mode, registry, context }: Sample
       placement={placement}
       context={renderContext}
       catalogue={catalogueOf(block, registry)}
+      {...(headingLevel === undefined ? {} : { headingLevel })}
     />
   );
   return (

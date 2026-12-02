@@ -26,15 +26,15 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 - Content goes through `SiteLink`, `SiteImage` and `SiteRichText`, never a bare `<a>` or `<img>`.
 - Mark each field edited in place with `{...editable(context, path)}`; the primitives take `field`.
 - In an export, leave out what leads nowhere (`linkHref(…) === undefined`).
-- Headings follow `HeadingLevel` (`src/contract/renderable.tsx`); at `headingLevel` 1, load pictures `eager`.
+- Headings follow `HeadingLevel` (`src/contract/renderable.tsx`); at 1, load pictures `eager`.
 - Classes start with `sb-<type>` (shared: `sb-button`, `sb-visually-hidden`); ids come from `sectionId`; words visitors read come from fields.
 - HTML first: `<details>` for anything that opens and closes.
 - Builder markup renders in a client component; export markup anywhere.
 
 ## Styles
 
-- Only `--site-*` variables (`siteVariableNames`, `src/brand/brand-to-css.ts`) for colour, font, text size, space and corners; the stylesheet check refuses others.
-- Narrow screens first. Only `@media`, `@supports` and `@container` wrap rules: no nesting, `@font-face`, variables of your own or `url()`.
+- Colour (or `transparent`, `currentColor`), font: `--site-*` variables; text size, line height, space, corners: their own `--site-*` families, also in `calc()`, `min()`, `max()`, `clamp()` with plain numbers. Sizes, letter spacing: free.
+- Narrow screens first. Only `@media`, `@supports` and `@container` wrap rules: no nesting, `@font-face`, own variables, `url()`, unquoted escapes.
 - Logical directions: `padding-inline-start`, `inset-inline`, `text-align: start`.
 - Long words wrap: a flex or grid child holding text gets `min-width: 0`, a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control (the menu button) keeps its width (`flex-shrink: 0`), capped at the line (`max-width: 100%`), its words breaking (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks. A picture still to add or whose file fails grows with its words; a block may set only its width.
 - Words over a picture need a scrim whose contrast a test computes; the scan cannot (`hero/scrim.ts`).
@@ -42,4 +42,4 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 
 ## Checks
 
-`checkBlock`'s doc comment lists its checks. The browser scan (`apps/builder/e2e/blocks.spec.ts`, which says what it checks) lays out every block's samples. `npm run verify` and `npm run e2e` must pass.
+`checkBlock`'s doc comment lists its checks, `apps/builder/e2e/blocks.spec.ts` the browser scan's. `npm run verify` and `npm run e2e` must pass.

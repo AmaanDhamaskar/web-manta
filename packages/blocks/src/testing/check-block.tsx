@@ -9,11 +9,11 @@
 import { validateSection, type BlockRegistry } from "@builder/site-model";
 import { describe, expect, it } from "vitest";
 
-import type { RenderableBlock } from "../contract/renderable";
+import type { HeadingLevel, RenderableBlock } from "../contract/renderable";
 import { blockRegistry } from "../definitions";
 import { scanAccessibility } from "./accessibility";
 import { findStyleProblems } from "./css-check";
-import { renderSample, sampleMarkup, sampleSectionId } from "./render";
+import { renderSample, sampleMarkup, sampleSectionId, type SampleOptions } from "./render";
 import { longestSampleProblems } from "./longest-check";
 import { longestWordsKinds } from "./longest-words";
 import { longestSampleOf } from "./samples";
@@ -71,9 +71,9 @@ export async function scanSample(options: {
 /**
  * Renders a sample, for the builder and for an export, and expects the block
  * itself (not a placeholder, and not nothing) with no accessibility problems in
- * either.
+ * either. `checkBlock` calls it for every sample it renders.
  */
-async function expectRendersAccessibly(
+export async function expectRendersAccessibly(
   block: RenderableBlock,
   layout: string,
   props: unknown,
@@ -88,6 +88,91 @@ async function expectRendersAccessibly(
     expect(scan.present, `the section in ${mode} mode`).toBe(true);
     expect(scan.problems, `${mode} mode`).toEqual([]);
   }
+}
+
+/** The levels of a sample's headings (1 for an `h1`, … 6 for an `h6`), in the order of the markup. */
+export function sampleHeadingLevels(options: SampleOptions): number[] {
+  const { container, unmount } = renderSample(options);
+  try {
+    return [...container.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((heading) =>
+      Number(heading.tagName.slice(1)),
+    );
+  } finally {
+    unmount();
+  }
+}
+
+/**
+ * What is wrong with a section's headings at the level the renderer gave it, as
+ * sentences; empty when nothing is. At level 1 (the page's lead section) it has
+ * exactly one `h1`; at level 2 it has none; at either, no heading is more than one
+ * level below the one before it, the first counting from the level above the
+ * section's own (the page's `h1`, for a section at level 2).
+ */
+export function headingProblems(levels: readonly number[], given: HeadingLevel): string[] {
+  const problems: string[] = [];
+  const ones = levels.filter((level) => level === 1).length;
+  if (given === 1 && ones !== 1) {
+    problems.push(
+      `given heading level 1, it has ${ones} h1 headings: write exactly one, the block's own heading as an h1, or PageTitleHeading({ context }) if it has none (contract/renderable.tsx, HeadingLevel)`,
+    );
+  }
+  if (given === 2 && ones > 0) {
+    problems.push(
+      `given heading level 2, it has ${ones} h1 headings: only the page's lead section, given level 1, writes one; write the block's heading at headingLevel`,
+    );
+  }
+  let previous = given - 1;
+  for (const level of levels) {
+    if (level > previous + 1) {
+      problems.push(
+        `an h${level} follows ${previous === 0 ? "the top of the page" : `an h${previous}`}: a heading is at most one level below the one before it (contract/renderable.tsx, HeadingLevel)`,
+      );
+    }
+    previous = level;
+  }
+  return problems;
+}
+
+/**
+ * What is wrong with the headings of every sample of a layout, at the level the
+ * renderer gives, in the builder's markup and an export's: the starting content,
+ * the full sample, the layout's examples and its longest-words samples, each at
+ * level 1 and at level 2 for a block placed on a page, and at level 2 only for
+ * one placed in the shared header or footer, which the renderer never gives 1.
+ * Each sentence names the sample, the level and the markup. `checkBlock` expects
+ * none, for every layout.
+ */
+export function headingProblemsInEverySample(
+  block: RenderableBlock,
+  layout: string,
+  registry: BlockRegistry,
+): string[] {
+  const { definition, fixtures } = block;
+  const samples: [string, unknown][] = [
+    ["the starting content", definition.defaults(layout)],
+    ["the full sample", fixtures.full[layout]],
+    ...fixtures.examples
+      .filter((example) => example.layout === layout)
+      .map((example): [string, unknown] => [`example "${example.name}"`, example.props]),
+    ...longestWordsKinds.map((kind): [string, unknown] => [
+      `the longest-words sample (${kind.id})`,
+      longestSampleOf(block, layout, kind),
+    ]),
+  ];
+  const levels: HeadingLevel[] = definition.placement === "page" ? [1, 2] : [2];
+  return samples.flatMap(([name, props]) =>
+    levels.flatMap((headingLevel) =>
+      scannedModes.flatMap((mode) =>
+        headingProblems(
+          sampleHeadingLevels({ block, layout, props, mode, registry, headingLevel }),
+          headingLevel,
+        ).map(
+          (problem) => `${name}, at heading level ${headingLevel}, in ${mode} mode: ${problem}`,
+        ),
+      ),
+    ),
+  );
 }
 
 /** Expects a sample to pass `validateSection` against the registry, in the block's placement. */
@@ -107,8 +192,10 @@ function expectValid(
  * Every check of the block contract, for one block:
  * - it is in the registry (the same definition object) and its definition is frozen;
  * - every field of every layout has a label and help text;
- * - its stylesheet uses only `--site-*` variables for colour, font, space and
- *   corners, names only variables that exist, and styles only its own classes;
+ * - its stylesheet passes `findStyleProblems` (`css-check.ts`): only `--site-*`
+ *   variables for colour, font, text size, line height, space and corners, only
+ *   variables that exist, none of the spellings of a fetch measured in Chromium
+ *   158, and only its own classes;
  * - for every layout: the starting content renders with no accessibility problems,
  *   in the builder's markup and in an export's; the full sample has every optional
  *   field and an item in every list, passes `validateSection`, renders with no
@@ -123,7 +210,11 @@ function expectValid(
  *   passes `validateSection` (and is full, when its optional fields are present)
  *   and renders with no accessibility problems; a field the generated sample
  *   cannot fill validly is named, with what to add to the fixtures, and a hook
- *   the guard refuses (`longest-guard.ts`), or one that throws, fails it.
+ *   the guard refuses (`longest-guard.ts`), or one that throws, fails it;
+ * - for every layout, each of those samples (starting content, full sample, the
+ *   layout's examples, the longest-words samples) writes its headings at the level
+ *   the renderer gives (`headingProblemsInEverySample`): at level 1, for a block
+ *   placed on a page, exactly one `h1`; at level 2, no `h1`; no level skipped.
  *   The browser scan (apps/builder/e2e/blocks.spec.ts) lays the same samples out.
  */
 export function checkBlock(
@@ -146,7 +237,7 @@ export function checkBlock(
       }
     });
 
-    it("uses only --site-* variables for colour, font, space and corners, and only its own classes", () => {
+    it("uses only --site-* variables for colour, font, text size, line height, space and corners, and only its own classes", () => {
       expect(findStyleProblems(block.styles, { blockType: definition.type })).toEqual([]);
     });
 
@@ -181,6 +272,10 @@ export function checkBlock(
             await expectRendersAccessibly(block, layout.id, sample, registry);
           });
         }
+
+        it("writes its headings at the level the renderer gives, in every sample, for the builder and an export", () => {
+          expect(headingProblemsInEverySample(block, layout.id, registry)).toEqual([]);
+        });
 
         it("writes no data-node-id or data-field for an export", () => {
           const markup = sampleMarkup({
