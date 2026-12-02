@@ -15,12 +15,29 @@ import type { RenderContext } from "../contract/types";
 const scheme = /^[a-z][a-z0-9+.-]*:/iu;
 
 /**
- * An address the caller's page function gave, checked: an address with a scheme
- * must pass `isSafeLinkAddress` like any other (a function that returns
- * "javascript:…" gets no link); one without (a path, "#top") is the site's own.
+ * Whitespace of any kind or a control character. Chromium skips U+0000 to U+0020
+ * at the start of an address and deletes tabs and line breaks inside it, so
+ * " javascript:…" and "java\tscript:…" lead to a script. A page's slug holds
+ * neither: lowercase letters, digits and hyphens (docs/decisions.md, M2-T08).
+ */
+const spaceOrControl = /[\s\p{Cc}]/u;
+
+/**
+ * Two slashes at the start, forward or back: Chromium reads "//", "/\", "\\" and
+ * "\/" there as the start of another site's address.
+ */
+const otherSite = /^[/\\]{2}/u;
+
+/**
+ * An address the caller's page function gave, checked: one with whitespace or a
+ * control character anywhere, or two slashes at the start, gets no link; an
+ * address with a scheme must pass `isSafeLinkAddress` like any other (a function
+ * that returns "javascript:…" gets no link); one without (a path, "#top") is the
+ * site's own.
  */
 function ownAddress(address: unknown): string | undefined {
   if (typeof address !== "string" || address === "") return undefined;
+  if (spaceOrControl.test(address) || otherSite.test(address)) return undefined;
   if (scheme.test(address) && !isSafeLinkAddress(address)) return undefined;
   return address;
 }

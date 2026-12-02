@@ -87,11 +87,9 @@ describe("@builder/blocks", () => {
   });
 
   it("loads the definitions entry point without importing React or its JSX runtime", async () => {
-    const { exports, loaded } = await importFresh(() => import("./definitions"));
+    const { loaded } = await importFresh(() => import("./definitions"));
 
     expect(loaded).toEqual([]);
-    expect(exports.blockDefinitionsPlaceholder.name).toBe("@builder/blocks/definitions");
-    expect(exports.blockDefinitionsPlaceholder.uses).toEqual(["@builder/site-model"]);
   });
 
   it("sees every file of src/testing/ it wraps, the samples among them", async () => {
@@ -145,16 +143,10 @@ describe("@builder/blocks", () => {
     expect(exports.fontFaceCss).toBeTypeOf("function");
   });
 
-  it("loads React for the components entry point, and renders", async () => {
-    const { exports, loaded } = await importFresh(() => import("./components"));
-    const element = exports.BlockComponentsPlaceholder();
+  it("loads React for the components entry point", async () => {
+    const { loaded } = await importFresh(() => import("./components"));
 
     expect(loaded).toContain("react");
-    expect(element.type).toBe("span");
-    expect(element.props).toEqual({
-      "data-package": "@builder/blocks/components",
-      children: "@builder/blocks/components (uses @builder/blocks/definitions)",
-    });
   });
 
   it("pairs every registered block with its component when the components load, and collects their CSS", async () => {

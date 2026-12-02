@@ -1,31 +1,19 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 // Imported through the app's "@/" alias, so this test also proves Vitest resolves it.
 import HomePage from "@/app/page";
 
 describe("HomePage", () => {
-  it("shows one item for each package entry point", () => {
-    render(<HomePage />);
+  it("says what the builder is for, and that it is not ready yet, in the owner's words", () => {
+    const { container } = render(<HomePage />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Website Builder" })).toBeInTheDocument();
-
-    const items = screen.getAllByRole("listitem");
-    expect(items).toHaveLength(6);
-
-    const packages = Array.from(document.querySelectorAll("[data-package]"), (element) =>
-      element.getAttribute("data-package"),
+    expect(container).toHaveTextContent(
+      "Website BuilderThis is where you’ll describe your website, watch it take shape and make it yours. It isn’t ready yet.",
     );
-    expect(packages).toEqual([
-      "@builder/site-model",
-      "@builder/blocks/definitions",
-      "@builder/harness",
-      "@builder/checks",
-      "@builder/exporter",
-      "@builder/blocks/components",
-    ]);
-    expect(within(items[2]!).getByText(/^@builder\/harness/)).toHaveTextContent(
-      "@builder/harness (uses @builder/site-model, @builder/blocks/definitions)",
-    );
+    // M0's list of the workspace's packages is gone.
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(container.textContent).not.toContain("@builder/");
   });
 });

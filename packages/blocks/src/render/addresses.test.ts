@@ -83,6 +83,46 @@ describe("linkHref", () => {
     expect(linkHref({ kind: "elsewhere" } as unknown as LinkTarget, context)).toBeUndefined();
     expect(linkHref(null as unknown as LinkTarget, context)).toBeUndefined();
   });
+
+  it("refuses a page address with whitespace or a control character anywhere, which could hide a scheme", () => {
+    for (const address of [
+      " javascript:alert(1)",
+      "\tjavascript:alert(1)",
+      "\u0000javascript:alert(1)",
+      "\u001fjavascript:alert(1)",
+      "java\tscript:alert(1)",
+      "java\nscript:alert(1)",
+      "java\rscript:alert(1)",
+      "/\t/evil.example",
+      "/menu ",
+      "/me\u007fnu",
+      "\u00a0/menu",
+      "/menu\u3000",
+    ]) {
+      const odd = { ...context, pageAddress: () => address };
+      expect(linkHref(page("pg_menu"), odd), JSON.stringify(address)).toBeUndefined();
+      expect(linkHref(section("sec_cakesorder"), odd), JSON.stringify(address)).toBeUndefined();
+    }
+  });
+
+  it("refuses a page address that starts with two slashes, forward or back, which leads to another site", () => {
+    for (const address of [
+      "//evil.example",
+      "/\\evil.example",
+      "\\\\evil.example",
+      "\\/evil.example",
+    ]) {
+      const odd = { ...context, pageAddress: () => address };
+      expect(linkHref(page("pg_menu"), odd), address).toBeUndefined();
+      expect(linkHref(section("sec_cakesorder"), odd), address).toBeUndefined();
+    }
+    // One slash, a relative path or a place on the page is the site's own.
+    for (const address of ["/menu", "\\menu", "../menu/", "./", "#page-menu"]) {
+      const own = { ...context, pageAddress: () => address };
+      expect(linkHref(page("pg_menu"), own)).toBe(address);
+      expect(linkHref(section("sec_cakesorder"), own)).toBe(`${address}#sec_cakesorder`);
+    }
+  });
 });
 
 describe("isCurrentPage", () => {

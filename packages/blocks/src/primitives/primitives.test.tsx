@@ -1,6 +1,7 @@
 import { assetIdSchema, pageIdSchema, type Image, type Link } from "@builder/site-model";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { act } from "react";
+// Testing Library's `act`, not React's: with React's, these tests printed "The
+// current testing environment is not configured to support act(...)".
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -206,7 +207,7 @@ describe("SiteImage", () => {
   });
 });
 
-describe("SiteImage drawn on the server, then hydrated in the builder", () => {
+describe("SiteImage drawn on the server, then hydrated", () => {
   // jsdom loads no file, so each test sets the file's `complete` and
   // `naturalWidth` itself, before hydrating, to what Chromium reports for it
   // (docs/decisions.md, M2-T16): a file that failed, true and 0; one still
@@ -217,11 +218,16 @@ describe("SiteImage drawn on the server, then hydrated in the builder", () => {
     for (const step of undo.splice(0).reverse()) step();
   });
 
-  function hydrateWithFile(file: { complete: boolean; naturalWidth: number }) {
+  function hydrateWithFile(
+    file: { complete: boolean; naturalWidth: number },
+    mode: "builder" | "export" = "builder",
+  ) {
     const style = document.createElement("style");
     style.textContent = primitiveStyles;
     document.head.append(style);
-    const picture = <SiteImage picture={shopfront} context={testContext()} field={["picture"]} />;
+    const picture = (
+      <SiteImage picture={shopfront} context={testContext({ mode })} field={["picture"]} />
+    );
     const container = document.createElement("div");
     container.innerHTML = renderToString(picture);
     document.body.append(container);
@@ -272,6 +278,13 @@ describe("SiteImage drawn on the server, then hydrated in the builder", () => {
       expect(image.hidden).toBe(true);
       for (const step of undo.splice(0).reverse()) step();
     }
+  });
+
+  it("in export markup, hydrated, leaves a file that had already failed as it is: the check is the builder's", () => {
+    const { image, errors } = hydrateWithFile({ complete: true, naturalWidth: 0 }, "export");
+    expect(errors).toEqual([]);
+    expect(image.hidden).toBe(false);
+    expect(screen.getByRole("img", { name: "The green shop front" })).toBe(image);
   });
 });
 

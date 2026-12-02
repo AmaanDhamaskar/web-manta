@@ -8,10 +8,12 @@
 // - lists: lines starting with "- ", "* " or "+ " (bullets) or "1. " / "1) "
 //   (numbered, from the first number); an indented line after an item continues it;
 // - **bold** (or __bold__), *italic* (or _italic_, not inside a word);
-// - links, [words](address), whose address must pass `isSafeLinkAddress` once
-//   decoded: a web address, `mailto:` or `tel:`. Links to the site's own pages are
-//   made with a link field (by id, which the site's checks follow), never inside
-//   formatted text;
+// - links, [words](address) or [words](<address>), whose address must pass
+//   `isSafeLinkAddress` once decoded: a web address, `mailto:` or `tel:`. A
+//   plain address holds "(" and ")" only escaped or in pairs, as in CommonMark;
+//   neither form holds whitespace; words with nothing to see make no link.
+//   Links to the site's own pages are made with a link field (by id, which the
+//   site's checks follow), never inside formatted text;
 // - backslash escapes of punctuation (\*) and character references (&amp;, &#106;,
 //   &#x6A;), decoded as CommonMark decodes them, in text and in addresses alike.
 // Everything else is text, written as it is: there is no HTML in formatted text.
@@ -137,6 +139,61 @@ function findLabelEnd(text: string, open: number): number {
   return -1;
 }
 
+/**
+ * The address of a link after its `(`: between `<` and `>`, with no whitespace
+ * (CommonMark allows spaces there) and no unescaped `<` inside; or written
+ * plainly, without whitespace, holding a `(` or `)` only escaped or as a
+ * balanced pair, as CommonMark reads it. The raw address and the position after
+ * the link's `)`, or `undefined` when there is no address there, or it is empty.
+ */
+function readDestination(text: string, from: number): { raw: string; next: number } | undefined {
+  if (text[from] === "<") {
+    for (let index = from + 1; index < text.length; index += 1) {
+      const character = text[index] as string;
+      if (character === "\\" && punctuation.test(text[index + 1] ?? "")) index += 1;
+      else if (/\s/u.test(character) || character === "<") return undefined;
+      else if (character === ">") {
+        return index > from + 1 && text[index + 1] === ")"
+          ? { raw: text.slice(from + 1, index), next: index + 2 }
+          : undefined;
+      }
+    }
+    return undefined;
+  }
+  let depth = 0;
+  for (let index = from; index < text.length; index += 1) {
+    const character = text[index] as string;
+    if (character === "\\" && punctuation.test(text[index + 1] ?? "")) index += 1;
+    else if (/\s/u.test(character)) return undefined;
+    else if (character === "(") depth += 1;
+    else if (character === ")") {
+      if (depth === 0) {
+        return index > from ? { raw: text.slice(from, index), next: index + 1 } : undefined;
+      }
+      depth -= 1;
+    }
+  }
+  return undefined;
+}
+
+/** A character a person can see: not whitespace, a control character or an invisible one. */
+const visibleCharacter = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+
+/** The words of inline nodes as a person reads them, a line break as a space. */
+function textOf(nodes: readonly Inline[]): string {
+  return nodes
+    .map((node) =>
+      node.type === "text"
+        ? node.value
+        : node.type === "break"
+          ? " "
+          : "children" in node
+            ? textOf(node.children)
+            : "",
+    )
+    .join("");
+}
+
 const wordCharacter = /[\p{L}\p{N}]/u;
 
 /** One paragraph's or item's text, read into inline nodes. */
@@ -165,20 +222,17 @@ function parseInline(text: string, depth: number, inLink: boolean): Inline[] {
     }
     if (depth < maxDepth && !inLink && character === "[") {
       const end = findLabelEnd(text, index);
-      if (end > index + 1 && text[end + 1] === "(") {
-        const close = findCloser(text, ")", end + 2);
-        const destination = close === -1 ? "" : text.slice(end + 2, close);
-        if (close !== -1 && destination !== "" && !/\s/u.test(destination)) {
-          flush();
-          const href = decodeText(destination);
-          nodes.push({
-            type: "link",
-            ...(isSafeLinkAddress(href) ? { href } : {}),
-            children: parseInline(text.slice(index + 1, end), depth + 1, true),
-          });
-          index = close + 1;
-          continue;
-        }
+      const destination =
+        end > index + 1 && text[end + 1] === "(" ? readDestination(text, end + 2) : undefined;
+      const children = destination ? parseInline(text.slice(index + 1, end), depth + 1, true) : [];
+      // Words a person can see, or no link: a link must have a name. Without
+      // one, the brackets and the address are text like any other.
+      if (destination && visibleCharacter.test(textOf(children))) {
+        flush();
+        const href = decodeText(destination.raw);
+        nodes.push({ type: "link", ...(isSafeLinkAddress(href) ? { href } : {}), children });
+        index = destination.next;
+        continue;
       }
     }
     if (depth < maxDepth && (character === "*" || character === "_")) {
@@ -277,18 +331,6 @@ export function parseRichText(source: string): RichBlock[] {
 /** Every link written in formatted text, with its address when it may have one. */
 export function richTextLinks(source: string): { text: string; href?: string }[] {
   const links: { text: string; href?: string }[] = [];
-  const textOf = (nodes: readonly Inline[]): string =>
-    nodes
-      .map((node) =>
-        node.type === "text"
-          ? node.value
-          : node.type === "break"
-            ? " "
-            : "children" in node
-              ? textOf(node.children)
-              : "",
-      )
-      .join("");
   const visit = (nodes: readonly Inline[]) => {
     for (const node of nodes) {
       if (node.type === "link") {

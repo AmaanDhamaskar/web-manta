@@ -4,7 +4,7 @@ The sections a site is made of. `@builder/blocks/definitions` has no React (defi
 
 ## A block is six files in `src/blocks/<type>/`
 
-- `definition.ts`: each layout's schema, then `defineBlock(…)` with the fields of `BlockSpec`, among them `needs: { service, note }` for a service the block needs once downloaded and `structuredData(content, { site, page })` for search-engine data as plain JSON; no React. `defaults` gives each layout's starting content inline; a value layouts share is a `const` typed as the layout's content.
+- `definition.ts`: each layout's schema, then `defineBlock(…)` with the fields of `BlockSpec`, among them `needs: { service, note }` for a service the block needs once downloaded and `structuredData(content, { site, page })` for search-engine data, one JSON object; no React. `defaults` gives each layout's starting content inline; a value layouts share is a `const` typed as the layout's content.
 - `Component.tsx`: `export function <Name>Block({ layout, props, sectionId, context, headingLevel }: BlockComponentProps<typeof <type>Definition.layouts>)`, a plain function: no hooks, state, `document` or `window`. Call helpers as functions, not as JSX. `switch (layout)` narrows `props`.
 - `styles.ts`: ``export const <type>Styles = css`…` ``.
 - `fixtures.ts`: `BlockFixtures`, documented in `src/contract/types.ts`. Where a pattern or `.refine()` makes the generated longest words invalid, `checkBlock` names the field and what to add to `longest`, a hook that may only make the sample valid, never shorter than generated (a field it adds: than the sample with every optional field present).

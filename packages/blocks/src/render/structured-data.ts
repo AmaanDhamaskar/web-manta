@@ -27,12 +27,22 @@ function pageSections(page: Page): (() => Section)[] {
   }
 }
 
+/** Whether a value is a promise, or any other object with a `then` to call. */
+function isThenable(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
 /**
  * The structured data of every section on a page, the shared header and footer
  * included, in the order they appear: only sections that fit their block and
  * their place (checked with `validateSection` and the placement, as the renderer
- * checks them, so a section that is not shown says nothing) and are not hidden. A block's function that throws, or
- * returns something that is not plain JSON, adds nothing. Never throws.
+ * checks them, so a section that is not shown says nothing) and are not hidden.
+ * A block's function that throws, returns a promise, or returns something whose
+ * JSON is not one object, adds nothing. Never throws.
  */
 export function structuredDataFor(
   site: Site,
@@ -61,9 +71,14 @@ export function structuredDataFor(
         { layout: checked.value.layout, props: checked.value.props } as HookContent,
         { site, page },
       );
+      // A promise (an async hook) would be written as {}: the hook must answer at once.
+      if (isThenable(data)) continue;
       const json = data === undefined ? undefined : JSON.stringify(data);
-      if (json !== undefined && data !== null && typeof data === "object" && !Array.isArray(data)) {
-        found.push(JSON.parse(json) as StructuredData);
+      // What is written is the JSON, so the JSON is what must be one object (a
+      // `toJSON` may turn an object into an array or a string).
+      const written: unknown = json === undefined ? undefined : JSON.parse(json);
+      if (written !== null && typeof written === "object" && !Array.isArray(written)) {
+        found.push(written as StructuredData);
       }
     } catch {
       // A fault in one block's hook leaves that block's data out, nothing more.

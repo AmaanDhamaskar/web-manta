@@ -5,20 +5,9 @@
 // It must never import React, nor anything under src/testing/ (samples for tests
 // and the gallery are exported from samples.ts): entry-points.test.ts checks.
 
-import { siteModelPlaceholder } from "@builder/site-model";
-
 import { headerDefinition } from "./blocks/header/definition";
 import { heroDefinition } from "./blocks/hero/definition";
 import { createBlockRegistry } from "./registry";
-
-/**
- * Placeholder from the workspace scaffold (M0-T01), still read by the harness,
- * the checks, the exporter and the app's home page until they use the catalogue.
- */
-export const blockDefinitionsPlaceholder = {
-  name: "@builder/blocks/definitions",
-  uses: [siteModelPlaceholder.name],
-} as const;
 
 // ---------------------------------------------------------------------------
 // The blocks. Each block adds one line here, in the order the owner sees them.

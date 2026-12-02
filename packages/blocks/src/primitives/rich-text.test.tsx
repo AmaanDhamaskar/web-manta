@@ -75,6 +75,83 @@ describe("formatted text", () => {
     expect(richTextLinks("[c](&#106;avascript:alert(1))")).toEqual([{ text: "c" }]);
   });
 
+  it("makes no link of words with nothing to see: the brackets and the address are text", () => {
+    for (const label of [" ", "&nbsp;", "\u00a0", "\u200b", "\n", "  \t "]) {
+      const text = `[${label}](https://example.com)`;
+      const markup = html(text);
+      expect(markup, text).not.toContain("<a");
+      expect(markup, text).not.toContain("sb-link");
+      expect(markup, text).toContain("](https://example.com)</p>");
+      expect(richTextLinks(text), text).toEqual([]);
+    }
+    expect(html("See [ ](https://example.com).")).toBe(
+      '<div class="sb-rich-text"><p>See [ ](https://example.com).</p></div>',
+    );
+    render(<SiteRichText text="[ ](https://example.com)" context={testContext()} field={["b"]} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    // One letter is a name.
+    expect(richTextLinks("[ a ](https://example.com)")).toEqual([
+      { text: " a ", href: "https://example.com" },
+    ]);
+  });
+
+  it("reads brackets in a plain address only in pairs or escaped, as CommonMark does, never cutting it short", () => {
+    expect(richTextLinks("[x](https://example.com/a_(b))")).toEqual([
+      { text: "x", href: "https://example.com/a_(b)" },
+    ]);
+    expect(html("[x](https://example.com/a_(b)c) after")).toBe(
+      '<div class="sb-rich-text"><p><a class="sb-link" href="https://example.com/a_(b)c">x</a> after</p></div>',
+    );
+    expect(richTextLinks("[x](https://example.com/((a))) [y](https://example.com/a\\)b)")).toEqual([
+      { text: "x", href: "https://example.com/((a))" },
+      { text: "y", href: "https://example.com/a)b" },
+    ]);
+    // A bracket left open, whitespace, or an empty address: no link, all of it text.
+    for (const text of [
+      "[x](https://example.com/a_(b) after",
+      "[x](https://example.com/a\\ b)",
+      "[x](https://example.com/a b)",
+      "[x](https://example.com/a\tb)",
+      "[x](https://example.com/a\nb)",
+      "[x](https://example.com/a\u00a0b)",
+      "[x]()",
+    ]) {
+      expect(html(text), text).not.toContain("sb-link");
+      expect(richTextLinks(text), text).toEqual([]);
+    }
+    expect(html("[x](javascript:alert(1))")).toBe(
+      '<div class="sb-rich-text"><p><span class="sb-link--inert">x</span></p></div>',
+    );
+  });
+
+  it("reads an address between < and > that holds no whitespace", () => {
+    expect(html("[h](<https://example.com>)")).toBe(
+      '<div class="sb-rich-text"><p><a class="sb-link" href="https://example.com">h</a></p></div>',
+    );
+    expect(richTextLinks("[h](<https://example.com/a)b>)")).toEqual([
+      { text: "h", href: "https://example.com/a)b" },
+    ]);
+    // Whitespace inside is no address (CommonMark allows a space there): a phone
+    // number's spaces would otherwise reach the href, which a link field never writes.
+    expect(html("[h](<https://example.com/a b>)")).toBe(
+      '<div class="sb-rich-text"><p>[h](&lt;https://example.com/a b&gt;)</p></div>',
+    );
+    // No address there: empty, whitespace or a "<" inside, or no ")" after the ">".
+    for (const text of [
+      "[h](<>)",
+      "[x](<tel:+44 113 496 0000>)",
+      "[h](<https://example.com/a\tb>)",
+      "[h](<https://example.com/a\u00a0b>)",
+      "[h](<https://exa<mple.com>)",
+      "[h](<https://example.com/a\\\nb>)",
+      "[h](<https://example.com>x)",
+      "[h](<https://example.com>",
+    ]) {
+      expect(html(text), text).not.toContain("sb-link");
+      expect(richTextLinks(text), text).toEqual([]);
+    }
+  });
+
   it("writes markup in the text as text, and decodes escapes and references", () => {
     expect(html('<script>alert(1)</script> <b onclick="x">hi</b>')).toBe(
       '<div class="sb-rich-text"><p>&lt;script&gt;alert(1)&lt;/script&gt; &lt;b onclick=&quot;x&quot;&gt;hi&lt;/b&gt;</p></div>',
@@ -102,6 +179,8 @@ describe("formatted text", () => {
       "[".repeat(5000),
       "**".repeat(2500),
       "_a ".repeat(1666),
+      "[a](((".repeat(833),
+      "[a](<".repeat(1000),
     ]) {
       parseRichText(text);
     }

@@ -1,25 +1,11 @@
 // @builder/blocks/components: the blocks' React components and their CSS, the
 // renderers and the primitives. The preview, the checks and the exports import it.
 
-import { createElement, type ReactElement } from "react";
-
 import { headerBlock } from "./blocks/header";
 import { heroBlock } from "./blocks/hero";
 import { createCatalogue } from "./contract/renderable";
-import { blockDefinitionsPlaceholder, blockRegistry } from "./definitions";
+import { blockRegistry } from "./definitions";
 import { siteStylesheet } from "./render/stylesheet";
-
-/**
- * Placeholder from the workspace scaffold (M0-T01). It proves the React entry
- * point renders inside the app; the app's home page still shows it.
- */
-export function BlockComponentsPlaceholder(): ReactElement {
-  return createElement(
-    "span",
-    { "data-package": "@builder/blocks/components" },
-    `@builder/blocks/components (uses ${blockDefinitionsPlaceholder.name})`,
-  );
-}
 
 // ---------------------------------------------------------------------------
 // The blocks' components. Each block adds one line here, beside its line in

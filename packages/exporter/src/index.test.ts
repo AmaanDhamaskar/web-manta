@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import manifest from "../package.json";
-import { exporterPlaceholder } from "./index";
 
 const workspaceDependencies = (dependencies: Record<string, string>): string[] =>
   Object.keys(dependencies)
@@ -9,17 +8,11 @@ const workspaceDependencies = (dependencies: Record<string, string>): string[] =
     .sort();
 
 describe("@builder/exporter", () => {
-  it("names its own package", () => {
-    expect(exporterPlaceholder.name).toBe(manifest.name);
-    expect(exporterPlaceholder.name).toBe("@builder/exporter");
+  it("exports nothing yet: M6 adds the exports", async () => {
+    expect(Object.keys(await import("./index"))).toEqual([]);
   });
 
-  it("uses only the site model, blocks and checks, never the harness", () => {
-    expect(exporterPlaceholder.uses).toEqual([
-      "@builder/site-model",
-      "@builder/blocks/definitions",
-      "@builder/checks",
-    ]);
+  it("depends only on the site model, the blocks and the checks, never the harness", () => {
     expect(workspaceDependencies(manifest.dependencies)).toEqual([
       "@builder/blocks",
       "@builder/checks",
