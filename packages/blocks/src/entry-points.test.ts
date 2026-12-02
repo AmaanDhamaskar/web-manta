@@ -14,9 +14,9 @@
 //
 // The samples entry (src/samples.ts: what the gallery shows and the browser scan
 // checks) re-exports helpers that live in src/testing/, and is for tests and the
-// gallery only. The definitions entry is
-// what product code imports, so it must load no file of src/testing/: a helper
-// exported from it again fails here, whatever its name.
+// gallery only. The definitions entry is what product code imports, so it must
+// load no file of src/testing/: a helper exported from it again fails here,
+// whatever its name.
 import { describe, expect, it, vi } from "vitest";
 
 import manifest from "../package.json";

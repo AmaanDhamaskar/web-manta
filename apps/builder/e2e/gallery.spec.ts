@@ -98,6 +98,47 @@ test.describe("the block gallery", () => {
     expect((await request.get("/dev/blocks?block=header")).status()).toBe(200);
   });
 
+  test("says a block is not there, and names the blocks that are, at a desktop's and a phone's width", async ({
+    page,
+    pageProblems,
+  }, testInfo) => {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const response = await page.goto("/dev/blocks?block=carousel");
+      expect(response?.status()).toBe(404);
+      await expect(page.getByRole("heading", { level: 1, name: "Block not found" })).toBeVisible();
+      await expect(page.getByText('There is no block "carousel".')).toBeVisible();
+      const links = page
+        .getByRole("navigation", { name: "The blocks there are" })
+        .getByRole("link");
+      await expect(links).toHaveText(siteCatalogue.blocks.map((block) => block.definition.type));
+      expect(describeViolations(await scanAccessibility(page))).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await page.screenshot({
+        path: testInfo.outputPath(`gallery-block-not-found-${width}.png`),
+        fullPage: true,
+      });
+    }
+    // A link leads to that block's gallery.
+    await page.getByRole("link", { name: firstBlock.definition.type, exact: true }).click();
+    await framesReady(page);
+    await showsBlock(page, firstBlock);
+    // The browser reports the 404 of each not-found page itself as an error; those are expected.
+    const expected = pageProblems.filter((problem) =>
+      /^console error: Failed to load resource: the server responded with a status of 404/u.test(
+        problem,
+      ),
+    );
+    expect(expected).toHaveLength(2);
+    pageProblems.splice(
+      0,
+      pageProblems.length,
+      ...pageProblems.filter((p) => !expected.includes(p)),
+    );
+  });
+
   test("keeps the builder's styles out of the frames", async ({ page }) => {
     await page.goto("/dev/blocks");
     await framesReady(page);

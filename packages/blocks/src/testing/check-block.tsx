@@ -122,7 +122,8 @@ function expectValid(
  *   out), adjusted by the block's own `longest` in its fixtures if it has one,
  *   passes `validateSection` (and is full, when its optional fields are present)
  *   and renders with no accessibility problems; a field the generated sample
- *   cannot fill validly is named, with what to add to the fixtures.
+ *   cannot fill validly is named, with what to add to the fixtures, and a hook
+ *   the guard refuses (`longest-guard.ts`), or one that throws, fails it.
  *   The browser scan (apps/builder/e2e/blocks.spec.ts) lays the same samples out.
  */
 export function checkBlock(

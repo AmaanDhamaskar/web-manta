@@ -334,8 +334,8 @@ const forbidSchema = {
  * vitest and anything in their own package's devDependencies, unless the module
  * is in a forbidden group whose `testAllowance` excludes the file. `provider-sdk`
  * is built without it, and `workspace-imports` is a separate rule, so neither is
- * relaxed by it; `workspace-imports` lets tests import only the entry points a row
- * names in `testsMayImport`.
+ * relaxed by it; `workspace-imports` lets tests import, besides a row's
+ * `mayImport`, the entry points it names in `testsMayImport`.
  *
  * @param {Workspace[]} workspaces
  * @param {string} description

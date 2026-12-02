@@ -251,12 +251,12 @@ describe("a field the generated sample cannot fill from its kind and limits", ()
       expect(problems).toHaveLength(1);
       expect(problems[0]).toMatch(
         new RegExp(
-          `^Layout "only", longest-words sample "${kind.id}": field "phone" does not pass its schema: `,
+          `^Block "booking", layout "only", longest-words sample "${kind.id}": field "phone" does not pass its schema: `,
           "u",
         ),
       );
       expect(problems[0]).toContain(
-        "in its fixtures.ts, add `longest: { only: (generated) => ({ ...generated, phone: <a valid value, as long as the field allows> }) }`",
+        "in its fixtures.ts, add `longest: { only: (generated) => ({ ...generated, phone: <a valid value 20 long> }) }`, the same in all four kinds. The value must be 20 long, as long as generated. That length is the field's `.max()`:",
       );
     }
   });

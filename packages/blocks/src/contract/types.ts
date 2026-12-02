@@ -169,11 +169,34 @@ export interface BlockFixtures<Layouts extends readonly TypedLayout[]> {
   /**
    * Optional, by layout: the layout's longest-words samples adjusted, for a field
    * the generated sample cannot fill validly (a text field with a pattern, a rule
-   * written with `.refine()`). Given each generated sample and which one it is,
-   * return content that passes. The guard (`testing/longest-guard.ts`) enforces
-   * the rest: return `generated` unchanged for a kind that already passes; only a
-   * value that fails (or the fields under a failing rule) may change, and never to
-   * anything shorter, so a text no shorter and a list with no fewer items:
+   * written with `.refine()`); `checkBlock` names the field. Called for each kind
+   * (`LongestWordsKind`; "wide-bare" leaves every optional field out) with a copy
+   * of the generated sample; return content that passes. A guard
+   * (`testing/longest-guard.ts`) refuses an adjustment that makes the sample
+   * easier to lay out:
+   * - Only a value that fails its own schema or a rule that names it with `path`,
+   *   and the fields under a failing rule on a group, a list or the whole content,
+   *   may change. Everything else comes back exactly as generated: return
+   *   `generated` itself for a kind that already passes.
+   * - No text may end shorter and no list with fewer items than generated, and an
+   *   on/off, a number or a choice under a failing rule keeps its generated value
+   *   unless the rule names it. The failing value itself may not be removed. An
+   *   optional field under a failing rule may be, and `checkBlock` then finds the
+   *   sample not full, unless it was an optional part of a picture (its `assetId`
+   *   or `wanted`): that passes both.
+   * - Where the generated sample leaves out a field such a rule names, the field
+   *   may be added, and so may the optional group it is in (with that group's
+   *   other optional fields, or without them). What is added is held to the sample
+   *   with every optional field present, not the generated one: every text at
+   *   least as long, a list with all its items, each as long, a setting at the
+   *   same value, a link to a web address as the generator makes it.
+   * The guard counts a text's length as `.max()` does, not how wide its letters
+   * are, so build a text the hook rewrites from the generated text's own letters.
+   * Give a field with a pattern the `.max()` of the longest value its pattern
+   * matches.
+   * A refused hook, or one that throws, fails `checkBlock`, and the generated
+   * sample is used instead. A hook for a required phone field with a pattern, at
+   * the top of the layout and 20 long at most:
    * `(generated) => ({ ...generated, phone: "+44 113 496 0000 000" })`.
    */
   readonly longest?: {

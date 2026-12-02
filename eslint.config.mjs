@@ -209,7 +209,7 @@ const boundaryTable = [
     mayImport: productEntries,
     testsMayImport: testEntries,
     mustNotImport: [modules.playwright],
-    rule: "The app may import every package, through its public entry points; the block samples only in its tests and the block gallery's pages, src/app/dev/blocks/ (docs/architecture.md, Dependency rules). Playwright belongs to the browser tests: only playwright.config.ts and e2e/test.ts import it (docs/architecture.md, Testing strategy).",
+    rule: "The app may import every package, through its public entry points; the block samples only in its tests, the block gallery's pages (src/app/dev/blocks/) and the browser tests (e2e/, playwright.config.ts) (docs/architecture.md, Dependency rules). Playwright belongs to the browser tests: only playwright.config.ts and e2e/test.ts import it (docs/architecture.md, Testing strategy).",
   },
   {
     scope: "the block gallery's pages",

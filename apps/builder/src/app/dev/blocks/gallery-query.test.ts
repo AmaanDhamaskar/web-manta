@@ -1,7 +1,7 @@
 import { siteCatalogue } from "@builder/blocks/components";
 import { describe, expect, it } from "vitest";
 
-import { galleryBlock, galleryHref } from "./gallery-query";
+import { galleryBlock, galleryBlocks, galleryHref, resolveGalleryBlock } from "./gallery-query";
 
 describe("galleryBlock", () => {
   it("shows the block the address names, or the catalogue's first", () => {
@@ -16,6 +16,31 @@ describe("galleryBlock", () => {
     expect(galleryBlock({ block: "carousel" })).toBeUndefined();
     expect(galleryBlock({ block: "" })).toBeUndefined();
     expect(galleryBlock({ block: ["header", "hero"] })).toBeUndefined();
+  });
+});
+
+describe("resolveGalleryBlock", () => {
+  it("says why an address shows no block", () => {
+    expect(resolveGalleryBlock({ block: "carousel" })).toEqual({
+      ok: false,
+      reason: 'There is no block "carousel".',
+    });
+    expect(resolveGalleryBlock({ block: ["header", "hero"] })).toEqual({
+      ok: false,
+      reason: "The address names more than one block; name one.",
+    });
+    expect(resolveGalleryBlock({ block: "hero" })).toEqual({ ok: true, block: "hero" });
+  });
+});
+
+describe("galleryBlocks", () => {
+  it("lists the catalogue's blocks in order, each with its label", () => {
+    expect(galleryBlocks()).toEqual(
+      siteCatalogue.blocks.map(({ definition }) => ({
+        type: definition.type,
+        label: definition.label,
+      })),
+    );
   });
 });
 

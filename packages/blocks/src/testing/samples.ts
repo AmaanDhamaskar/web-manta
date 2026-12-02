@@ -38,8 +38,19 @@ export interface LongestSampleDetail {
   readonly adjusted?: unknown;
   /** What the hook did that it may not (`hookProblems`); empty when its output is used. */
   readonly refused: readonly string[];
-  /** The sample used: the hook's output, unless it was refused; otherwise the generated one. */
+  /** What the hook threw, as text, when it threw instead of returning. */
+  readonly thrown?: string;
+  /** The sample used: the hook's output, unless it was refused or threw; otherwise the generated one. */
   readonly sample: unknown;
+}
+
+/** What a hook threw, as text for its author. */
+function thrownText(error: unknown): string {
+  try {
+    return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  } catch {
+    return "a value that cannot be written as text";
+  }
 }
 
 /**
@@ -48,7 +59,9 @@ export interface LongestSampleDetail {
  * `longest` for that layout, if it has one. The hook is given a copy and is
  * checked against the generated sample (`hookProblems`): a refused hook's output
  * is not used, so the gallery and the browser scan never lay out a sample the
- * hook made easier, and `checkBlock` reports it.
+ * guard refused, and `checkBlock` reports it. A hook that throws is treated
+ * the same way: this sample is the generated one, and the block's other samples
+ * and every other block's are made as before.
  */
 export function longestSampleDetail(
   block: SampledBlock,
@@ -63,7 +76,12 @@ export function longestSampleDetail(
   const adjust = block.fixtures.longest?.[layoutId] as
     ((generated: unknown, kind: LongestWordsKind) => unknown) | undefined;
   if (!adjust) return { generated, refused: [], sample: generated };
-  const adjusted = adjust(structuredClone(generated), kind);
+  let adjusted: unknown;
+  try {
+    adjusted = adjust(structuredClone(generated), kind);
+  } catch (error) {
+    return { generated, refused: [], thrown: thrownText(error), sample: generated };
+  }
   const refused = hookProblems({
     schema: layout.schema,
     generated,

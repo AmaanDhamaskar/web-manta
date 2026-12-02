@@ -38,23 +38,29 @@ export const longestWordsLabels: Readonly<Record<LongestWordsVariant, string>> =
  * hide it; leaving every optional field out, at every depth, covers whatever a
  * later block's optional fields replace without knowing which they are. Wide
  * letters, since an unbroken word of them is what runs off a page.
+ *
+ * Each entry is frozen, as is the list: a block's `longest` hook is given the
+ * entry itself, and one that wrote to it would change the kind for every later
+ * sample of every block.
  */
 export const longestWordsKinds: readonly (LongestWordsKind & {
   readonly characters: LongestWordsVariant;
   readonly label: string;
 })[] = Object.freeze([
-  ...longestWordsVariants.map((variant) => ({
-    id: variant,
-    characters: variant,
-    optionalFields: true,
-    label: longestWordsLabels[variant],
-  })),
-  {
+  ...longestWordsVariants.map((variant) =>
+    Object.freeze({
+      id: variant,
+      characters: variant,
+      optionalFields: true,
+      label: longestWordsLabels[variant],
+    }),
+  ),
+  Object.freeze({
     id: "wide-bare",
     characters: "wide" as const,
     optionalFields: false,
     label: "Longest words, wide letters, optional fields left out",
-  },
+  }),
 ]);
 
 /**

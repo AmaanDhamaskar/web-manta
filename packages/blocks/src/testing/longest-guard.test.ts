@@ -1,7 +1,7 @@
 // The guard on a block's `longest` hook: it may make a generated sample valid,
 // never easier to lay out.
 
-import { createRegistry, field } from "@builder/site-model";
+import { choice, createRegistry, field, imageSchema, linkSchema } from "@builder/site-model";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 
@@ -10,12 +10,20 @@ import { headerDefinition } from "../blocks/header/definition";
 import { headerFixtures } from "../blocks/header/fixtures";
 import { defineBlock } from "../contract/define-block";
 import { blockRegistry } from "../definitions";
-import { longestSampleProblems } from "./longest-check";
+import { hookRule, longestSampleProblems, lowerMaxTip } from "./longest-check";
 import { longestText, longestWordsKinds, longestWordsSample } from "./longest-words";
 import { blockSamples, longestSampleDetail, longestSampleOf } from "./samples";
 
 type Hook = (generated: never, kind: { optionalFields: boolean }) => unknown;
 type Content = Record<string, unknown>;
+
+/** The message `checkBlock` gives for a refused hook: what it did, then the rule once. */
+const refusal = (block: string, layout: string, kind: string, ...did: string[]): string =>
+  `Block "${block}", layout "${layout}", longest-words sample "${kind}": the block's \`longest.${layout}\` ${did.join("; ")}. ${hookRule}`;
+
+/** How a refusal names a text added shorter than the sample with every optional field present. */
+const shorterThanReference = (path: string, length: number, there: number, max = true): string =>
+  `made "${path}" shorter than the generator makes it with every optional field present (this kind's generated sample leaves it out, so that is the length an added field is held to): ${length} long, there ${there}${max ? ", the field's `.max()`" : ""}`;
 
 /** The header with a `longest` hook on its simple layout. */
 const headerWith = (hook: Hook) => ({
@@ -41,7 +49,12 @@ describe("the guard on a block's longest hook, on the header (review round 2)", 
       name: "A",
     }))) {
       expect(problems, kind).toEqual([
-        `Layout "simple", longest-words sample "${kind}": the block's \`longest.simple\` changed "name", which the generated sample already filled validly. The hook may only make the generated sample valid: replace a value that fails its own schema or a rule (with a valid one no shorter than generated), or, where a rule on a group or list fails, change the fields under it without shortening a text or dropping a list item, and return everything else as generated (return \`generated\` unchanged for a kind that already passes). Its output is not used.`,
+        refusal(
+          "header",
+          "simple",
+          kind,
+          'changed "name", which the generated sample already filled validly',
+        ),
       ]);
     }
   });
@@ -228,9 +241,9 @@ describe("the guard on a group whose rule needs one of its optional fields", () 
     const toy = toyBlock(schema, start);
     const bare = longestWordsKinds.find((kind) => !kind.optionalFields);
     if (!bare) throw new Error("No bare kind");
-    expect(longestSampleProblems(toy.block, "only", bare, toy.registry).join("\n")).toContain(
-      "add `longest: { only:",
-    );
+    expect(longestSampleProblems(toy.block, "only", bare, toy.registry)).toEqual([
+      'Block "toy", layout "only", longest-words sample "wide-bare": field "box" does not pass its schema: Give a phone or an email. The sample is made from each field\'s kind and limits only, so a pattern or a rule needs the block\'s help: in its fixtures.ts, add a `longest.only` hook that changes the fields under "box" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with `path`, and a field it adds is held to the sample with every optional field present; return `generated` unchanged in "wide", "japanese" and "mixed", where the sample passes. The hook\'s second argument says which kind it is given: `kind.id` (`LongestWordsKind`).',
+    ]);
   });
 
   it("takes an honest hook that adds the phone as long as the field allows", () => {
@@ -246,7 +259,9 @@ describe("the guard on a group whose rule needs one of its optional fields", () 
       const value = generated as { box: Content };
       return Object.keys(value.box).length > 0 ? value : { box: { phone: "1" } };
     });
-    expect(problemsFor(toy).join("\n")).toContain('made "box.phone" shorter than generated');
+    expect(problemsFor(toy)).toEqual([
+      `${refusal("toy", "only", "wide-bare", shorterThanReference("box.phone", 1, 10))} ${lowerMaxTip}`,
+    ]);
   });
 });
 
@@ -278,7 +293,7 @@ describe("the guard on a value that fails, which may not get shorter (review rou
           longestSampleProblems(toy.block, "only", kind, toy.registry).join("\n"),
           `${price}, ${kind.id}`,
         ).toContain(
-          `Layout "only", longest-words sample "${kind.id}": the block's \`longest.only\` made "price" shorter than generated.`,
+          `${refusal("toy", "only", kind.id, `made "price" shorter than generated: ${price.length} long, generated 12, the field's \`.max()\``)} ${lowerMaxTip}`,
         );
       }
     }
@@ -438,12 +453,12 @@ describe("the guard on an optional field a rule names with path (review round 4)
   for (const email of ["hello@example.com", "1"]) {
     it(`refuses adding a short email ("${email}") under the rule, at the root and in a group`, () => {
       const root = toyBlock(rootSchema, { email: "a" }, rootHook(email));
-      expect(longestSampleProblems(root.block, "only", bare, root.registry).join("\n")).toContain(
-        `Layout "only", longest-words sample "wide-bare": the block's \`longest.only\` made "email" shorter than generated.`,
+      expect(longestSampleProblems(root.block, "only", bare, root.registry)).toContain(
+        `${refusal("toy", "only", "wide-bare", shorterThanReference("email", email.length, 40))} ${lowerMaxTip}`,
       );
       const group = toyBlock(groupSchema, { box: { email: "a" } }, groupHook(email));
-      expect(longestSampleProblems(group.block, "only", bare, group.registry).join("\n")).toContain(
-        `Layout "only", longest-words sample "wide-bare": the block's \`longest.only\` made "box.email" shorter than generated.`,
+      expect(longestSampleProblems(group.block, "only", bare, group.registry)).toContain(
+        `${refusal("toy", "only", "wide-bare", shorterThanReference("box.email", email.length, 40))} ${lowerMaxTip}`,
       );
     });
   }
@@ -456,33 +471,90 @@ describe("the guard on an optional field a rule names with path (review round 4)
   });
 
   // A rule that names a field inside an optional group the bare kind leaves out.
+  // The group has a required sibling of the named field, and the layout another
+  // optional field the rule has nothing to do with (M2-T07's fifth review).
   const nestedSchema = z
     .strictObject({
       title: field(z.string().min(1).max(10), { label: "Title", help: "The title." }),
       extra: field(
         z.strictObject({
           note: field(z.string().min(1).max(10), { label: "Note", help: "A note." }),
+          label: field(z.string().min(1).max(12), { label: "Label", help: "A label." }),
         }),
-        { label: "Extra", help: "More.", start: { note: "A note" } },
+        { label: "Extra", help: "More.", start: { note: "A note", label: "A label" } },
       ).exactOptional(),
+      other: field(z.string().max(8), {
+        label: "Other",
+        help: "Other.",
+        start: "",
+      }).exactOptional(),
     })
     .refine((value) => value.extra !== undefined, {
       message: "Add a note.",
       path: ["extra", "note"],
     });
-  const nestedHook = (note: string) => (generated: never) => {
-    const value = generated as Content;
-    return value.extra === undefined ? { ...value, extra: { note } } : value;
+  const nestedStart = { title: "T", extra: { note: "N", label: "L" }, other: "O" };
+  const nestedHook =
+    (extra: Content, more: Content = {}) =>
+    (generated: never) => {
+      const value = generated as Content;
+      return value.extra === undefined ? { ...value, extra, ...more } : value;
+    };
+  // The sample with every optional field present gives the group a 12-letter label
+  // starting at another letter: the same length in other letters must pass.
+  const reference = longestWordsSample(nestedSchema, "wide", { optionalFields: true }) as {
+    extra: { note: string; label: string };
+    other: string;
   };
+  const sameLength = "M".repeat(12);
 
-  it("takes adding the optional group the named field is in, as long as generated, and refuses a shorter one", () => {
-    const start = { title: "T", extra: { note: "N" } };
-    expect(problemsFor(toyBlock(nestedSchema, start, nestedHook(longestText(10, "wide"))))).toEqual(
-      [],
+  it("takes adding the optional group the named field is in, its required sibling as long in other letters", () => {
+    expect(reference.extra.label).not.toBe(sameLength);
+    expect(
+      problemsFor(
+        toyBlock(
+          nestedSchema,
+          nestedStart,
+          nestedHook({ note: longestText(10, "wide"), label: sameLength }),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses the group with its named field or its required sibling shorter, saying what it is held to", () => {
+    const shortNote = toyBlock(
+      nestedSchema,
+      nestedStart,
+      nestedHook({ note: "N", label: sameLength }),
     );
-    const short = toyBlock(nestedSchema, start, nestedHook("N"));
-    expect(longestSampleProblems(short.block, "only", bare, short.registry).join("\n")).toContain(
-      'made "extra.note" shorter than generated',
+    expect(longestSampleProblems(shortNote.block, "only", bare, shortNote.registry)).toContain(
+      `${refusal("toy", "only", "wide-bare", shorterThanReference("extra.note", 1, 10))} ${lowerMaxTip}`,
+    );
+    const shortLabel = toyBlock(
+      nestedSchema,
+      nestedStart,
+      nestedHook({ note: longestText(10, "wide"), label: "L" }),
+    );
+    expect(longestSampleProblems(shortLabel.block, "only", bare, shortLabel.registry)).toContain(
+      `${refusal("toy", "only", "wide-bare", shorterThanReference("extra.label", 1, 12))} ${lowerMaxTip}`,
+    );
+  });
+
+  it("says a group added without one of its required fields was added without it", () => {
+    const toy = toyBlock(nestedSchema, nestedStart, nestedHook({ note: longestText(10, "wide") }));
+    expect(longestSampleDetail(toy.block, "only", bare).refused).toEqual([
+      'added "extra" without its required field "extra.label"',
+    ]);
+  });
+
+  it("refuses adding an optional field the rule does not name alongside, even at full length", () => {
+    const toy = toyBlock(
+      nestedSchema,
+      nestedStart,
+      nestedHook({ note: longestText(10, "wide"), label: sameLength }, { other: reference.other }),
+    );
+    expect(longestSampleProblems(toy.block, "only", bare, toy.registry)).toContain(
+      refusal("toy", "only", "wide-bare", 'added the optional field "other"'),
     );
   });
 });
@@ -520,5 +592,318 @@ describe("the guard on the items of a list whose rule fails (review round 4)", (
           };
     });
     expect(problemsFor(toy)).toEqual([]);
+  });
+});
+
+describe("the guard on a setting under a failing rule (M2-T07's third review)", () => {
+  // A note with an M shows only when it is switched off, small or in at most two
+  // places: the generated wide letters (on, large, eight) break it. An honest
+  // hook rewrites the note; a careless one switches the note off, makes it small
+  // or shows it less, each of which hides the note it should lay out.
+  const settings = {
+    note: field(z.string().min(1).max(10), { label: "Note", help: "A note." }),
+    shown: field(z.boolean(), { label: "Show the note", help: "Whether the note shows." }),
+    size: choice(
+      [
+        ["small", "Small"],
+        ["large", "Large"],
+      ],
+      { label: "Size", help: "How big the note is." },
+    ),
+    places: field(z.int().min(1).max(8), { label: "Places", help: "Where it shows." }),
+  };
+  type Settings = { note: string; shown: boolean; size: string; places: number };
+  const allowed = (value: Settings) =>
+    !value.note.includes("M") || !value.shown || value.size === "small" || value.places <= 2;
+  const schema = z
+    .strictObject(settings)
+    .refine(allowed, { message: "No M in a note that shows." });
+  const start = { note: "Hello", shown: true, size: "large", places: 1 };
+  const fixing = (change: (value: Settings) => Settings) => (generated: never) => {
+    const value = generated as Settings;
+    return allowed(value) ? value : change(value);
+  };
+
+  it("takes an honest hook that rewrites the note in the generated letters", () => {
+    const toy = toyBlock(
+      schema,
+      start,
+      fixing((value) => ({ ...value, note: value.note.replaceAll("M", "W") })),
+    );
+    expect(problemsFor(toy)).toEqual([]);
+  });
+
+  it("refuses a hook that switches the note off, makes it small or shows it in fewer places", () => {
+    const changes: [string, string, (value: Settings) => Settings][] = [
+      ["shown", "true", (value) => ({ ...value, shown: false })],
+      ["size", '"large"', (value) => ({ ...value, size: "small" })],
+      ["places", "8", (value) => ({ ...value, places: 1 })],
+    ];
+    for (const [path, generatedValue, change] of changes) {
+      const toy = toyBlock(schema, start, fixing(change));
+      const wide = longestWordsKinds[0];
+      if (!wide) throw new Error("No kind");
+      expect(longestSampleProblems(toy.block, "only", wide, toy.registry), path).toEqual([
+        refusal(
+          "toy",
+          "only",
+          "wide",
+          `changed "${path}" under a failing rule: an on/off, a number or a choice keeps the value it was generated with (${generatedValue}) unless the rule names it with \`path\``,
+        ),
+      ]);
+      expect(longestSampleOf(toy.block, "only", wide), path).toEqual(
+        longestWordsSample(schema, "wide"),
+      );
+    }
+  });
+
+  it("lets a setting change when the rule names it with path", () => {
+    const named = z.strictObject(settings).refine(allowed, {
+      message: "No M in a note that shows.",
+      path: ["shown"],
+    });
+    const toy = toyBlock(
+      named,
+      start,
+      fixing((value) => ({ ...value, shown: false })),
+    );
+    expect(problemsFor(toy)).toEqual([]);
+  });
+});
+
+describe("the guard on a key the layout does not have (M2-T07's third review)", () => {
+  it("says a misspelt key is not a field, rather than an optional field added", () => {
+    for (const { kind, problems } of problemsOf((generated) => ({
+      ...(generated as Content),
+      nmae: "Kirkstall Crumb",
+    }))) {
+      expect(problems, kind).toContain(
+        refusal("header", "simple", kind, 'added "nmae", which is not a field of this layout'),
+      );
+    }
+  });
+
+  it("refuses a misspelt key added under a failing rule, which the guard used to let through", () => {
+    const box = z
+      .strictObject({
+        phone: field(z.string().max(10), {
+          label: "Phone",
+          help: "A phone.",
+          start: "",
+        }).exactOptional(),
+        email: field(z.string().max(20), {
+          label: "Email",
+          help: "An email.",
+          start: "",
+        }).exactOptional(),
+      })
+      .refine((value) => value.phone !== undefined || value.email !== undefined, {
+        message: "Give a phone or an email.",
+      });
+    const schema = z.strictObject({
+      box: field(box, { label: "Contact", help: "How to reach you." }),
+    });
+    const toy = toyBlock(schema, { box: { phone: "0113" } }, (generated) => {
+      const value = generated as { box: Content };
+      return Object.keys(value.box).length > 0
+        ? value
+        : { box: { emial: longestText(20, "wide") } };
+    });
+    const bare = longestWordsKinds.find((kind) => !kind.optionalFields);
+    if (!bare) throw new Error("No bare kind");
+    const detail = longestSampleDetail(toy.block, "only", bare);
+    expect(detail.refused).toEqual(['added "box.emial", which is not a field of this layout']);
+    expect(detail.sample).toEqual(detail.generated);
+  });
+});
+
+describe("the kind a hook is given (M2-T07's third review)", () => {
+  it("is frozen, so a hook that writes to it throws instead of changing the kind for every later sample", () => {
+    for (const kind of longestWordsKinds) expect(Object.isFrozen(kind), kind.id).toBe(true);
+    // `Hook` here types the kind as writable; `BlockFixtures.longest` types it readonly.
+    const header = headerWith((generated, kind) => {
+      kind.optionalFields = false;
+      return generated;
+    });
+    const wide = longestWordsKinds[0];
+    if (!wide) throw new Error("No kind");
+    const detail = longestSampleDetail(header, "simple", wide);
+    expect(detail.thrown).toMatch(/^TypeError: /u);
+    expect(wide.optionalFields).toBe(true);
+    expect(detail.sample).toEqual(detail.generated);
+  });
+});
+
+describe("a refused hook's message (M2-T07's third review)", () => {
+  it("lists every path the hook changed and states the rule once", () => {
+    // A hook that ignores the kind: the bakery's own header, in every kind.
+    const fixed = headerFixtures.examples[0]?.props;
+    if (!fixed) throw new Error("No example");
+    for (const { kind, problems } of problemsOf(() => fixed)) {
+      const refused = problems.filter((problem) => problem.includes("`longest.simple`"));
+      expect(refused, kind).toHaveLength(1);
+      const [message = ""] = refused;
+      expect(message.split(hookRule)).toHaveLength(2);
+      expect(message.endsWith(hookRule), kind).toBe(true);
+      expect(message.split("; ").length, kind).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe("a link the hook adds where a rule names it (M2-T07's fifth review)", () => {
+  const schema = z
+    .strictObject({
+      title: field(z.string().min(1).max(10), { label: "Title", help: "The title." }),
+      action: field(linkSchema, {
+        label: "Button",
+        help: "A button.",
+        start: { label: "Visit", to: { kind: "url", href: "https://example.com" } },
+      }).exactOptional(),
+    })
+    .refine((value) => value.action !== undefined, { message: "Add a button.", path: ["action"] });
+  const start = {
+    title: "T",
+    action: { label: "Visit", to: { kind: "url", href: "https://example.com" } },
+  };
+  const adding = (to: unknown) => (generated: never) => {
+    const value = generated as Content;
+    return value.action === undefined
+      ? { ...value, action: { label: longestText(80, "wide"), to } }
+      : value;
+  };
+  const bare = longestWordsKinds.find((kind) => !kind.optionalFields);
+  if (!bare) throw new Error("No bare kind");
+
+  it("takes a button to a web address", () => {
+    expect(
+      problemsFor(toyBlock(schema, start, adding({ kind: "url", href: "https://example.com" }))),
+    ).toEqual([]);
+  });
+
+  it("refuses a shorter web address, giving the lengths without naming a .max() it does not reach", () => {
+    const toy = toyBlock(schema, start, adding({ kind: "url", href: "https://e.co" }));
+    expect(longestSampleDetail(toy.block, "only", bare).refused).toEqual([
+      shorterThanReference("action.to.href", 12, 19, false),
+    ]);
+  });
+
+  it("does not tell an author to lower a .max() for a web address made shorter", () => {
+    const toy = toyBlock(schema, start, adding({ kind: "url", href: "https://e.co" }));
+    const [problem = ""] = longestSampleProblems(toy.block, "only", bare, toy.registry);
+    expect(problem).toContain(shorterThanReference("action.to.href", 12, 19, false));
+    expect(problem).not.toContain(lowerMaxTip);
+  });
+
+  it("refuses a button to a page or an email address, and says so", () => {
+    for (const to of [
+      { kind: "page", pageId: "pg_menu" },
+      { kind: "email", address: "hello@example.com" },
+    ]) {
+      const toy = toyBlock(schema, start, adding(to));
+      expect(longestSampleDetail(toy.block, "only", bare).refused, to.kind).toEqual([
+        'made the link "action" lead somewhere other than a web address: the generated link leads to one, and so must a link the hook changes or adds',
+      ]);
+    }
+  });
+});
+
+describe("an optional field removed under a failing rule (left open by M2-T13)", () => {
+  // A note beside a logo has no M: the wide letters break it, and a careless hook
+  // drops the logo. The guard lets that through; the fullness check does not.
+  const schema = z
+    .strictObject({
+      note: field(z.string().min(1).max(10), { label: "Note", help: "A note." }),
+      logo: field(z.string().max(10), {
+        label: "Logo",
+        help: "A logo.",
+        start: "",
+      }).exactOptional(),
+    })
+    .refine((value) => value.logo === undefined || !value.note.includes("M"), {
+      message: "No M in a note beside a logo.",
+    });
+
+  it("passes the guard, and fails checkBlock as not full", () => {
+    const toy = toyBlock(schema, { note: "Hello" }, (generated) => {
+      const { logo: _dropped, ...rest } = generated as Content;
+      return rest;
+    });
+    const wide = longestWordsKinds[0];
+    if (!wide) throw new Error("No kind");
+    expect(longestSampleDetail(toy.block, "only", wide).refused).toEqual([]);
+    expect(longestSampleProblems(toy.block, "only", wide, toy.registry)).toEqual([
+      expect.stringMatching(
+        /^Block "toy", layout "only", longest-words sample "wide": .*logo.* is left out\.$/u,
+      ),
+    ]);
+  });
+});
+
+describe("a setting in a group the hook adds (M2-T13 review)", () => {
+  const schema = z
+    .strictObject({
+      extra: field(
+        z.strictObject({
+          note: field(z.string().min(1).max(10), { label: "Note", help: "A note." }),
+          size: choice(
+            [
+              ["small", "Small"],
+              ["large", "Large"],
+            ],
+            { label: "Size", help: "How big." },
+          ),
+        }),
+        { label: "Extra", help: "More.", start: { note: "n", size: "small" } },
+      ).exactOptional(),
+    })
+    .refine((value) => value.extra !== undefined, {
+      message: "Add a note.",
+      path: ["extra", "note"],
+    });
+
+  it("says the value the sample with every optional field present gives it", () => {
+    const toy = toyBlock(schema, { extra: { note: "n", size: "small" } }, (generated) => {
+      const value = generated as Content;
+      return value.extra === undefined
+        ? { extra: { note: longestText(10, "wide"), size: "small" } }
+        : value;
+    });
+    const bare = longestWordsKinds.find((kind) => !kind.optionalFields);
+    if (!bare) throw new Error("No bare kind");
+    expect(longestSampleDetail(toy.block, "only", bare).refused).toEqual([
+      'changed "extra.size" under a failing rule: an on/off, a number or a choice keeps the value the generator gives it with every optional field present ("large") unless the rule names it with `path`',
+    ]);
+  });
+});
+
+describe("a picture's optional part removed under a failing rule (left open by M2-T13)", () => {
+  // A card's title may have no M: the wide letters break it. A careless hook also
+  // drops the picture's file. Neither the guard nor the fullness check looks at it.
+  const card = z
+    .strictObject({
+      title: field(z.string().min(1).max(10), { label: "Title", help: "The title." }),
+      picture: field(imageSchema, { label: "Picture", help: "The picture." }),
+    })
+    .refine((value) => !value.title.includes("M"), { message: "No M in a card's title." });
+  const schema = z.strictObject({ card: field(card, { label: "Card", help: "A card." }) });
+
+  it("passes the guard and checkBlock's checks", () => {
+    const toy = toyBlock(
+      schema,
+      { card: { title: "T", picture: { alt: "", wanted: "x" } } },
+      (generated) => {
+        const value = generated as { card: { title: string; picture: Content } };
+        if (!value.card.title.includes("M")) return value;
+        const { assetId: _dropped, ...picture } = value.card.picture;
+        return { card: { title: value.card.title.replaceAll("M", "W"), picture } };
+      },
+    );
+    for (const kind of longestWordsKinds) {
+      expect(longestSampleProblems(toy.block, "only", kind, toy.registry), kind.id).toEqual([]);
+    }
+    // In wide letters the rule fails, and the sample laid out has no picture file.
+    const wide = longestWordsKinds[0];
+    if (!wide) throw new Error("No kind");
+    expect(longestSampleOf(toy.block, "only", wide)).not.toHaveProperty("card.picture.assetId");
   });
 });
