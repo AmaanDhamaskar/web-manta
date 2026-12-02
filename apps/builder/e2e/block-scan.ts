@@ -82,8 +82,22 @@ export async function openSample(page: Page, address: SampleAddress): Promise<Fr
   const element = await page.waitForSelector('iframe[data-sample-frame][data-ready="true"]');
   const frame = await element.contentFrame();
   if (!frame) throw new Error("The sample has no frame");
+  await whenPicturesSettle(frame);
   await settle(page, frame);
   return frame;
+}
+
+/**
+ * Waits for every picture in the frame to have loaded or failed, asking any
+ * that waits to come into view (`loading="lazy"`) to load now, so a sample
+ * whose file fails ("longest-file-fails") is measured with the failure handled:
+ * the builder's panel shown, not a picture still loading.
+ */
+export async function whenPicturesSettle(frame: Frame): Promise<void> {
+  await frame.evaluate(() => {
+    for (const image of document.images) image.loading = "eager";
+  });
+  await frame.waitForFunction(() => [...document.images].every((image) => image.complete));
 }
 
 /** Sets the screen's width and waits for the sample to be laid out at it. */

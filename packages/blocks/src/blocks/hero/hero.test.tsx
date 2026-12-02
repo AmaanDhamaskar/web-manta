@@ -142,7 +142,8 @@ describe("the hero", () => {
       );
       expect(fields).toEqual(
         layout === "image-behind"
-          ? [["picture"], ["heading"], ["text"], ["action"], ["secondAction"]]
+          ? // The picture behind the words, then its note for a file that fails.
+            [["picture"], ["heading"], ["text"], ["action"], ["secondAction"], ["picture"]]
           : [["heading"], ["text"], ["action"], ["secondAction"], ["picture"]],
       );
       unmount();
@@ -247,7 +248,6 @@ describe("the hero", () => {
         entry.selectors.includes(".sb-hero__picture .sb-image__file"),
       );
       expect(rules.map((rule) => `${rule.property}: ${rule.value}`)).toEqual([
-        "grid-area: 1 / 1",
         "max-height: 24rem",
         "object-fit: cover",
         "max-height: 36rem",
@@ -407,16 +407,41 @@ describe("the hero", () => {
       expect(goneMarkup).not.toContain("<img");
     });
 
-    it("hide a failed file's own words under the hero's words", () => {
+    it("in the builder, say below the buttons when the file behind them fails, never under the words", () => {
+      const { container } = renderSample({ block: heroBlock, layout: "image-behind", props: full });
+      const inner = container.querySelector(".sb-hero__inner");
+      const note = inner?.lastElementChild;
+      expect(note?.className).toBe(
+        "sb-image sb-hero__picture sb-hero__picture--to-add sb-image--note",
+      );
+      expect(note?.hasAttribute("hidden")).toBe(true);
+      expect(note?.textContent).toBe(
+        `This picture didn't load. Add it again: ${full.picture?.alt}`,
+      );
+      const markup = sampleMarkup({
+        block: heroBlock,
+        layout: "image-behind",
+        props: full,
+        mode: "export",
+      });
+      expect(markup).not.toContain("sb-image--note");
+      // The stylesheet: the backdrop's own panel is not drawn; the note is, while the file fails.
       const rules = parseCss(heroStyles).declarations.map(
         (entry) => `${entry.selectors.join(", ")} { ${entry.property}: ${entry.value} }`,
       );
       expect(rules).toEqual(
         expect.arrayContaining([
-          ".sb-hero__backdrop .sb-image__file, .sb-hero__backdrop .sb-image__fallback { color: transparent }",
-          ".sb-hero__backdrop .sb-image__placeholder-words { visibility: hidden }",
+          ".sb-hero__backdrop > .sb-image__file[hidden] + .sb-image__fallback { display: none }",
+          ".sb-hero:has(> .sb-hero__backdrop > .sb-image__file[hidden]) .sb-image--note { display: flex }",
         ]),
       );
+    });
+
+    it("hide a failed file's own words under the hero's words in an export", () => {
+      const rules = parseCss(heroStyles).declarations.map(
+        (entry) => `${entry.selectors.join(", ")} { ${entry.property}: ${entry.value} }`,
+      );
+      expect(rules).toContain(".sb-hero__backdrop .sb-image__file { color: transparent }");
     });
   });
 

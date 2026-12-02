@@ -81,41 +81,14 @@ export const heroStyles = css`
     color: inherit;
   }
 
-  /* The picture's file and, when it fails, the builder's panel share one cell. */
   .sb-hero__picture {
-    display: grid;
-    /* A column that can shrink. Without this rule a failed file's description can
-       make the column wider than the picture's box, and the panel holding the
-       builder's note is then cut off at the box's edge. A test in hero.spec.ts
-       fails without it, with a description of 300 Japanese characters on the
-       largest brand, 320 wide, split and centred; its name begins
-       "the description of a picture whose file fails stays inside its panel". */
-    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     width: 100%;
   }
 
   .sb-hero__picture .sb-image__file {
-    grid-area: 1 / 1;
     max-height: 24rem;
     object-fit: cover;
-  }
-
-  /* A file that failed (builder markup only): the file stays in its cell,
-     unseen, holding the picture's capped shape, and the panel with its note lies
-     over it in the same cell, which grows when the note needs more room. The
-     primitive's fallback box (its shape held at the cap, so a long note was cut
-     off) gives way to its panel. */
-  .sb-hero__picture .sb-image__file[hidden] {
-    visibility: hidden;
-  }
-
-  .sb-hero__picture .sb-image__file[hidden] + .sb-image__fallback {
-    display: contents;
-  }
-
-  .sb-hero__picture .sb-image__fallback .sb-image__placeholder {
-    grid-area: 1 / 1;
   }
 
   .sb-hero__picture--to-add {
@@ -161,25 +134,27 @@ export const heroStyles = css`
     border-radius: 0;
   }
 
-  /* Cover the band, cropping rather than stretching. A file that fails to load
-     shows no words of its own (its description stays for screen readers) under
-     the hero's words; nor does the builder's placeholder for it. */
-  .sb-hero__backdrop .sb-image__file,
-  .sb-hero__backdrop .sb-image__fallback {
+  /* Cover the band, cropping rather than stretching. In an export, a file that
+     fails to load shows no words of its own (its description stays for screen
+     readers) under the hero's words. */
+  .sb-hero__backdrop .sb-image__file {
     width: 100%;
     height: 100%;
     object-fit: cover;
     color: transparent;
   }
 
-  .sb-hero__backdrop .sb-image__placeholder-words {
-    visibility: hidden;
+  /* In the builder, a file behind the words that fails to load leaves the band
+     plain: its panel could not be read under the words, so it is not drawn
+     there, and the note below the buttons (the component's failedFileNote)
+     says so instead. Without either rule hero.spec.ts's "a picture behind the
+     words whose file fails …" fails. */
+  .sb-hero__backdrop > .sb-image__file[hidden] + .sb-image__fallback {
+    display: none;
   }
 
-  /* A file that failed in the builder is hidden, uncovering the placeholder: the
-     primitive's own display rule would otherwise keep the broken file drawn. */
-  .sb-hero__backdrop .sb-image__file[hidden] {
-    display: none;
+  .sb-hero:has(> .sb-hero__backdrop > .sb-image__file[hidden]) .sb-image--note {
+    display: flex;
   }
 
   .sb-hero__scrim {

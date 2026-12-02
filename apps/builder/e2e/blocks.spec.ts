@@ -20,11 +20,12 @@ import { expect, test } from "./test";
 // longest-words samples also on the largest brand; and a brand sweep, each
 // sample on every brand of the gallery at 390 wide in export markup. A sample
 // only builder markup draws (every picture still to add, its note at the limit:
-// "longest-picture-to-add") is scanned in builder markup alone, with no sweep.
+// "longest-picture-to-add"; every picture's file failing, its description at the
+// limit: "longest-file-fails") is scanned in builder markup alone, with no sweep.
 // With BLOCK_SCAN=full, every sample in its markups on every brand at every
 // width (docs/decisions.md, M2-T07, has the times). Tests per block, every run:
 // 2 × (6 × layouts + examples) + 2 × 4 × layouts + (6 × layouts + examples)
-// + 2 × layouts with a picture.
+// + 4 × layouts with a picture.
 
 const full = process.env.BLOCK_SCAN === "full";
 const modes: readonly Mode[] = ["export", "builder"];

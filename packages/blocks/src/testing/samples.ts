@@ -12,6 +12,7 @@ import type { RenderContext, RenderMode } from "../contract/types";
 import type { LongestWordsKind } from "../contract/types";
 import { hookProblems } from "./longest-guard";
 import {
+  longestWithFilesThatFail,
   longestWithPicturesToAdd,
   longestWordsKinds,
   longestWordsSample,
@@ -108,7 +109,7 @@ export type SampleKind = "starting" | "full" | "example" | "longest";
 
 /** One content of one layout of a block, as the gallery shows it and the scan checks it. */
 export interface BlockSample {
-  /** Unique within the block's layout: "starting", "full", "longest-wide", "longest-wide-bare", "longest-picture-to-add", "example-a-bakery". */
+  /** Unique within the block's layout: "starting", "full", "longest-wide", "longest-wide-bare", "longest-picture-to-add", "longest-file-fails", "example-a-bakery". */
   readonly id: string;
   readonly layout: string;
   /** What the gallery calls it. */
@@ -135,8 +136,9 @@ const slug = (name: string): string =>
  * Every sample of a block, layout by layout in the definition's order: the
  * starting content, the full sample and the four longest-words samples, and for
  * a layout with a picture the wide-letters one with every picture still to add
- * (`longestWithPicturesToAdd`; builder markup only); then the examples, each in
- * its own layout.
+ * (`longestWithPicturesToAdd`) and with every picture's file failing to load
+ * (`longestWithFilesThatFail`; both builder markup only); then the examples,
+ * each in its own layout.
  */
 export function blockSamples(block: SampledBlock): BlockSample[] {
   const { definition, fixtures } = block;
@@ -180,6 +182,21 @@ export function blockSamples(block: SampledBlock): BlockSample[] {
         optionalFields: wide.optionalFields,
         markup: "builder",
         props: toAdd,
+      });
+    }
+    const failing =
+      wide &&
+      longestWithFilesThatFail(layout.schema, longestSampleOf(block, layout.id, wide), "ast_fails");
+    if (wide && failing !== undefined) {
+      samples.push({
+        id: "longest-file-fails",
+        layout: layout.id,
+        name: "Longest words, every picture's file failing to load",
+        kind: "longest",
+        variant: wide.characters,
+        optionalFields: wide.optionalFields,
+        markup: "builder",
+        props: failing,
       });
     }
   }
@@ -317,8 +334,10 @@ export const sampleBrand = (id: string): SampleBrand | undefined =>
 /**
  * Pictures of four shapes for samples of the scan's own (a logo twenty times as
  * wide as it is high, one five times as high as it is wide, a square, a usual
- * logo), added to the sample site beside the bakery's own. No sample of the
- * catalogue uses them.
+ * logo), and two whose file fails to load (`ast_fails`, the shape of the
+ * bakery's photo, and `ast_failswide`, fifty times as wide as it is high),
+ * added to the sample site beside the bakery's own. Only the samples with every
+ * picture's file failing ("longest-file-fails") use one of them.
  */
 export const sampleAssets: Readonly<Record<string, Asset>> = Object.freeze(
   Object.fromEntries(
@@ -328,6 +347,8 @@ export const sampleAssets: Readonly<Record<string, Asset>> = Object.freeze(
         ["ast_tall", "b", 200, 1000],
         ["ast_square", "c", 500, 500],
         ["ast_logo", "d", 360, 120],
+        ["ast_fails", "e", 1600, 1067],
+        ["ast_failswide", "f", 5000, 100],
       ] as const
     ).map(([id, digit, width, height]) => [
       id,
@@ -351,17 +372,24 @@ export const sampleAssets: Readonly<Record<string, Asset>> = Object.freeze(
 export const samplePageAddress = (target: Page): string =>
   `#page-${target.slug === "" ? "home" : target.slug}`;
 
+/** The sample pictures whose file fails to load. */
+const failingAssets = new Set(["ast_fails", "ast_failswide"]);
+
 /**
  * A picture's file in a sample: a plain picture of the asset's width and height,
  * written into the address itself. The fixture site's pictures have no files,
- * and a picture that loads shows the block as a visitor sees it.
+ * and a picture that loads shows the block as a visitor sees it. The pictures
+ * whose file fails get an address the browser cannot draw: three bytes that are
+ * not a PNG, failing at once, with no request a console would report.
  */
 export const samplePictureAddress = (asset: Asset): string =>
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${asset.width}" height="${asset.height}" ` +
-      `viewBox="0 0 ${asset.width} ${asset.height}"><rect width="100%" height="100%" fill="#c9b79c"/></svg>`,
-  );
+  failingAssets.has(asset.id)
+    ? "data:image/png;base64,AAAA"
+    : "data:image/svg+xml," +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${asset.width}" height="${asset.height}" ` +
+          `viewBox="0 0 ${asset.width} ${asset.height}"><rect width="100%" height="100%" fill="#c9b79c"/></svg>`,
+      );
 
 /**
  * The context a sample renders in: `site` (the site model's bakery fixture site,

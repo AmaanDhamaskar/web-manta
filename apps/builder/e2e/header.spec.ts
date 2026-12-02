@@ -445,3 +445,129 @@ test.describe("the header at desktop widths", () => {
     }
   });
 });
+
+test.describe("the header's logo whose file fails to load", () => {
+  const header = siteCatalogue.block("header");
+  if (!header) throw new Error("No header block");
+  const fullOf = (layout: string) => {
+    const found = blockSamples(header).find(
+      (entry) => entry.layout === layout && entry.id === "full",
+    );
+    if (!found) throw new Error(`No full sample for ${layout}`);
+    return found.props as { name: string; logo: Record<string, unknown> };
+  };
+  // A 300-character description with a web address in it.
+  const description =
+    "The shop front in the morning, with the awning down and the bread in the window, like the one at https://www.example.com/photos/kirkstall-crumb-shop-front-in-the-morning-light-with-the-awning-down.jpg; taken from across the road so the whole sign shows, with the door open and a queue waiting outside";
+
+  test("shows the builder's words whole inside the logo's box, clear of the header's controls, and is not read aloud as a picture", async ({
+    page,
+  }) => {
+    const problems: string[] = [];
+    for (const layout of ["simple", "centred"]) {
+      const props = fullOf(layout);
+      for (const brand of ["standard", "largest"]) {
+        const frame = await openSample(page, {
+          block: "header",
+          layout,
+          // "ast_fails" is a sample picture whose file fails to load (sampleAssets).
+          content: { ...props, logo: { assetId: "ast_fails", alt: description } },
+          brand,
+          mode: "builder",
+        });
+        await frame.waitForFunction(
+          () => document.querySelector<HTMLImageElement>(".sb-header__logo img")?.hidden === true,
+        );
+        for (const width of [320, 1440]) {
+          await atWidth(page, frame, width);
+          const where = `${layout}, ${brand} brand, ${width} wide`;
+          problems.push(...(await layoutProblems(frame)).map((problem) => `${where}: ${problem}`));
+          const found = await frame.evaluate((expected) => {
+            const out: string[] = [];
+            const header = document.querySelector(".sb-header")?.getBoundingClientRect();
+            const logo = document.querySelector(".sb-header__logo");
+            const panel = logo?.querySelector(".sb-image__placeholder");
+            const words = panel?.querySelector(".sb-image__placeholder-words");
+            if (!header || !logo || !panel || !words || !panel.checkVisibility())
+              return ["no panel is shown"];
+            const inside = (a: DOMRect, b: DOMRect) =>
+              a.left >= b.left - 0.5 &&
+              a.right <= b.right + 0.5 &&
+              a.top >= b.top - 0.5 &&
+              a.bottom <= b.bottom + 0.5;
+            const box = logo.getBoundingClientRect();
+            const drawn = panel.getBoundingClientRect();
+            if (words.textContent !== expected) out.push("the words are not the failed-file words");
+            if (!inside(drawn, box)) out.push("the panel is cut off by the logo's box");
+            if (!inside(box, header)) out.push("the logo's box leaves the header");
+            const range = document.createRange();
+            range.selectNodeContents(words);
+            if (
+              [...range.getClientRects()].some((line) => line.width > 0.5 && !inside(line, drawn))
+            )
+              out.push("a line of the words is outside the panel");
+            for (const control of document.querySelectorAll(
+              ".sb-header summary, .sb-header__action",
+            )) {
+              const other = control.getBoundingClientRect();
+              const across = Math.min(other.right, drawn.right) - Math.max(other.left, drawn.left);
+              const down = Math.min(other.bottom, drawn.bottom) - Math.max(other.top, drawn.top);
+              if (across > 0.5 && down > 0.5) out.push(`the panel lies over ${control.className}`);
+            }
+            if (logo.querySelector("img")?.checkVisibility({ visibilityProperty: true }))
+              out.push("the failed file is still drawn");
+            return out;
+          }, `This picture didn't load. Add it again: ${description}`);
+          problems.push(...found.map((problem) => `${where}: ${problem}`));
+          // The logo is decoration inside the link home, which the business's name names.
+          await expect(frame.getByRole("img"), where).toHaveCount(0);
+          await expect(
+            frame.getByRole("link", { name: props.name, exact: true }),
+            where,
+          ).toHaveCount(1);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("shows a good file put in place of the one that failed, and the builder's words go", async ({
+    page,
+  }) => {
+    const frame = await openSample(page, {
+      block: "header",
+      layout: "simple",
+      content: { ...fullOf("simple"), logo: { assetId: "ast_fails", alt: description } },
+      brand: "standard",
+      mode: "builder",
+    });
+    await frame.waitForFunction(
+      () => document.querySelector<HTMLImageElement>(".sb-header__logo img")?.hidden === true,
+    );
+    await atWidth(page, frame, 390);
+    await frame.evaluate(async () => {
+      const image = document.querySelector<HTMLImageElement>(".sb-header__logo img");
+      if (!image) throw new Error("No logo");
+      image.src =
+        "data:image/svg+xml," +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120"><rect width="100%" height="100%" fill="#2b2118"/></svg>',
+        );
+      await image.decode();
+    });
+    await settle(page, frame);
+    const drawn = await frame.evaluate(() => ({
+      file:
+        document
+          .querySelector(".sb-header__logo img")
+          ?.checkVisibility({ visibilityProperty: true }) ?? false,
+      words:
+        document
+          .querySelector(".sb-header__logo .sb-image__placeholder-words")
+          ?.checkVisibility({ visibilityProperty: true }) ?? false,
+      height: document.querySelector(".sb-header__logo")?.getBoundingClientRect().height ?? 0,
+    }));
+    // The logo is 2.75rem high again (44px on this brand).
+    expect(drawn).toEqual({ file: true, words: false, height: 44 });
+  });
+});

@@ -1,6 +1,6 @@
 # @builder/blocks
 
-The sections a site is made of. `@builder/blocks/definitions` has no React (definitions, registry, fonts, `brandToCss`); `@builder/blocks/components` has the components, CSS, renderers and primitives; `@builder/blocks/samples` has the samples of the gallery and the browser scan, for tests and the gallery only. Copy the `hero` block or the `header`; reasons are in `docs/decisions.md` (M2-T01).
+The sections a site is made of. `@builder/blocks/definitions` has no React (definitions, registry, fonts, `brandToCss`); `@builder/blocks/components` has the components, CSS, renderers and primitives; `@builder/blocks/samples` has the samples of the gallery and the browser scan, for tests and the gallery only. Copy the `hero` or the `header`; reasons are in `docs/decisions.md` (M2-T01).
 
 ## A block is six files in `src/blocks/<type>/`
 
@@ -36,10 +36,10 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 - Only `--site-*` variables (`siteVariableNames`, `src/brand/brand-to-css.ts`) for colour, font, text size, space and corners; the stylesheet check refuses others.
 - Narrow screens first. Only `@media`, `@supports` and `@container` wrap rules: no nesting, `@font-face`, variables of your own or `url()`.
 - Logical directions: `padding-inline-start`, `inset-inline`, `text-align: start`.
-- Long words wrap: a flex or grid child holding text gets `min-width: 0`, a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control (the menu button) keeps its width (`flex-shrink: 0`), capped at the line (`max-width: 100%`), its words breaking (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks. A picture still to add grows with its note; a block may set its width, not its height.
+- Long words wrap: a flex or grid child holding text gets `min-width: 0`, a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control (the menu button) keeps its width (`flex-shrink: 0`), capped at the line (`max-width: 100%`), its words breaking (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks. A picture still to add or whose file fails grows with its words; a block may set only its width.
 - Words over a picture need a scrim whose contrast a test computes; the scan cannot (`hero/scrim.ts`).
-- Look at every sample in `/dev/blocks?block=<type>` at 390 and 1440 wide in each brand: jsdom cannot see layout.
+- Look at `/dev/blocks?block=<type>` at 390 and 1440 wide in each brand: jsdom cannot see layout.
 
 ## Checks
 
-`checkBlock`'s doc comment lists the checks it runs on every layout. The browser scan (`apps/builder/e2e/blocks.spec.ts`, which says what it checks) lays out every block's samples. `npm run verify` and `npm run e2e` must pass.
+`checkBlock`'s doc comment lists its checks. The browser scan (`apps/builder/e2e/blocks.spec.ts`, which says what it checks) lays out every block's samples. `npm run verify` and `npm run e2e` must pass.

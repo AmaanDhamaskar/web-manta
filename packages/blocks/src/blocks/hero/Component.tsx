@@ -21,7 +21,8 @@ type HeroProps = BlockComponentProps<typeof heroDefinition.layouts>;
  *   of the brand's darker colour whose opacity keeps the words readable over any
  *   picture (./scrim.ts). With no picture to show, the section is a solid band of
  *   that colour; in the builder, the picture still to add is a placeholder below
- *   the buttons, never under the words.
+ *   the buttons, never under the words, and so is the note for a file that
+ *   fails to load.
  *
  * In an export, a button whose link leads nowhere (its page was removed) is left
  * out; the builder shows it as words, so the owner can fix it. When the hero
@@ -98,13 +99,14 @@ export function HeroBlock({ layout, props, sectionId, context, headingLevel }: H
         ) : null}
         <div className="sb-hero__inner">
           {words}
-          {!hasFile && builder ? (
+          {builder ? (
             <SiteImage
               picture={props.picture}
               context={context}
               field={["picture"]}
               className="sb-hero__picture sb-hero__picture--to-add"
               placeholderRatio={4}
+              failedFileNote={hasFile}
             />
           ) : null}
         </div>

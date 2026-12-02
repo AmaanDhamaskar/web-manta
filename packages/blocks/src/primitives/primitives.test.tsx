@@ -105,20 +105,101 @@ describe("SiteImage", () => {
     );
   });
 
-  it("in the builder, uncovers the placeholder when the file fails to load", () => {
+  it("in the builder, hides a file that fails to load under a panel saying so, and shows a file that loads again", () => {
     const { container } = render(
       <SiteImage picture={shopfront} context={testContext()} field={["picture"]} />,
     );
     const image = container.querySelector("img");
     if (!image) throw new Error("No picture");
     const fallback = container.querySelector(".sb-image__fallback");
-    expect(fallback?.textContent).toBe("Picture to add: The shop front in the morning");
-    expect(fallback?.getAttribute("style")).toBe("aspect-ratio: 1600 / 1067;");
     expect(image.hidden).toBe(false);
     fireEvent.error(image);
     expect(image.hidden).toBe(true);
-    // The stylesheet shows the fallback after a hidden picture.
+    // The stylesheet shows the fallback's panel over a hidden file.
     expect(image.nextElementSibling).toBe(fallback);
+    expect(fallback?.getAttribute("style")).toBeNull();
+    expect(
+      screen.getByRole("img", {
+        name: "This picture didn't load. Add it again: The green shop front",
+      }),
+    ).toBe(fallback?.firstElementChild);
+    // A good file put in its place.
+    fireEvent.load(image);
+    expect(image.hidden).toBe(false);
+  });
+
+  it("names a failed picture by its description, else by what it should show, else says only what to do", () => {
+    const words = (picture: Image, decorative = false) => {
+      const { container, unmount } = render(
+        <SiteImage
+          picture={picture}
+          context={testContext()}
+          field={["picture"]}
+          decorative={decorative}
+        />,
+      );
+      const panel = container.querySelector(".sb-image__fallback .sb-image__placeholder");
+      const found = {
+        text: panel?.textContent,
+        hidden: panel?.getAttribute("aria-hidden") === "true",
+      };
+      unmount();
+      return found;
+    };
+    expect(words({ ...shopfront, alt: "  " })).toEqual({
+      text: "This picture didn't load. Add it again: The shop front in the morning",
+      hidden: false,
+    });
+    expect(
+      words({ assetId: assetIdSchema.parse("ast_shopfront"), alt: "", decorative: true }),
+    ).toEqual({
+      text: "This picture didn't load. Add it again.",
+      hidden: true,
+    });
+    // A logo the block marks as decoration shows its description, and is not read aloud.
+    expect(words(shopfront, true)).toEqual({
+      text: "This picture didn't load. Add it again: The green shop front",
+      hidden: true,
+    });
+  });
+
+  it("draws, when asked, only a hidden note for its file failing, for a picture behind other content", async () => {
+    const { container } = render(
+      <SiteImage
+        picture={shopfront}
+        context={testContext()}
+        field={["picture"]}
+        className="x"
+        placeholderRatio={4}
+        failedFileNote
+      />,
+    );
+    const note = container.firstElementChild;
+    expect(note?.className).toBe("sb-image x sb-image--note");
+    expect(note?.hasAttribute("hidden")).toBe(true);
+    expect(note?.getAttribute("style")).toBe("aspect-ratio: 4 / 1;");
+    expect(note?.getAttribute("data-field")).toBe('["picture"]');
+    expect(note?.querySelector("img")).toBeNull();
+    expect(note?.querySelector(".sb-image__placeholder")?.getAttribute("aria-label")).toBe(
+      "This picture didn't load. Add it again: The green shop front",
+    );
+    expect(await scanAccessibility(container)).toEqual([]);
+    // Nothing in an export, nor for a picture with no file to fail.
+    for (const [picture, mode] of [
+      [shopfront, "export"],
+      [toBePlaced, "builder"],
+    ] as const) {
+      expect(
+        renderToStaticMarkup(
+          <SiteImage
+            picture={picture}
+            context={testContext({ mode })}
+            field={["p"]}
+            failedFileNote
+          />,
+        ),
+      ).toBe("");
+    }
   });
 });
 

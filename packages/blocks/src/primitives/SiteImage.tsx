@@ -21,22 +21,58 @@ export interface SiteImageProps {
   placeholderRatio?: number;
   /** Load the file at once (the top of the page) instead of when it comes into view. */
   eager?: boolean;
+  /**
+   * Draw only the builder's note for this picture's file failing to load, in a
+   * box of `placeholderRatio` that grows with its words, marked `hidden`: for a
+   * picture drawn behind other content, where its own panel could not be read.
+   * The block's stylesheet shows the note while the picture's file fails. Nothing
+   * in an export, or for a picture with no file.
+   */
+  failedFileNote?: boolean;
 }
 
-/** In the builder, a picture whose file fails to load hides itself, uncovering the placeholder. */
+/** In the builder, a picture whose file fails to load hides itself, uncovering its panel. */
 function hideOnError(event: SyntheticEvent<HTMLImageElement>) {
   event.currentTarget.hidden = true;
 }
 
-/**
- * The words of a placeholder, for the owner: what the picture should show (or,
- * for a picture whose file failed, its description).
- */
-function placeholderWords(picture: Image): string {
-  const wanted = typeof picture.wanted === "string" ? picture.wanted.trim() : "";
-  const described =
-    wanted !== "" ? wanted : typeof picture.alt === "string" ? picture.alt.trim() : "";
+/** A file that loads (a good one put in place of one that failed) is shown again. */
+function showOnLoad(event: SyntheticEvent<HTMLImageElement>) {
+  event.currentTarget.hidden = false;
+}
+
+/** The picture's description, or else what it should show; "" when it has neither. */
+function describe(picture: Image, first: "alt" | "wanted"): string {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const [preferred, other] =
+    first === "alt" ? [picture.alt, picture.wanted] : [picture.wanted, picture.alt];
+  return text(preferred) !== "" ? text(preferred) : text(other);
+}
+
+/** The builder's words for a picture with no file yet: what it should show (or its description). */
+function toAddWords(picture: Image): string {
+  const described = describe(picture, "wanted");
   return described === "" ? "Picture to add" : `Picture to add: ${described}`;
+}
+
+/** The builder's words for a picture whose file failed to load: what happened, what to do, which picture. */
+function failedWords(picture: Image): string {
+  const described = describe(picture, "alt");
+  return described === ""
+    ? "This picture didn't load. Add it again."
+    : `This picture didn't load. Add it again: ${described}`;
+}
+
+/** The builder's panel: its words, read aloud as the picture unless the picture is quiet. */
+function panel(words: string, quiet: boolean) {
+  return (
+    <span
+      className="sb-image__placeholder"
+      {...(quiet ? { "aria-hidden": true as const } : { role: "img", "aria-label": words })}
+    >
+      <span className="sb-image__placeholder-words">{words}</span>
+    </span>
+  );
 }
 
 /**
@@ -49,7 +85,8 @@ function placeholderWords(picture: Image): string {
  * shows a plain placeholder with what the picture should show, and an export shows
  * nothing at all: a published site never shows a grey box or a broken picture, and
  * the checks tell the owner before they download. In the builder, a file that fails
- * to load in the browser uncovers the same placeholder.
+ * to load in the browser is hidden, keeping its shape, under a panel saying so,
+ * until a file that loads is put in its place.
  */
 export function SiteImage({
   picture,
@@ -59,20 +96,26 @@ export function SiteImage({
   decorative = false,
   placeholderRatio = 4 / 3,
   eager = false,
+  failedFileNote = false,
 }: SiteImageProps) {
   const source = pictureSource(picture, context);
   const builder = context.mode === "builder";
   const quiet = decorative || picture.decorative === true;
   const classes = ["sb-image", className].filter(Boolean).join(" ");
-  const words = placeholderWords(picture);
-  const placeholder = builder ? (
-    <span
-      className="sb-image__placeholder"
-      {...(quiet ? { "aria-hidden": true as const } : { role: "img", "aria-label": words })}
-    >
-      <span className="sb-image__placeholder-words">{words}</span>
-    </span>
-  ) : null;
+
+  if (failedFileNote) {
+    if (!builder || !source) return null;
+    return (
+      <span
+        className={`${classes} sb-image--note`}
+        style={{ aspectRatio: String(placeholderRatio) }}
+        hidden
+        {...editable(context, field)}
+      >
+        {panel(failedWords(picture), quiet)}
+      </span>
+    );
+  }
 
   if (!source) {
     if (!builder) return null;
@@ -82,7 +125,7 @@ export function SiteImage({
         style={{ aspectRatio: String(placeholderRatio) }}
         {...editable(context, field)}
       >
-        {placeholder}
+        {panel(toAddWords(picture), quiet)}
       </span>
     );
   }
@@ -97,15 +140,10 @@ export function SiteImage({
         height={source.height}
         loading={eager ? "eager" : "lazy"}
         decoding="async"
-        {...(builder ? { onError: hideOnError } : {})}
+        {...(builder ? { onError: hideOnError, onLoad: showOnLoad } : {})}
       />
       {builder ? (
-        <span
-          className="sb-image__fallback"
-          style={{ aspectRatio: `${source.width} / ${source.height}` }}
-        >
-          {placeholder}
-        </span>
+        <span className="sb-image__fallback">{panel(failedWords(picture), quiet)}</span>
       ) : null}
     </span>
   );

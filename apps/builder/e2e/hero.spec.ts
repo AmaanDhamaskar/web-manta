@@ -11,16 +11,20 @@ import { expect, test, type Frame, type Page } from "./test";
 //   that fails, in both markups, on the test brand and the dark one, at 320,
 //   600, 768 and 1440 (each of the hero's bands: below 30rem, from 30rem, from
 //   48rem). The accessibility scan only marks text over a picture "needs review".
-// - In the builder, a short note for a picture still to add fills the picture's
-//   shape, in every layout; and a box a block holds to a height cuts the note
-//   off where the scan sees it (the primitive's `overflow: clip`). That a note
-//   at its limit stays inside its box, readable, is the scan's
+// - In the builder, a short note for a picture still to add keeps the picture's
+//   shape and fills it, in every layout; and a box a block holds to a height
+//   cuts the note off where the scan sees it (the primitive's `overflow: clip`).
+//   That a note at its limit stays inside its box, readable, is the scan's
 //   "longest-picture-to-add" sample (blocks.spec.ts).
-// - In the builder, beside and below the words, a picture whose file fails to
-//   load: a 300-character description stays inside its panel, readable, and the
-//   panel is the box's whole height; a short one keeps the box the picture's
-//   shape, and the failed file is neither seen nor read aloud (one picture in the
-//   accessibility tree, named by the builder's note).
+// - In the builder, a picture whose file fails to load: a 300-character
+//   description stays inside its panel, readable, and the panel is the box's
+//   whole height, in every layout; a very wide picture's panel stays inside its
+//   box; a short description keeps the box the picture's shape, and the failed
+//   file is neither seen nor read aloud (one picture in the accessibility tree,
+//   named by the builder's words); behind the words, the note below the buttons
+//   says so; a good file put in its place is shown. That a description at its
+//   limit stays inside its box in every layout is the scan's
+//   "longest-file-fails" sample.
 // The colour beside the words is read from a screenshot of the page.
 
 /** A picture's address that loads: one white pixel stretched (an SVG of the asset's shape is not needed). */
@@ -292,48 +296,85 @@ const japaneseNote =
     .repeat(10)
     .slice(0, 300);
 
-test("the description of a picture whose file fails stays inside its panel, readable, beside and below the words", async ({
+/** The builder's words for a picture whose file failed (`SiteImage`). */
+const failedWords = (description: string) =>
+  `This picture didn't load. Add it again: ${description}`;
+
+/** The hero's content with a picture of the sample site's (`sampleAssets`: "ast_fails" and "ast_failswide" fail to load). */
+const heroWith = (assetId: string, alt: string) => ({
+  heading: "Kirkstall Crumb",
+  text: "Sourdough, rye and cakes made to order, baked every morning.",
+  action: { label: "Order a cake", to: { kind: "page", pageId: "pg_cakes" } },
+  picture: { assetId, alt },
+});
+
+/** Opens the hero with a picture whose file fails, once the builder has hidden the file. */
+async function openFailing(
+  page: Page,
+  layout: string,
+  brand: string,
+  assetId: string,
+  alt: string,
+): Promise<Frame> {
+  const frame = await openSample(page, {
+    block: "hero",
+    layout,
+    content: heroWith(assetId, alt),
+    brand,
+    mode: "builder",
+  });
+  await frame.waitForFunction(
+    () => document.querySelector<HTMLImageElement>("img")?.hidden === true,
+  );
+  return frame;
+}
+
+/** The picture's box and its panel, as drawn now: their heights. */
+const pictureAndPanel = (frame: Frame) =>
+  frame.evaluate(() => {
+    const picture = document.querySelector(".sb-hero__picture")?.getBoundingClientRect();
+    const panel = document
+      .querySelector(".sb-hero__picture .sb-image__placeholder")
+      ?.getBoundingClientRect();
+    return { picture: picture?.height ?? 0, panel: panel?.height ?? 0 };
+  });
+
+test("the description of a picture whose file fails stays inside its panel, readable, in every layout", async ({
   page,
 }) => {
   const problems: string[] = [];
-  for (const layout of ["split", "centred"] as const) {
-    const frame = await openSample(page, {
-      block: "hero",
-      layout,
-      content: {
-        heading: "Kirkstall Crumb",
-        text: "Sourdough, rye and cakes made to order, baked every morning.",
-        action: { label: "Order a cake", to: { kind: "page", pageId: "pg_cakes" } },
-        picture: { assetId: "ast_shopfront", alt: japaneseNote },
-      },
-      brand: "largest",
-      mode: "builder",
-    });
-    await frame.evaluate(async (src) => {
-      const image = document.querySelector<HTMLImageElement>(".sb-hero__picture img");
-      if (!image) throw new Error("No picture");
-      image.src = src;
-      await image.decode().catch(() => undefined);
-    }, brokenPicture);
-    // The builder hides a file that fails, uncovering its panel.
-    await frame.waitForFunction(
-      () => document.querySelector<HTMLImageElement>(".sb-hero__picture img")?.hidden === true,
-    );
+  for (const layout of ["split", "centred", "image-behind"] as const) {
+    const frame = await openFailing(page, layout, "largest", "ast_fails", japaneseNote);
     await atWidth(page, frame, 320);
     problems.push(...(await noteProblems(page, frame)).map((problem) => `${layout}: ${problem}`));
-    // The panel lies over the unseen file in its cell: the box is the panel's
-    // height, not the file's shape and the panel stacked.
-    const sizes = await frame.evaluate(() => {
-      const picture = document.querySelector(".sb-hero__picture")?.getBoundingClientRect();
-      const panel = document
-        .querySelector(".sb-hero__picture .sb-image__placeholder")
-        ?.getBoundingClientRect();
-      return { picture: picture?.height ?? 0, panel: panel?.height ?? 0 };
-    });
+    // The panel lies over the unseen file in its cell (behind the words: it is
+    // the note's own box): the box is the panel's height, not the file's shape
+    // and the panel stacked.
+    const sizes = await pictureAndPanel(frame);
     if (Math.abs(sizes.picture - sizes.panel) > 1)
       problems.push(
         `${layout}: the picture's box is ${Math.round(sizes.picture)}px high around a ${Math.round(sizes.panel)}px panel`,
       );
+  }
+  expect(problems).toEqual([]);
+});
+
+test("a very wide picture whose file fails keeps its panel inside its box, beside and below the words", async ({
+  page,
+}) => {
+  const problems: string[] = [];
+  for (const layout of ["split", "centred"] as const) {
+    for (const brand of ["standard", "largest"]) {
+      const frame = await openFailing(page, layout, brand, "ast_failswide", "The green shop front");
+      for (const width of [320, 1440]) {
+        await atWidth(page, frame, width);
+        const where = `${layout}, ${brand} brand, ${width} wide`;
+        problems.push(
+          ...(await noteProblems(page, frame)).map((problem) => `${where}: ${problem}`),
+        );
+        problems.push(...(await layoutProblems(frame)).map((problem) => `${where}: ${problem}`));
+      }
+    }
   }
   expect(problems).toEqual([]);
 });
@@ -347,12 +388,7 @@ test("a picture whose file fails keeps its shape and is read aloud once, beside 
     const frame = await openSample(page, {
       block: "hero",
       layout,
-      content: {
-        heading: "Kirkstall Crumb",
-        text: "Sourdough, rye and cakes made to order, baked every morning.",
-        action: { label: "Order a cake", to: { kind: "page", pageId: "pg_cakes" } },
-        picture: { assetId: "ast_shopfront", alt: description },
-      },
+      content: heroWith("ast_shopfront", description),
       brand: "largest",
       mode: "builder",
     });
@@ -392,29 +428,103 @@ test("a picture whose file fails keeps its shape and is read aloud once, beside 
           ?.checkVisibility({ visibilityProperty: true }) ?? false,
     );
     if (seen) problems.push(`${layout}: the failed file is still drawn under the builder's note`);
-    const note =
-      (await frame
-        .locator(".sb-hero__picture .sb-image__placeholder")
-        .getAttribute("aria-label")) ?? "";
-    const tree = await frame.locator(".sb-hero__picture").ariaSnapshot();
-    // ARIA snapshot lines: `- img "name"`, quoted whole (`- 'img "a: b"'`) when the name has a colon.
-    const images = [...tree.matchAll(/^\s*- '?img(?: "((?:[^"\\]|\\.)*)")?/gmu)].map(
-      (match) => match[1] ?? "",
-    );
-    if (images.length !== 1 || images[0] !== note) {
-      problems.push(
-        `${layout}: the picture is read aloud as ${images.length === 0 ? "nothing" : images.map((name) => `"${name}"`).join(", then ")}, not once as the builder's note "${note}"`,
-      );
-    }
+    // Read aloud once: one picture in the accessibility tree, named by the builder's words.
+    const pictures = frame.getByRole("img");
+    await expect(pictures, layout).toHaveCount(1);
+    await expect(pictures, layout).toHaveAccessibleName(failedWords(description));
   }
   expect(problems).toEqual([]);
 });
 
-test("a short note for a picture still to add fills the picture's shape, in every layout", async ({
+test("a picture behind the words whose file fails is told below the buttons, read aloud once, the band plain", async ({
+  page,
+}) => {
+  const description = 'The bakery\'s "green" shop front, from across the road';
+  for (const brand of ["standard", "contrast"]) {
+    const frame = await openFailing(page, "image-behind", brand, "ast_fails", description);
+    for (const width of [320, 1440]) {
+      await atWidth(page, frame, width);
+      const where = `${brand} brand, ${width} wide`;
+      const drawn = await frame.evaluate(() => {
+        const shown = (element: Element | null) =>
+          element !== null &&
+          element.checkVisibility({ visibilityProperty: true }) &&
+          element.getBoundingClientRect().height > 0.5;
+        const note = document.querySelector(".sb-hero__inner > .sb-image--note");
+        const actions = document.querySelector(".sb-hero__actions")?.getBoundingClientRect();
+        return {
+          note: shown(note),
+          belowButtons:
+            actions !== undefined &&
+            (note?.getBoundingClientRect().top ?? 0) >= actions.bottom - 0.5,
+          backdropPanel: shown(document.querySelector(".sb-hero__backdrop .sb-image__placeholder")),
+          file: shown(document.querySelector(".sb-hero__backdrop img")),
+        };
+      });
+      expect(drawn, where).toEqual({
+        note: true,
+        belowButtons: true,
+        backdropPanel: false,
+        file: false,
+      });
+      expect(await noteProblems(page, frame), where).toEqual([]);
+      expect(await layoutProblems(frame), where).toEqual([]);
+      const pictures = frame.getByRole("img");
+      await expect(pictures, where).toHaveCount(1);
+      await expect(pictures, where).toHaveAccessibleName(failedWords(description));
+    }
+  }
+});
+
+test("a good file put into a picture whose file failed is shown, and the builder's words go", async ({
+  page,
+}) => {
+  const description = "The green shop front";
+  for (const [layout, selector] of [
+    ["split", ".sb-hero__picture"],
+    ["image-behind", ".sb-hero__backdrop"],
+  ] as const) {
+    const frame = await openFailing(page, layout, "standard", "ast_fails", description);
+    await atWidth(page, frame, 390);
+    await frame.evaluate(
+      async ([src, at]) => {
+        const image = document.querySelector<HTMLImageElement>(`${at} img`);
+        if (!image) throw new Error("No picture");
+        image.src = src;
+        await image.decode();
+      },
+      [whitePicture, selector] as const,
+    );
+    await settle(page, frame);
+    const drawn = await frame.evaluate((at) => {
+      const words = [...document.querySelectorAll(".sb-image__placeholder-words")].filter(
+        (element) =>
+          element.checkVisibility({ visibilityProperty: true }) &&
+          element.getBoundingClientRect().height > 0.5,
+      );
+      const image = document.querySelector<HTMLImageElement>(`${at} img`);
+      return {
+        file: image?.checkVisibility({ visibilityProperty: true }) ?? false,
+        words: words.length,
+      };
+    }, selector);
+    expect(drawn, layout).toEqual({ file: true, words: 0 });
+    const pictures = frame.getByRole("img");
+    await expect(pictures, layout).toHaveCount(1);
+    await expect(pictures, layout).toHaveAccessibleName(description);
+  }
+});
+
+test("a short note for a picture still to add keeps the picture's shape and fills it, in every layout", async ({
   page,
 }) => {
   const problems: string[] = [];
-  for (const layout of ["split", "centred", "image-behind"]) {
+  // Each layout's placeholder shape, width over height (Component.tsx's placeholderRatio).
+  for (const [layout, ratio] of [
+    ["split", 4 / 3],
+    ["centred", 2],
+    ["image-behind", 4],
+  ] as const) {
     const starting = await openSample(page, {
       block: "hero",
       layout,
@@ -423,19 +533,28 @@ test("a short note for a picture still to add fills the picture's shape, in ever
       mode: "builder",
     });
     await atWidth(page, starting, 390);
-    const fills = await starting.evaluate(() => {
+    const sizes = await starting.evaluate(() => {
       const picture = document.querySelector(".sb-hero__picture")?.getBoundingClientRect();
       const panel = document
         .querySelector(".sb-hero__picture .sb-image__placeholder")
         ?.getBoundingClientRect();
-      return (
-        picture !== undefined &&
-        panel !== undefined &&
-        Math.abs(picture.height - panel.height) < 1 &&
-        Math.abs(picture.width - panel.width) < 1
-      );
+      return picture && panel
+        ? { width: picture.width, height: picture.height, panel: [panel.width, panel.height] }
+        : undefined;
     });
-    if (!fills) problems.push(`${layout}: a short note's panel does not fill the picture's shape`);
+    if (!sizes) {
+      problems.push(`${layout}: no picture still to add`);
+      continue;
+    }
+    if (Math.abs(sizes.height - sizes.width / ratio) >= 1)
+      problems.push(
+        `${layout}: the box is ${Math.round(sizes.width)}×${Math.round(sizes.height)}px, not the shape ${ratio.toFixed(2)}:1`,
+      );
+    if (
+      Math.abs(sizes.height - (sizes.panel[1] ?? 0)) >= 1 ||
+      Math.abs(sizes.width - (sizes.panel[0] ?? 0)) >= 1
+    )
+      problems.push(`${layout}: a short note's panel does not fill the picture's box`);
   }
   expect(problems).toEqual([]);
 });

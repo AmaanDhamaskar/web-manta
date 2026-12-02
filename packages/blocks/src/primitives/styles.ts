@@ -20,8 +20,42 @@ export const primitiveStyles = css`
     display: none;
   }
 
+  /* A picture whose file fails to load (builder markup only: SiteImage marks
+     the file hidden). The file and the builder's panel share one cell: the
+     file unseen, holding the picture's shape, the panel over it, as high as
+     the file or as its words need, whichever is more. No block needs a rule
+     of its own for it.
+     - A column that can shrink: without it a failed file can make the column
+       wider than the picture's box, and the panel is cut off at the box's
+       edge; hero.spec.ts's "a very wide picture whose file fails keeps its
+       panel inside its box, …" fails.
+     - A row that can shrink: in a box the block holds to a height (the hero's
+       picture behind the words), the unseen file stays inside it; without it
+       hero.spec.ts's "a picture behind the words whose file fails …" fails.
+     - Unseen, not removed: with display: none in place of visibility the box
+       loses the picture's shape, and hero.spec.ts's "a picture whose file
+       fails keeps its shape and is read aloud once, …" fails.
+     - The panel is never capped: with the box held to the picture's shape,
+       the scan's "longest-file-fails" samples of the header and of the hero
+       beside and below its words fail, and so does hero.spec.ts's "the
+       description of a picture whose file fails stays inside its panel, …". */
+  .sb-image:has(> .sb-image__file[hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .sb-image__file[hidden] {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+
   .sb-image__file[hidden] + .sb-image__fallback {
-    display: block;
+    display: contents;
+  }
+
+  .sb-image__fallback > .sb-image__placeholder {
+    grid-area: 1 / 1;
   }
 
   .sb-image__placeholder {
@@ -48,8 +82,7 @@ export const primitiveStyles = css`
     overflow-wrap: anywhere;
   }
 
-  .sb-image--missing,
-  .sb-image__fallback {
+  .sb-image--missing {
     width: 100%;
   }
 
@@ -57,20 +90,34 @@ export const primitiveStyles = css`
      and it grows with its note, so no block needs a rule of its own for it.
      Without its display, flex-direction, overflow or height a
      "longest-picture-to-add" sample in blocks.spec.ts fails; without its flex,
-     hero.spec.ts's "a short note for a picture still to add fills the
-     picture's shape". Clipped, not visible, so that a block holding the box to
-     a height has the note cut off where the scan sees it: with visible,
-     hero.spec.ts's "a picture still to add whose box a block holds to a
-     height …" fails. */
-  .sb-image.sb-image--missing {
+     hero.spec.ts's "a short note for a picture still to add keeps the
+     picture's shape and fills it, …". Clipped, not visible, so that a block
+     holding the box to a height has the note cut off where the scan sees it:
+     with visible, hero.spec.ts's "a picture still to add whose box a block
+     holds to a height …" fails. A block's one-class display: none on such a
+     picture loses to this two-class rule, so the picture stays drawn in the
+     builder (no block hides one today). The note for a failed file drawn
+     apart from its picture (SiteImage's failedFileNote) is drawn the same way:
+     without it in these two rules the hero's image-behind
+     "longest-file-fails" samples fail. */
+  .sb-image.sb-image--missing,
+  .sb-image.sb-image--note {
     display: flex;
     flex-direction: column;
     overflow: clip;
   }
 
-  .sb-image--missing > .sb-image__placeholder {
+  .sb-image--missing > .sb-image__placeholder,
+  .sb-image--note > .sb-image__placeholder {
     flex: 1 0 auto;
     height: auto;
+  }
+
+  /* That note is drawn only once the block's stylesheet shows it, while the
+     picture's file fails: without this rule hero.spec.ts's "a good file put
+     into a picture whose file failed is shown, …" fails. */
+  .sb-image.sb-image--note[hidden] {
+    display: none;
   }
 
   .sb-link--inert {

@@ -272,32 +272,48 @@ function toAdd(value: unknown, offset: number): unknown {
   return { ...picture, wanted: longestText(limits.imageWanted, "wide", offset) };
 }
 
-/** Every picture in `value` (a group's or a list's fields, at any depth) made still to add. */
-function picturesToAdd(
+/** A picture's change, given its value and its count (1 for the first picture found). */
+type PictureChange = (value: unknown, count: number) => unknown;
+
+/** Every picture in `value` (a group's or a list's fields, at any depth) changed by `change`. */
+function changePictures(
   fields: readonly FieldDescription[],
   value: unknown,
+  change: PictureChange,
   found: { count: number },
 ): unknown {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
   const out: Record<string, unknown> = { ...(value as Record<string, unknown>) };
   for (const field of fields) {
     if (field.key === null || !Object.hasOwn(out, field.key)) continue;
-    out[field.key] = fieldToAdd(field, out[field.key], found);
+    out[field.key] = changeField(field, out[field.key], change, found);
   }
   return out;
 }
 
-function fieldToAdd(field: FieldDescription, value: unknown, found: { count: number }): unknown {
+function changeField(
+  field: FieldDescription,
+  value: unknown,
+  change: PictureChange,
+  found: { count: number },
+): unknown {
   if (field.kind === "image") {
     found.count += 1;
-    return toAdd(value, found.count);
+    return change(value, found.count);
   }
-  if (field.kind === "group") return picturesToAdd(field.fields ?? [], value, found);
+  if (field.kind === "group") return changePictures(field.fields ?? [], value, change, found);
   if (field.kind === "list" && field.item && Array.isArray(value)) {
     const item = field.item;
-    return value.map((entry) => fieldToAdd(item, entry, found));
+    return value.map((entry) => changeField(item, entry, change, found));
   }
   return value;
+}
+
+/** A copy of `sample` with every picture changed, or `undefined` when it holds none. */
+function withPicturesChanged(schema: PropsSchema, sample: unknown, change: PictureChange): unknown {
+  const found = { count: 0 };
+  const changed = changePictures(describeFields(schema), sample, change, found);
+  return found.count === 0 ? undefined : changed;
 }
 
 /**
@@ -308,7 +324,21 @@ function fieldToAdd(field: FieldDescription, value: unknown, found: { count: num
  * it is, so a sample a block's `longest` hook adjusted stays adjusted.
  */
 export function longestWithPicturesToAdd(schema: PropsSchema, sample: unknown): unknown {
-  const found = { count: 0 };
-  const changed = picturesToAdd(describeFields(schema), sample, found);
-  return found.count === 0 ? undefined : changed;
+  return withPicturesChanged(schema, sample, toAdd);
+}
+
+/**
+ * A longest-words sample with every picture's file swapped for `assetId`, a
+ * picture whose file the sample's context fails to load, its words kept: in
+ * the builder, each picture is drawn as the panel for a file that failed,
+ * holding its description. A copy; `undefined` when the sample holds no picture.
+ */
+export function longestWithFilesThatFail(
+  schema: PropsSchema,
+  sample: unknown,
+  assetId: string,
+): unknown {
+  return withPicturesChanged(schema, sample, (value) =>
+    value === null || typeof value !== "object" ? value : { ...value, assetId },
+  );
 }

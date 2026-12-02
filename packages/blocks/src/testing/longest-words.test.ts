@@ -17,6 +17,7 @@ import { fontChoices } from "../brand/fonts";
 import { longestSampleProblems } from "./longest-check";
 import {
   longestText,
+  longestWithFilesThatFail,
   longestWithPicturesToAdd,
   longestWordsKinds,
   longestWordsSample,
@@ -281,7 +282,7 @@ describe("a field the generated sample cannot fill from its kind and limits", ()
   });
 });
 
-describe("the longest-words sample with every picture still to add", () => {
+describe("the longest-words samples with every picture still to add, or every file failing", () => {
   const picture = (label: string) =>
     field(imageSchema, { label, help: "A picture.", start: { alt: "", wanted: "A picture" } });
   const schema = z.strictObject({
@@ -337,5 +338,33 @@ describe("the longest-words sample with every picture still to add", () => {
     const bare = longestWordsSample(schema, "wide", { optionalFields: false });
     const toAdd = longestWithPicturesToAdd(schema, bare) as Record<string, unknown>;
     expect(Object.hasOwn(toAdd, "logo")).toBe(false);
+  });
+
+  it("swaps every picture's file for the one given, at any depth, keeping its words", () => {
+    const generated = longestWordsSample(schema, "wide");
+    const before = structuredClone(generated);
+    const failing = longestWithFilesThatFail(schema, generated, "ast_fails") as Record<
+      string,
+      unknown
+    >;
+    expect(generated).toEqual(before);
+    const parsed = schema.parse(failing);
+    const original = schema.parse(generated);
+    const pictures = [
+      [parsed.logo, original.logo],
+      [parsed.band.backdrop, original.band.backdrop],
+      ...parsed.cards.map((card, index) => [card.photo, original.cards[index]?.photo]),
+      ...parsed.gallery.map((picture, index) => [picture, original.gallery[index]]),
+    ];
+    expect(pictures).toHaveLength(6);
+    for (const [found, from] of pictures) {
+      expect(found).toEqual({ ...from, assetId: "ast_fails" });
+    }
+    const words = z.strictObject({
+      title: field(z.string().max(10), { label: "Title", help: "The title." }),
+    });
+    expect(
+      longestWithFilesThatFail(words, longestWordsSample(words, "wide"), "ast_fails"),
+    ).toBeUndefined();
   });
 });

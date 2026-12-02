@@ -8,6 +8,7 @@ import {
   sampleHoldsWords,
   sampleUrl,
   scanSample,
+  whenPicturesSettle,
   type SampleAddress,
 } from "./block-scan";
 import { expect, test, type Frame, type Page } from "./test";
@@ -16,7 +17,8 @@ import { expect, test, type Frame, type Page } from "./test";
 // frame: a block that scrolls sideways inside itself on purpose is not a fault,
 // the page scrolling sideways is, and a control inside a scrolling row must be
 // reachable by scrolling it; a section drawn empty for content with words is a
-// fault, one empty by design is not; a sample that does not exist fails at once.
+// fault, one empty by design is not; a sample that does not exist fails at once;
+// a sample is measured once its pictures have loaded or failed (M2-T15).
 
 /** Puts a toy block's markup in place of the sample's section, inside the site root. */
 async function toyBlock(frame: Frame, markup: string): Promise<void> {
@@ -49,6 +51,39 @@ async function openToy(page: Page): Promise<Frame> {
 }
 
 test.describe("the block scan's checks", () => {
+  test("waits for every picture to load or fail, one far down the page that waits to come into view too", async ({
+    page,
+  }) => {
+    // A picture whose file arrives half a second after it is asked for, and is not a picture.
+    await page.route("**/slow-missing-picture.png", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.fulfill({ status: 200, contentType: "image/png", body: "not a picture" });
+    });
+    const frame = await openToy(page);
+    await atWidth(page, frame, 390);
+    await frame.evaluate(() => {
+      const section = document.querySelector(".sb-site .sb-section");
+      if (!section) throw new Error("No section");
+      section.innerHTML = '<div style="height: 5000px"></div>';
+      const image = document.createElement("img");
+      image.loading = "lazy";
+      image.width = 100;
+      image.height = 100;
+      // As the builder does with a file that fails (SiteImage).
+      image.addEventListener("error", () => {
+        image.hidden = true;
+      });
+      image.src = "/slow-missing-picture.png";
+      section.append(image);
+    });
+    await whenPicturesSettle(frame);
+    const image = await frame.evaluate(() => {
+      const found = document.querySelector<HTMLImageElement>(".sb-site img");
+      return { complete: found?.complete, hidden: found?.hidden };
+    });
+    expect(image).toEqual({ complete: true, hidden: true });
+  });
+
   test("a row that scrolls sideways inside its block passes; the same row making the page scroll sideways fails", async ({
     page,
   }) => {

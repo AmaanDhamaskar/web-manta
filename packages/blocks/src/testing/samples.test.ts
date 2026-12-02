@@ -14,6 +14,7 @@ import {
   findSample,
   sampleBrand,
   sampleBrands,
+  sampleAssets,
   sampleContext,
   samplePageAddress,
   samplePictureAddress,
@@ -33,6 +34,7 @@ describe("blockSamples", () => {
       "longest-mixed",
       "longest-wide-bare",
       "longest-picture-to-add",
+      "longest-file-fails",
     ];
     expect(samples.map((sample) => `${sample.layout}/${sample.id}`)).toEqual([
       ...perLayout.map((id) => `simple/${id}`),
@@ -86,7 +88,35 @@ describe("blockSamples", () => {
         expect(result.ok, `${type} ${sample.layout}`).toBe(true);
       }
     }
-    expect(blockSamples(header).filter((sample) => sample.markup !== undefined)).toHaveLength(2);
+    expect(blockSamples(header).filter((sample) => sample.markup !== undefined)).toHaveLength(4);
+  });
+
+  it("gives each layout with a picture the wide letters with every picture's file failing, for builder markup only", () => {
+    const wide = longestWordsKinds.find((kind) => kind.id === "wide");
+    if (!wide) throw new Error("No wide kind");
+    for (const [block, type, placement, field] of [
+      [header, "header", "header", "logo"],
+      [hero, "hero", "page", "picture"],
+    ] as const) {
+      const found = blockSamples(block).filter((sample) => sample.id === "longest-file-fails");
+      expect(found.map((sample) => sample.layout)).toEqual(
+        block.definition.layouts.map((layout) => layout.id),
+      );
+      for (const sample of found) {
+        expect(sample).toMatchObject({ kind: "longest", variant: "wide", markup: "builder" });
+        const props = sample.props as Record<string, Record<string, unknown>>;
+        const longest = longestSampleOf(block, sample.layout, wide) as typeof props;
+        expect(props[field]).toEqual({ ...longest[field], assetId: "ast_fails" });
+        expect(props[field]?.alt).toMatch(/^[WM]{300}$/u);
+        expect({ ...props, [field]: undefined }).toEqual({ ...longest, [field]: undefined });
+        const result = validateSection(
+          { id: "sec_sample", block: type, layout: sample.layout, props },
+          blockRegistry,
+          { placement },
+        );
+        expect(result.ok, `${type} ${sample.layout}`).toBe(true);
+      }
+    }
   });
 
   it("keeps example ids unique within a layout", () => {
@@ -157,5 +187,16 @@ describe("the sample context", () => {
     expect(decodeURIComponent(address)).toContain(
       `width="${asset.width}" height="${asset.height}"`,
     );
+  });
+
+  it("gives the scan's two failing pictures an address that is not a picture, and the others one that is", () => {
+    for (const [id, asset] of Object.entries(sampleAssets)) {
+      expect(samplePictureAddress(asset), id).toEqual(
+        id === "ast_fails" || id === "ast_failswide"
+          ? "data:image/png;base64,AAAA"
+          : expect.stringMatching(/^data:image\/svg\+xml,/u),
+      );
+    }
+    expect(sampleAssets.ast_failswide).toMatchObject({ width: 5000, height: 100 });
   });
 });
