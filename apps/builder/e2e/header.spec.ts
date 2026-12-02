@@ -238,6 +238,65 @@ test.describe("the header at desktop widths", () => {
     });
   }
 
+  // From 48rem the simple layout gives the name a third of the row (`flex: 1 1
+  // 33%`), so a long name wraps beside the folded menu's button instead of
+  // pushing it to a row of its own; the other button, when it no longer fits,
+  // moves to a row of its own at the end (`margin-inline-start: auto`).
+  for (const brand of ["standard", "largest"]) {
+    test(`keeps the menu button beside a long name and puts the other button at the end of its own row: ${brand} brand`, async ({
+      page,
+    }) => {
+      const frame = await openSample(page, {
+        block: "header",
+        layout: "simple",
+        content: {
+          name: "W".repeat(60),
+          menu: Array.from({ length: 8 }, () => ({
+            label: "W".repeat(80),
+            to: { kind: "url", href: "https://example.com" },
+          })),
+          menuButton: "Menu",
+          action: { label: "W".repeat(40), to: { kind: "phone", number: "0113 496 0000" } },
+        },
+        brand,
+        mode: "export",
+      });
+      for (const width of [768, 900, 1024, 1440]) {
+        await atWidth(page, frame, width);
+        const rows = await frame.evaluate(() => {
+          const box = (selector: string) => {
+            const found = document.querySelector(selector)?.getBoundingClientRect();
+            if (!found) throw new Error(`No ${selector}`);
+            return { top: found.top, bottom: found.bottom, right: found.right };
+          };
+          const inner = document.querySelector(".sb-header__inner");
+          if (!inner) throw new Error("No bar");
+          const end =
+            inner.getBoundingClientRect().right - parseFloat(getComputedStyle(inner).paddingRight);
+          return {
+            home: box(".sb-header__home"),
+            toggle: box(".sb-header__toggle"),
+            action: box(".sb-header__action"),
+            end,
+          };
+        });
+        expect(
+          rows.toggle.top < rows.home.bottom && rows.toggle.bottom > rows.home.top,
+          `${width} wide: the menu button is on the name's row`,
+        ).toBe(true);
+        expect(
+          rows.action.top,
+          `${width} wide: the other button is below the name`,
+        ).toBeGreaterThanOrEqual(rows.home.bottom - 1);
+        expect(
+          Math.abs(rows.action.right - rows.end),
+          `${width} wide: the other button ends at the end of the bar`,
+        ).toBeLessThanOrEqual(1);
+        expect(await layoutProblems(frame), `${width} wide`).toEqual([]);
+      }
+    });
+  }
+
   for (const layout of ["simple", "centred"]) {
     test(`opens its panel under the bar's content, not the screen's edge, where ::details-content is missing: ${layout}`, async ({
       page,

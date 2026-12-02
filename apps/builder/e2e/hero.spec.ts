@@ -8,8 +8,9 @@ import { expect, test, type Frame, type Page } from "./test";
 //   drawn above the picture and below the words, and the words measure at least
 //   4.5:1 against the colour actually drawn beside them: over a white picture
 //   (the hardest for light words), with no picture (the band) and over a file
-//   that fails, in both markups, on the test brand and the dark one, at 320 and
-//   1440. The accessibility scan only marks text over a picture "needs review".
+//   that fails, in both markups, on the test brand and the dark one, at 320,
+//   600, 768 and 1440 (each of the hero's bands: below 30rem, from 30rem, from
+//   48rem). The accessibility scan only marks text over a picture "needs review".
 // - In the builder, a note for a picture still to add, at its 300-character
 //   limit, stays inside its own panel, readable, in every layout.
 // - In the builder, beside and below the words, a picture whose file fails to
@@ -186,7 +187,7 @@ for (const brand of ["standard", "contrast"]) {
             picture === "white" ? whitePicture : brokenPicture,
           );
         }
-        for (const width of [320, 1440]) {
+        for (const width of [320, 600, 768, 1440]) {
           await atWidth(page, frame, width);
           await settle(page, frame);
           const where = `${picture} picture, ${width} wide`;

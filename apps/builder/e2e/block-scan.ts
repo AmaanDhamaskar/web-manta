@@ -1,7 +1,10 @@
 // The browser scan every block is checked on (M2-T07), as functions the specs
 // call: open one sample alone (/dev/blocks/sample), lay it out at a width, and
 // list what is wrong with it, in words a failing test prints. What it checks,
-// and why, is in docs/decisions.md (M2-T07, "The browser scan").
+// and why, is in docs/decisions.md (M2-T07, "The browser scan"; M2-T10).
+
+import { blockDefinitions } from "@builder/blocks/definitions";
+import { describeFields, type FieldDescription } from "@builder/site-model";
 
 import {
   describeViolations,
@@ -59,9 +62,23 @@ export async function settle(page: Page, frame: Frame): Promise<void> {
   await frame.evaluate(twoFrames);
 }
 
-/** Opens a sample alone and returns its frame, once its content is drawn in its fonts. */
+/**
+ * Opens a sample alone and returns its frame, once its content is drawn in its
+ * fonts. Throws at once, naming the address, when the page does not answer 200
+ * (404: no such block, layout, sample, brand or mode).
+ */
 export async function openSample(page: Page, address: SampleAddress): Promise<Frame> {
-  await page.goto(sampleUrl(address));
+  const url = sampleUrl(address);
+  const response = await page.goto(url);
+  const status = response?.status();
+  if (status === 404) {
+    throw new Error(
+      `The sample at ${url} does not exist (the page answered 404): check the block, layout, sample, brand and mode in the address.`,
+    );
+  }
+  if (status !== 200) {
+    throw new Error(`The sample at ${url} answered ${status ?? "nothing"}, not 200.`);
+  }
   const element = await page.waitForSelector('iframe[data-sample-frame][data-ready="true"]');
   const frame = await element.contentFrame();
   if (!frame) throw new Error("The sample has no frame");
@@ -106,6 +123,15 @@ export async function hasDisclosure(frame: Frame): Promise<boolean> {
  * - a control in an open disclosure is not shown.
  * Visually hidden text (`.sb-visually-hidden`) is left out; a control in a closed
  * disclosure is not drawn, so it is left out until the disclosure is opened.
+ *
+ * An element that scrolls sideways itself (`overflow-x: auto` or `scroll`: a
+ * wide table, a row of cards) is measured as one box: its content running past
+ * its edge is not a spill, and what is inside it is not measured against the
+ * page's edge but against where its content starts (content before that cannot
+ * be scrolled to); so is a line of text whose own element is the scroller. A
+ * control inside one is scrolled to, the middle of it checked as above, and the
+ * scrolling put back. Two controls overlap only where both are shown, except
+ * inside a scroller around both, where they scroll together.
  */
 export async function layoutProblems(frame: Frame): Promise<string[]> {
   return frame.evaluate(() => {
@@ -128,14 +154,54 @@ export async function layoutProblems(frame: Frame): Promise<string[]> {
       const box = element.getBoundingClientRect();
       return box.width > 0.5 && box.height > 0.5;
     };
+    const scrolls = (value: string) => value === "auto" || value === "scroll";
+    /** The elements of the site around `element` that scroll sideways, the nearest first. */
+    const scrollersOf = (element: Element): Element[] => {
+      const found: Element[] = [];
+      for (let parent = element.parentElement; parent && root.contains(parent);) {
+        if (scrolls(getComputedStyle(parent).overflowX)) found.push(parent);
+        parent = parent.parentElement;
+      }
+      return found;
+    };
+    /** Where a scrolling element's content starts, on the screen, as scrolled now. */
+    const scrollStart = (scroller: Element) =>
+      scroller.getBoundingClientRect().left + scroller.clientLeft - scroller.scrollLeft;
+    /** The part of the screen a scrolling element shows its content in. */
+    const shownArea = (scroller: Element) => {
+      const box = scroller.getBoundingClientRect();
+      const left = box.left + scroller.clientLeft;
+      const top = box.top + scroller.clientTop;
+      return { left, top, right: left + scroller.clientWidth, bottom: top + scroller.clientHeight };
+    };
+    /**
+     * Not past the page's edge, or, inside a scrolling element, not before where
+     * its content starts. For a line of text, `element` is the text's own element,
+     * which counts as the scroller when it scrolls itself.
+     */
+    const placeProblem = (
+      element: Element,
+      left: number,
+      right: number,
+      text = false,
+    ): string | undefined => {
+      const [scroller] =
+        text && scrolls(getComputedStyle(element).overflowX) ? [element] : scrollersOf(element);
+      if (scroller) {
+        const start = scrollStart(scroller);
+        return left < start - 0.5
+          ? `before the start of ${describe(scroller)}, where scrolling it cannot reach (${Math.round(start - left)}px)`
+          : undefined;
+      }
+      return left < -0.5 || right > screen + 0.5
+        ? `past the page's edge (${Math.round(left)} to ${Math.round(right)}, the page is ${screen})`
+        : undefined;
+    };
     const elements = [...root.querySelectorAll("*")].filter(drawn);
     for (const element of elements) {
       const box = element.getBoundingClientRect();
-      if (box.left < -0.5 || box.right > screen + 0.5) {
-        problems.push(
-          `${describe(element)} reaches past the page's edge (${Math.round(box.left)} to ${Math.round(box.right)}, the page is ${screen})`,
-        );
-      }
+      const misplaced = placeProblem(element, box.left, box.right);
+      if (misplaced) problems.push(`${describe(element)} reaches ${misplaced}`);
       const style = getComputedStyle(element);
       if (style.display === "inline" || style.display === "contents") continue;
       const clips = (value: string) => value === "hidden" || value === "clip";
@@ -143,7 +209,12 @@ export async function layoutProblems(frame: Frame): Promise<string[]> {
       const down = element.scrollHeight - element.clientHeight;
       if (clips(style.overflowX) && across > 1) {
         problems.push(`${describe(element)} cuts off its content sideways by ${across}px`);
-      } else if (!clips(style.overflowX) && element.clientWidth > 0 && across > 1) {
+      } else if (
+        !clips(style.overflowX) &&
+        !scrolls(style.overflowX) &&
+        element.clientWidth > 0 &&
+        across > 1
+      ) {
         problems.push(`${describe(element)}: its content spills out sideways by ${across}px`);
       }
       if (clips(style.overflowY) && down > 1) {
@@ -158,8 +229,9 @@ export async function layoutProblems(frame: Frame): Promise<string[]> {
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const line of range.getClientRects()) {
-        if (line.width > 0.5 && (line.left < -0.5 || line.right > screen + 0.5)) {
-          problems.push(`text in ${describe(parent)} runs past the page's edge`);
+        const misplaced = line.width > 0.5 && placeProblem(parent, line.left, line.right, true);
+        if (misplaced) {
+          problems.push(`text in ${describe(parent)} runs ${misplaced}`);
           break;
         }
       }
@@ -168,11 +240,26 @@ export async function layoutProblems(frame: Frame): Promise<string[]> {
     const controlSelector =
       'a[href], button, summary, input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const controls = elements.filter((element) => element.matches(controlSelector));
+    // A control's box, cut to what the scrolling elements around it show, except
+    // those around `other` too (the two scroll together there).
+    const shownBox = (control: Element, other: Element) => {
+      const box = control.getBoundingClientRect();
+      let { left, top, right, bottom } = box;
+      for (const scroller of scrollersOf(control)) {
+        if (scroller.contains(other)) continue;
+        const area = shownArea(scroller);
+        left = Math.max(left, area.left);
+        top = Math.max(top, area.top);
+        right = Math.min(right, area.right);
+        bottom = Math.min(bottom, area.bottom);
+      }
+      return { left, top, right, bottom };
+    };
     for (const [index, first] of controls.entries()) {
-      const a = first.getBoundingClientRect();
       for (const second of controls.slice(index + 1)) {
         if (first.contains(second) || second.contains(first)) continue;
-        const b = second.getBoundingClientRect();
+        const a = shownBox(first, second);
+        const b = shownBox(second, first);
         const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
         const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
         if (across > 0.5 && down > 0.5) {
@@ -183,19 +270,42 @@ export async function layoutProblems(frame: Frame): Promise<string[]> {
       }
     }
     for (const control of controls) {
+      // Scroll each element around the control, innermost first, to bring its
+      // middle to the middle of what that element shows; put them back after.
+      const scrollers = scrollersOf(control);
+      const before = scrollers.map((scroller) => scroller.scrollLeft);
+      for (const scroller of scrollers) {
+        const box = control.getBoundingClientRect();
+        const area = shownArea(scroller);
+        scroller.scrollTo({
+          left: scroller.scrollLeft + (box.left + box.right - area.left - area.right) / 2,
+          behavior: "instant",
+        });
+      }
       const box = control.getBoundingClientRect();
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
-      if (x < 0 || x >= screen || y < 0 || y >= window.innerHeight) {
-        problems.push(`the middle of ${describe(control)} is off the page`);
-        continue;
-      }
-      const hit = document.elementFromPoint(x, y);
-      if (!hit || !(hit === control || control.contains(hit))) {
+      const hidden = scrollers.find((scroller) => {
+        const area = shownArea(scroller);
+        return x < area.left || x >= area.right;
+      });
+      if (hidden) {
         problems.push(
-          `${describe(control)} is covered at its middle by ${hit ? describe(hit) : "nothing"}`,
+          `the middle of ${describe(control)} cannot be scrolled into view in ${describe(hidden)}`,
         );
+      } else if (x < 0 || x >= screen || y < 0 || y >= window.innerHeight) {
+        problems.push(`the middle of ${describe(control)} is off the page`);
+      } else {
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || !(hit === control || control.contains(hit))) {
+          problems.push(
+            `${describe(control)} is covered at its middle by ${hit ? describe(hit) : "nothing"}`,
+          );
+        }
       }
+      scrollers.forEach((scroller, at) =>
+        scroller.scrollTo({ left: before[at] ?? 0, behavior: "instant" }),
+      );
     }
     for (const details of root.querySelectorAll<HTMLDetailsElement>("details[open]")) {
       for (const control of details.querySelectorAll(controlSelector)) {
@@ -434,6 +544,13 @@ export async function accessibilityProblems(page: Page): Promise<string[]> {
 /** A name for a screenshot file: lowercase letters, digits and hyphens. */
 const fileName = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/gu, "-");
 
+/** Photographs the whole page into the test's output folder and attaches it to the test's report. */
+async function photograph(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${fileName(name)}.png`);
+  await page.screenshot({ path, fullPage: true });
+  await testInfo.attach(name, { path, contentType: "image/png" });
+}
+
 /**
  * Whether the sample drew its block: its section is there, as the block's own
  * (`.sb-section--<type>`), not the plain placeholder the builder shows for a
@@ -464,17 +581,91 @@ export async function drawnProblems(frame: Frame, type: string): Promise<string[
   }, type);
 }
 
+/** Whether content holds words a visitor reads: a text field or a link's label that is not blank. */
+function holdsWords(fields: readonly FieldDescription[], value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return fields.some((field) => {
+    if (field.key === null) return false;
+    const inner = record[field.key];
+    return fieldHoldsWords(field, inner);
+  });
+}
+
+function fieldHoldsWords(field: FieldDescription, value: unknown): boolean {
+  switch (field.kind) {
+    case "text":
+    case "longText":
+    case "richText":
+      return typeof value === "string" && value.trim() !== "";
+    case "link":
+      return (
+        value !== null &&
+        typeof value === "object" &&
+        typeof (value as { label?: unknown }).label === "string" &&
+        (value as { label: string }).label.trim() !== ""
+      );
+    case "group":
+      return holdsWords(field.fields ?? [], value);
+    case "list":
+      return (
+        Array.isArray(value) &&
+        field.item !== undefined &&
+        value.some((item) => field.item !== undefined && fieldHoldsWords(field.item, item))
+      );
+    default:
+      return false;
+  }
+}
+
+/** Whether a sample of this block and layout holds words a visitor reads (false when the catalogue has no such layout). */
+export function sampleHoldsWords(block: string, layout: string, props: unknown): boolean {
+  const schema = blockDefinitions
+    .find((definition) => definition.type === block)
+    ?.layouts.find((candidate) => candidate.id === layout)?.schema;
+  return schema !== undefined && holdsWords(describeFields(schema), props);
+}
+
+/**
+ * Whether the block's section, drawn, shows anything: a line of text that is not
+ * visually hidden, or a picture, a drawing, a video, a frame or a form field. A
+ * section drawn as an empty wrapper is a fault when its content has words to
+ * show; a block empty by design (no words in its content) is not asked this.
+ */
+export async function emptyProblems(frame: Frame, type: string): Promise<string[]> {
+  return frame.evaluate((block) => {
+    const section = document.querySelector(`.sb-site .sb-section--${block}`);
+    if (!section) return [`the sample's "${block}" section is not drawn`];
+    const shown = (element: Element): boolean => {
+      if (element.closest(".sb-visually-hidden")) return false;
+      if (!element.checkVisibility({ visibilityProperty: true })) return false;
+      const box = element.getBoundingClientRect();
+      return box.width > 0.5 && box.height > 0.5;
+    };
+    const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.textContent?.trim() && node.parentElement && shown(node.parentElement)) return [];
+    }
+    const media = "img, svg, video, canvas, iframe, input, select, textarea, button";
+    if ([...section.querySelectorAll(media)].some(shown)) return [];
+    return [
+      `the "${block}" block is drawn with nothing in it to see, though its content has words a visitor reads`,
+    ];
+  }, type);
+}
+
 /** Every-run scans check accessibility at these widths only; `BLOCK_SCAN=full` at every width. */
 export const accessibilityWidths: readonly number[] =
   process.env.BLOCK_SCAN === "full" ? scanWidths : [320, 1440];
 
 /**
  * Scans one sample at every width, with its disclosures closed and then open:
- * that it drew its block, the layout, the names (builder markup), the chevron,
- * and the accessibility scan at `accessibilityWidths` (or the widths given). A
- * state with a problem is photographed into the test's output folder; a clean
- * one is not. Returns every problem, each with the width and state it was
- * found at.
+ * that it drew its block (and, for content with words, something in it to see),
+ * the layout, the names (builder markup), the chevron, and the accessibility
+ * scan at `accessibilityWidths` (or the widths given). A state with a problem,
+ * and a sample that did not draw its block, is photographed into the test's
+ * output folder and attached to the test; a clean one is not. Returns every
+ * problem, each with the width and state it was found at.
  */
 export async function scanSample(
   page: Page,
@@ -485,7 +676,11 @@ export async function scanSample(
 ): Promise<string[]> {
   const frame = await openSample(page, address);
   const drawn = await drawnProblems(frame, address.block);
-  if (drawn.length > 0) return drawn;
+  if (drawn.length > 0) {
+    await photograph(page, testInfo, `${address.brand}-${address.mode}-not-drawn`);
+    return drawn;
+  }
+  const words = sampleHoldsWords(address.block, address.layout, props);
   const problems: string[] = [];
   const axeWidths = options.accessibilityAt ?? accessibilityWidths;
   for (const width of options.widths ?? scanWidths) {
@@ -497,6 +692,7 @@ export async function scanSample(
       await setDisclosures(frame, state === "open");
       await settle(page, frame);
       const found = [
+        ...(words ? await emptyProblems(frame, address.block) : []),
         ...(await layoutProblems(frame)),
         ...(await chevronProblems(page)),
         ...(address.mode === "builder" ? await nameProblems(page, props) : []),
@@ -504,12 +700,7 @@ export async function scanSample(
       ];
       problems.push(...found.map((problem) => `${width} wide, ${state}: ${problem}`));
       if (found.length > 0) {
-        await page.screenshot({
-          path: testInfo.outputPath(
-            `${fileName(`${address.brand}-${address.mode}-${width}-${state}`)}.png`,
-          ),
-          fullPage: true,
-        });
+        await photograph(page, testInfo, `${address.brand}-${address.mode}-${width}-${state}`);
       }
     }
     await setDisclosures(frame, false);

@@ -8,12 +8,13 @@ import { expect, test } from "./test";
 // and sample (starting content, full sample, examples, longest words), read from
 // the catalogue so a block added later is scanned without editing this file, it
 // lays the sample out alone at 320, 390, 768, 900 and 1440 wide, with any
-// disclosure closed and open, and checks: that the sample drew its block, no
-// sideways scrolling, nothing clipped, no overlapping or covered control, the
-// accessibility tree's names against the fields' words, the menu button's
-// chevron, and the accessibility scan (at 320 and 1440 every run, at every
-// width with BLOCK_SCAN=full). A state with a problem is photographed into the
-// test's output folder.
+// disclosure closed and open, and checks: that the sample drew its block (with
+// something in it to see, when its content has words), no sideways scrolling
+// (a block's own sideways scroller is measured as one box), nothing clipped, no
+// overlapping or covered control, the accessibility tree's names against the
+// fields' words, the menu button's chevron, and the accessibility scan (at 320
+// and 1440 every run, at every width with BLOCK_SCAN=full). A state with a
+// problem is photographed and attached to the test.
 //
 // Every run: each sample in builder and export markup on the test brand; the
 // longest-words samples also on the largest brand; and a brand sweep, each

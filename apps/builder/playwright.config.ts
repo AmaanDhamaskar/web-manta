@@ -10,6 +10,10 @@ export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
   fullyParallel: true,
+  // In CI, a worker for each of the runner's processors (Playwright's default is
+  // half of them): on two processors the block scan took 5.2 minutes with two
+  // workers and 9.5 with one (docs/decisions.md, M2-T10).
+  ...(inCI ? { workers: "100%" } : {}),
   forbidOnly: inCI,
   retries: 0,
   reporter: inCI ? [["list"], ["html", { open: "never" }]] : "list",
