@@ -14,6 +14,19 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-02 · M2-T08 approved in its second round; an address with whitespace makes no link; what was filed
+Decided by: orchestrator
+Choice:
+- **Two rounds.** The first review found the code sound and one sentence of the task's entry false: it said a space inside an `<address>` in formatted text is always refused, while a phone number with spaces, `[x](<tel:+44 113 496 0000>)`, became a link whose address held the spaces. The second review approved with no blocker and no major, after comparing the two rounds' parsers over 500,091 inputs (no difference outside the one case changed). My own `npm run verify` (3,687 passed, 350 skipped) and the browser tests (348 passed, 5.5 minutes on four workers) passed on the approved files, committed unchanged as `7d67596`. CI on that commit is green, after waiting about twenty minutes in GitHub's queue: Verify 4 min 16 s; the four browser-test shards 3:07, 2:36, 3:18 and 1:51.
+- **An address written with whitespace in formatted text makes no link** (decided between the rounds). Inside `<…>` it is not read as an address at all, as for a line break, and all of it is shown as text. CommonMark allows spaces there; a link field never writes an address with a space (a phone number's spaces are taken out), and formatted text now agrees with it.
+- **One way round it is left, and filed.** A numeric character reference to a space in a phone number (`tel:+44&#32;113…`) is decoded after the whitespace test and still reaches the link's address; the code before the task did the same for the plain form. It is stated in the task's entry, which leaves out one case (a bracketed number). Closing it, and three small points in the same lines, is point 18 of M2-T19.
+- **More was removed than the task named.** With the two placeholders the task names went the three that only read them (`harnessPlaceholder`, `checksPlaceholder`, `exporterPlaceholder`); those packages export nothing until M3 and M6 fill them, and keep their dependencies. Two files outside the task's paths changed because they read a removed placeholder (`packages/blocks/src/entry-points.test.ts`, `apps/builder/e2e/smoke.spec.ts`); the reviewer checked that what those tests held is still held. The home page now says what the builder is for and that it is not ready yet, until M4 replaces it.
+- **Filed elsewhere.** To M2-T17 (point 17): the site model's own last placeholder, and a doc comment there that contradicts its phone rule. To M2-T05 and M6: `pictureSource` hands on whatever picture address its caller gives it, unchecked, so each caller returns only its own addresses and tests that.
+- **Known, and left.** A hook's answer can still be written as an empty `{}` (a `Map`, a nested promise): that is how JSON works and it is harmless. The formatted-text parser's time grows with the square of the length on the worst inputs (72 ms at the 5,000-character limit, 26 ms before), which matters only if that limit rises.
+- **For the record.** The implementer tried to run a downloaded Markdown parser to compare against; the session's permission system refused, and it compared against the CommonMark specification's rules instead. Nothing was added to the repository or its dependencies (the reviewer checked every `package.json`, the lockfile and `node_modules`); the downloaded archive remains only in npm's cache on the build machine.
+Why: the person asked that each decision made for them be recorded, and that what a review approved and what is committed be the same text.
+Rules out / revisit when: the formatted-text limit rises; a later task wants CommonMark's spaces inside `<…>` (then the phone rule and the link field must change with it).
+
 ## 2026-12-02 · Page addresses, formatted text's links, structured data's answers, M0's placeholders, the picture's export-hydration test
 Decided by: M2-T08
 Choice:
