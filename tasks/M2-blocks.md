@@ -258,9 +258,24 @@ Accept:
 - `npm run verify` and the browser tests pass.
 Not here: new behaviour in the primitives; other blocks; the longest-words guard (M2-T18).
 
+### M2-T20 · Each check `checkBlock` registers is held by a test (from M2-T17's first review)
+Owns: `packages/blocks/src/testing/check-block.tsx`, `packages/blocks/src/testing/testing.test.tsx` and the toy blocks it uses, `packages/blocks/README.md` (the Checks line, only if it changes, without lengthening it), `docs/decisions.md` (entry)
+Depends on: M2-T17
+Parallel: no
+Read first: the `docs/decisions.md` entries for M2-T17 (the task's own and the orchestrator's); `packages/blocks/src/testing/check-block.tsx` and `testing.test.tsx`
+Goal: A block author trusts a passing `checkBlock`. Today a test can see only the names of the checks it registers, so `checkBlock` could stop running any one of them and nothing would fail; after this task each registered check is shown to fail on a faulty toy block.
+Deliver (each code change needs a test or a named mutation that fails without it):
+1. Measured by M2-T17's implementer and reviewer: `checkBlock` imports `describe`, `it` and `expect` from Vitest and registers its checks; the tests in `testing.test.tsx` read the registered names through the task tree and test the helper functions the bodies call, but no registered body is itself held. These mutations pass every test: the heading test's body replaced by `expect([]).toEqual([])`; the full-sample test calling the scan in builder markup only; the example test's body emptied; the stylesheet test's body emptied. Let a test run each body `checkBlock` registers against a toy block that is faulty in exactly that one way and see it fail, and against a sound toy and see it pass. The reviewer's suggestion is that `checkBlock` take its `describe` and `it` from its caller, defaulting to Vitest's, so that a test can collect the bodies and run them; use that or something smaller, and say why. Every block's test calls `checkBlock(block)` with one argument: that call must keep working unchanged, and `header` and `hero` must register exactly the tests they register now (compare the names before and after).
+2. List every check `checkBlock` registers, with the toy that fails it and the mutation of its body that the new tests catch, in the report.
+Accept:
+- For every check `checkBlock` registers (the stylesheet, the starting content, the full sample, the longest-words samples, the examples, the headings, and any other you find): a test that runs the registered body on a toy block faulty in that way and expects the failure, and the four mutations above each fail a test.
+- `header` and `hero` register the same test names as before and pass; the existing samples are identical by value.
+- `npm run verify` and the browser tests pass.
+Not here: new checks; the stylesheet check's rules (M2-T17); the longest-words guard (M2-T18); other blocks.
+
 ### M2-T18 · The longest-words guard's small points and its messages; one test of the scan (split from M2-T08 before it started)
 Owns: `packages/blocks/src/testing/longest-*` with their tests, `packages/blocks/src/testing/check-block.tsx` with its test (the fullness check of point 13 only), `packages/blocks/src/contract/types.ts` (the doc comment point 13 names, only), `apps/builder/src/app/dev/blocks/not-found.tsx` with its test (point 13's wording only), `apps/builder/e2e/block-scan.spec.ts` (point 14 only), `docs/decisions.md` (entries)
-Depends on: M2-T17
+Depends on: M2-T20
 Parallel: no
 Read first: the `docs/decisions.md` entries for M2-T13 and M2-T10; `packages/blocks/src/testing/longest-check.ts` and its tests
 Goal: The messages a block's author reads when the longest-words samples go wrong say exactly what to do, and the scan's one unheld condition gets its test.
@@ -304,6 +319,8 @@ From M2-T10's first review (the browser scan, `apps/builder/e2e/block-scan.ts`; 
 - An element whose `overflow-y` scrolls counts as a sideways scroller too (its computed `overflow-x` is `auto`): a long unbroken word directly inside it is no longer reported. See the M2-T10 decisions entry.
 - `gallery.spec.ts` draws every sample of each block; watch its time as blocks are added (not measured beyond two blocks).
 Goal: Five content blocks, each with at least two layouts.
+From M2-T17's first review (what the stylesheet check refuses that a block may want; measured by the reviewer, each with its way out). A line height that is not a `--site-leading-*` variable, alone or scaled in `calc()` (`1.2`, `normal` and a variable with a fallback are refused). A space (`margin`, `padding`, `gap` and their families) written with a percentage, `em`, `px` or a viewport unit, or with another family's variable: use `--site-space-*`, switching variables in a media or container query where the space must change; for a full-width band use `inset-inline-start`, `width` and `transform`, which are free. A text size that is not a `--site-text-*` variable, alone or scaled. `border-radius: 50%`: use `--site-radius-pill` or `clip-path`. Any backslash outside a quoted string (so no escaped class names). `!important` in those kinds. Two things have no way out today: `env(safe-area-inset-*)` in a padding, and `@keyframes` (transitions are allowed). If a block here needs one of those two, stop and report it; do not change the check.
+
 Deliver: `features` (grid, list, alternating), `gallery` (grid, masonry), `testimonials` (cards, single quote; starts empty with an owner prompt; never ships sample quotes as real), `faq` (accordion with `<details>`, two-column; emits FAQ structured data), `pricing` (columns, table; one plan may be marked as recommended).
 Accept: for every block and layout, the same checks as M2-T01 through the shared test helper; each appears in `/dev/blocks`; screenshots at both widths in the report.
 Not here: changes to the contract or primitives. If the contract is missing something, report it.
