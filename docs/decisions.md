@@ -14,6 +14,15 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-02 · M2-T16 approved in its first round; its review's small points filed
+Decided by: orchestrator
+Choice:
+- **One round.** The reviewer approved M2-T16 with no blocker and no major, after building its own hydrated page (37 cases in Chromium, and the same page on the code before the task, which showed the fault in every failing case), four mutations of the component and two of the test, and a byte-for-byte comparison of 1,060 strings of markup. My own `npm run verify` (3,679 passed, 350 skipped) and the browser tests (348 passed, 5.8 minutes on four workers) passed on the approved files, committed unchanged as `035c97d`. CI on that commit is green: Verify 5 min 57 s; the four browser-test shards 4:27, 2:40, 7:37 and 1:56. The third shard took 4:29 on the commit before with the same tests, so the time is the runner's, not the change's; it is still half of the 15 minutes at which a shard is added, and worth watching.
+- **Filed, not edited into the approved files.** To M2-T08 (its point 15, tests only): no test fails if the already-failed check is attached in export markup too, and the new tests print an `act(...)` warning. To M2-T17 (its point 16): `docs/architecture.md` still says builder mode writes one function into the markup; a picture now carries three.
+- **Known, and left.** In Chromium an SVG declared `width="0" height="0"` loads and reports no width, so in hydrated builder markup it would be hidden as failed. No owner can meet it: the site model accepts JPEG, PNG, WebP and GIF, and such a file draws nothing anyway. Browsers other than Chromium were not measured.
+Why: the person asked that each decision made for them be recorded, and that what a review approved and what is committed be the same text.
+Rules out / revisit when: SVG pictures are accepted, or the builder states which browsers it supports (then measure `complete` and `naturalWidth` there before relying on the check).
+
 ## 2026-12-02 · A picture whose file failed before the page's scripts ran: a ref callback in the builder; the picture code's comments
 Decided by: M2-T16
 Choice: Everything here was measured in Chromium (Playwright 1.63) with a probe in M2-T16's scratch folder: markup drawn by `renderToString` and the same component bundled for the browser, served by Playwright's own routes, so nothing was added to the repository.
