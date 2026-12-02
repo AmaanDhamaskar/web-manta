@@ -56,22 +56,22 @@ Enforced by lint (import restrictions) from M0, and checked in review.
 | --- | --- | --- |
 | `site-model` | `zod` and nothing else | React, Next.js, Node built-ins, any other package here |
 | `blocks` | `site-model`, `zod`; React and React libraries, only in `.tsx` files and `src/components.ts` | Next.js, Node built-ins, `harness`, `checks`, `exporter`, the app |
-| `harness` | `site-model`, block **definitions** from `blocks`, the AI SDK (only under `src/providers/`) | React and React libraries, Next.js, block components, `checks`, `exporter`, the app |
-| `checks` | `site-model`, `blocks` | `harness`, Next.js, the app |
-| `exporter` | `site-model`, `blocks`, `checks` (model checks only) | `harness`, Next.js, the app |
-| `apps/builder` | all packages | provider SDKs and the AI SDK directly; Playwright, outside `playwright.config.ts` and `e2e/test.ts` |
+| `harness` | `site-model`, block **definitions** from `blocks` (block **samples** only in tests), the AI SDK (only under `src/providers/`) | React and React libraries, Next.js, block components, `checks`, `exporter`, the app |
+| `checks` | `site-model`, `blocks` (block **samples** only in tests) | `harness`, Next.js, the app |
+| `exporter` | `site-model`, `blocks` (block **samples** only in tests), `checks` (model checks only) | `harness`, Next.js, the app |
+| `apps/builder` | all packages (block **samples** only in tests, `e2e/`, `playwright.config.ts` and `src/app/dev/blocks/`) | provider SDKs and the AI SDK directly; Playwright, outside `playwright.config.ts` and `e2e/test.ts` |
 
 The lint table in `eslint.config.mjs` mirrors this one; change them together. Workspaces import one another by package name and public entry point only, never by relative path or past a package's `exports`.
 
 In `blocks`, every `.ts` file other than `src/components.ts` is React-free: it may not import React, a React library, or a `.tsx` file. JSX counts as importing React.
 
-Test files (`*.test.ts(x)`) and shared test helpers under `src/testing/**` may also import `vitest` and their own package's `devDependencies`. That allowance never extends to another workspace, to a provider SDK, or to Playwright.
+Test files (`*.test.ts(x)`) and shared test helpers under `src/testing/**` may also import `vitest` and their own package's `devDependencies`. That allowance never extends to another workspace, to a provider SDK, or to Playwright. Separately, the tests of `harness`, `checks`, `exporter` and the app may import the block samples (below).
 
 Only `packages/harness/src/providers/**` imports a provider SDK or contains a provider's name.
 
 `site-model` exposes two entry points: `@builder/site-model` (the product code) and `@builder/site-model/fixtures` (two fixture sites and a toy block registry, for tests). Every package that may import the first may import the second; nothing a product bundle loads should.
 
-`blocks` exposes two entry points: `@builder/blocks/definitions` (schemas, layouts, defaults, labels; no React) and `@builder/blocks/components` (React and CSS). Server code that only needs the catalogue imports the first.
+`blocks` exposes three entry points: `@builder/blocks/definitions` (schemas, layouts, defaults, labels; no React), `@builder/blocks/components` (React and CSS) and `@builder/blocks/samples` (what the block gallery shows and the browser scan checks: every block's samples, longest words included, and the sample brands and pictures; no React). Server code that only needs the catalogue imports the first. The samples are for tests, the browser tests (`apps/builder/e2e/` and `playwright.config.ts`) and the block gallery's pages (`apps/builder/src/app/dev/blocks/`); any other file of `harness`, `checks`, `exporter` or the app that imports them fails lint.
 
 `site-model` does not know the blocks. It defines a `BlockRegistry` interface and takes a registry as an argument wherever it validates section properties; `blocks` supplies the implementation.
 

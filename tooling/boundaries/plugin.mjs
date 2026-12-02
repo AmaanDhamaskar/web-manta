@@ -62,7 +62,15 @@ import { fileURLToPath } from "node:url";
  *   relative imports whose resolved repository path matches `pattern` are forbidden;
  *   test files that may import `module` are exempt
  */
-/** @typedef {{ scope: string, rule: string, mayImport: string[] }} WorkspaceOptions */
+/**
+ * @typedef {object} WorkspaceOptions
+ * @property {string} scope       who the row is about, as it reads in a message
+ * @property {string} rule        the sentence of the architecture the row enforces
+ * @property {string[]} mayImport workspace entry points the files may import
+ * @property {string[]} [testsMayImport]
+ *   entry points that only the row's test files and shared test helpers may
+ *   import (the same files the test allowance names), such as the block samples
+ */
 /** @typedef {{ settings: Readonly<Record<string, unknown>> }} WithSettings */
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -79,6 +87,20 @@ const testFilePattern = /\.test\.[cm]?[jt]sx?$/u;
  * groups whose `testAllowance` is "test files".
  */
 const testHelperPattern = /^(?:apps|packages)\/[^/]+\/src\/testing\//u;
+
+/**
+ * Whether a file is a test file or a shared test helper, by its path.
+ *
+ * @param {string} filename
+ * @param {string | null} relativeFile its repository path, when it is in the repository
+ * @returns {"test file" | "test helper" | null}
+ */
+const testKindOf = (filename, relativeFile) =>
+  testFilePattern.test(filename)
+    ? "test file"
+    : relativeFile !== null && testHelperPattern.test(relativeFile)
+      ? "test helper"
+      : null;
 
 /**
  * @param {unknown} value
@@ -312,7 +334,8 @@ const forbidSchema = {
  * vitest and anything in their own package's devDependencies, unless the module
  * is in a forbidden group whose `testAllowance` excludes the file. `provider-sdk`
  * is built without it, and `workspace-imports` is a separate rule, so neither is
- * ever relaxed for tests.
+ * relaxed by it; `workspace-imports` lets tests import only the entry points a row
+ * names in `testsMayImport`.
  *
  * @param {Workspace[]} workspaces
  * @param {string} description
@@ -341,13 +364,7 @@ function forbiddenModulesRule(workspaces, description, { relaxForTests }) {
       const ownWorkspace = relativeFile === null ? null : workspaceOf(workspaces, relativeFile);
       const assumed = assumedFiles(context);
       /** @type {"test file" | "test helper" | null} */
-      const testKind = !relaxForTests
-        ? null
-        : testFilePattern.test(context.filename)
-          ? "test file"
-          : relativeFile !== null && testHelperPattern.test(relativeFile)
-            ? "test helper"
-            : null;
+      const testKind = relaxForTests ? testKindOf(context.filename, relativeFile) : null;
       const testAllowance =
         testKind === null ? [] : ["vitest", ...(ownWorkspace?.devDependencies ?? [])];
 
@@ -436,7 +453,7 @@ function forbiddenModulesRule(workspaces, description, { relaxForTests }) {
 
 /**
  * @param {Workspace[]} workspaces
- * @returns {RuleModule<"notAllowed" | "appImport" | "appAlias" | "deepImport" | "selfImport" | "relativeReach" | "absolutePath" | "nodeModulesPath", [WorkspaceOptions]>}
+ * @returns {RuleModule<"notAllowed" | "testsOnly" | "appImport" | "appAlias" | "deepImport" | "selfImport" | "relativeReach" | "absolutePath" | "nodeModulesPath", [WorkspaceOptions]>}
  */
 const workspaceImportsRule = (workspaces) => ({
   defaultOptions: [{ scope: "", rule: "", mayImport: [] }],
@@ -453,6 +470,7 @@ const workspaceImportsRule = (workspaces) => ({
           scope: { type: "string" },
           rule: { type: "string" },
           mayImport: { type: "array", items: { type: "string" } },
+          testsMayImport: { type: "array", items: { type: "string" } },
         },
         required: ["scope", "rule", "mayImport"],
         additionalProperties: false,
@@ -460,6 +478,8 @@ const workspaceImportsRule = (workspaces) => ({
     ],
     messages: {
       notAllowed: '"{{source}}" is not a package {{scope}} may import. {{rule}}',
+      testsOnly:
+        '"{{source}}" is for tests: in {{scope}}, only a test file (*.test.ts, *.test.tsx) or a shared test helper (src/testing/) may import it. {{rule}}',
       appImport:
         '"{{source}}" is the builder app. Packages never depend on the app; the app depends on them (docs/architecture.md, Dependency rules).',
       appAlias:
@@ -482,6 +502,8 @@ const workspaceImportsRule = (workspaces) => ({
     if (!options || relativeFile === null) return {};
     const ownWorkspace = workspaceOf(workspaces, relativeFile);
     const mayImport = new Set(options.mayImport);
+    const testsMayImport = new Set(options.testsMayImport ?? []);
+    const inTest = testKindOf(context.filename, relativeFile) !== null;
     const data = { scope: options.scope, rule: options.rule };
 
     /**
@@ -551,7 +573,11 @@ const workspaceImportsRule = (workspaces) => ({
           messageId: "deepImport",
           data: { source, name, entries: entries || "nothing (it has no public entry points)" },
         });
-      } else if (!mayImport.has(source)) {
+      } else if (mayImport.has(source) || (inTest && testsMayImport.has(source))) {
+        return;
+      } else if (testsMayImport.has(source)) {
+        context.report({ node, messageId: "testsOnly", data: { source, ...data } });
+      } else {
         context.report({ node, messageId: "notAllowed", data: { source, ...data } });
       }
     });

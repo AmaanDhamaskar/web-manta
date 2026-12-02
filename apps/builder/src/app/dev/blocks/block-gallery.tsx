@@ -1,12 +1,13 @@
 "use client";
 
 import { siteCatalogue } from "@builder/blocks/components";
-import { blockSamples, sampleBrands, type BlockSample } from "@builder/blocks/definitions";
+import { blockSamples, sampleBrands, type BlockSample } from "@builder/blocks/samples";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Segmented } from "@/ui/Segmented";
 import { Select } from "@/ui/Select";
 
+import { galleryHref } from "./gallery-query";
 import { SampleFrame } from "./sample-frame";
 import { sampleHref } from "./sample-query";
 
@@ -19,8 +20,6 @@ const modeOptions = [
   { value: "builder", label: "Builder markup" },
   { value: "export", label: "Export markup" },
 ] as const satisfies ReadonlyArray<{ value: Mode; label: string }>;
-
-const allBlocks = "all";
 
 /**
  * A sample frame shown at most as wide as its column: a 1440-pixel frame is
@@ -81,18 +80,17 @@ function ScaledFrame({
 }
 
 /**
- * The block gallery: every registered block, each layout and each sample (its
- * starting content, its fixtures and its longest words), drawn at a phone's and a
- * desktop's width, in the brand and the markup chosen above. Changing either
- * redraws the samples in place.
+ * The block gallery: one registered block at a time, `initialBlock` first, with
+ * each layout and each sample (its starting content, its fixtures and its longest
+ * words), drawn at a phone's and a desktop's width, in the brand and the markup
+ * chosen above. Changing either redraws the samples in place; choosing another
+ * block draws that block's samples instead and puts it in the address.
  */
-export function BlockGallery() {
+export function BlockGallery({ initialBlock }: { initialBlock: string }) {
   const [brandId, setBrandId] = useState<string>(sampleBrands[0]?.id ?? "standard");
   const [mode, setMode] = useState<Mode>("builder");
-  const [shown, setShown] = useState<string>(allBlocks);
-  const blocks = siteCatalogue.blocks.filter(
-    (block) => shown === allBlocks || block.definition.type === shown,
-  );
+  const [shown, setShown] = useState<string>(initialBlock);
+  const blocks = siteCatalogue.blocks.filter((block) => block.definition.type === shown);
 
   return (
     <div
@@ -100,6 +98,7 @@ export function BlockGallery() {
       data-block-gallery=""
       data-brand={brandId}
       data-mode={mode}
+      data-block={shown}
     >
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4 rounded-window bg-surface p-4 shadow-card">
         <Select
@@ -114,16 +113,15 @@ export function BlockGallery() {
         <Select
           label="Block"
           className="w-64"
-          options={[
-            { value: allBlocks, label: "Every block" },
-            ...siteCatalogue.blocks.map((block) => ({
-              value: block.definition.type,
-              label: block.definition.type,
-            })),
-          ]}
+          options={siteCatalogue.blocks.map((block) => ({
+            value: block.definition.type,
+            label: block.definition.type,
+          }))}
           value={shown}
           onValueChange={(next) => {
-            if (next !== null) setShown(next);
+            if (next === null) return;
+            setShown(next);
+            window.history.replaceState(null, "", galleryHref(next));
           }}
         />
         <div className="flex flex-col gap-1.5">

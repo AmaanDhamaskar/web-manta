@@ -1,5 +1,5 @@
 import { headerFixtures } from "@builder/blocks/components";
-import { sampleBrand } from "@builder/blocks/definitions";
+import { sampleBrand } from "@builder/blocks/samples";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 

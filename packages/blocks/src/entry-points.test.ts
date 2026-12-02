@@ -11,9 +11,24 @@
 // definitions entry makes the registry (`createRegistry` throws on a faulty
 // block, naming it), and the components entry makes the catalogue (which throws
 // on a registered block with no component). A mistake in a block fails here first.
+//
+// The samples entry (src/samples.ts: what the gallery shows and the browser scan
+// checks) re-exports helpers that live in src/testing/, and is for tests and the
+// gallery only. The definitions entry is
+// what product code imports, so it must load no file of src/testing/: a helper
+// exported from it again fails here, whatever its name.
 import { describe, expect, it, vi } from "vitest";
 
 import manifest from "../package.json";
+
+// Vite's `import.meta.glob`, which lists files when the test is bundled (this
+// package has no Node types and may not read the disk). Its type comes with
+// `vite/client`, which the package does not load, so it is declared here.
+declare global {
+  interface ImportMeta {
+    glob(pattern: string): Record<string, () => Promise<unknown>>;
+  }
+}
 
 const reactModules = [
   "react",
@@ -24,11 +39,18 @@ const reactModules = [
 ] as const;
 const reactLoads: string[] = [];
 
+/** Every file under src/testing/ but tests and declarations, as "./testing/<path>". */
+const testingModules = Object.keys(import.meta.glob("./testing/**/*.{ts,tsx}")).filter(
+  (file) => !/\.test\.tsx?$|\.d\.ts$/u.test(file),
+);
+const testingLoads: string[] = [];
+
 /**
- * Imports a module afresh, with every React module wrapped so that loading it is
- * recorded, and returns what the module exports and the React modules it loaded.
- * The module registry and the wrappers are renewed on every call, so a load
- * earlier in this file cannot hide a later one.
+ * Imports a module afresh, with every React module and every file of src/testing/
+ * wrapped so that loading it is recorded, and returns what the module exports and
+ * the React modules and testing files it loaded. The module registry and the
+ * wrappers are renewed on every call, so a load earlier in this file cannot hide
+ * a later one.
  */
 async function importFresh<Module>(load: () => Promise<Module>) {
   vi.resetModules();
@@ -39,14 +61,29 @@ async function importFresh<Module>(load: () => Promise<Module>) {
       return importOriginal<Record<string, unknown>>();
     });
   }
-  const before = reactLoads.length;
+  for (const file of testingModules) {
+    vi.doUnmock(file);
+    vi.doMock(file, async (importOriginal) => {
+      testingLoads.push(file);
+      return importOriginal<Record<string, unknown>>();
+    });
+  }
+  const before = { react: reactLoads.length, testing: testingLoads.length };
   const exports = await load();
-  return { exports, loaded: reactLoads.slice(before) };
+  return {
+    exports,
+    loaded: reactLoads.slice(before.react),
+    testingLoaded: testingLoads.slice(before.testing),
+  };
 }
 
 describe("@builder/blocks", () => {
-  it("exposes exactly the two entry points, with no root entry", () => {
-    expect(Object.keys(manifest.exports).sort()).toEqual(["./components", "./definitions"]);
+  it("exposes exactly the three entry points, with no root entry", () => {
+    expect(Object.keys(manifest.exports).sort()).toEqual([
+      "./components",
+      "./definitions",
+      "./samples",
+    ]);
   });
 
   it("loads the definitions entry point without importing React or its JSX runtime", async () => {
@@ -55,6 +92,46 @@ describe("@builder/blocks", () => {
     expect(loaded).toEqual([]);
     expect(exports.blockDefinitionsPlaceholder.name).toBe("@builder/blocks/definitions");
     expect(exports.blockDefinitionsPlaceholder.uses).toEqual(["@builder/site-model"]);
+  });
+
+  it("sees every file of src/testing/ it wraps, the samples among them", async () => {
+    expect(testingModules).toContain("./testing/samples.ts");
+    expect(testingModules).toContain("./testing/longest-words.ts");
+    // The wrappers record a load: the samples entry loads the samples' files.
+    const { testingLoaded } = await importFresh(() => import("./samples"));
+    expect(testingLoaded).toContain("./testing/samples.ts");
+    expect(testingLoaded).toContain("./testing/longest-words.ts");
+  });
+
+  it("loads no file of src/testing/ with the definitions entry, so no sample helper is exported from it", async () => {
+    const { exports, testingLoaded } = await importFresh(() => import("./definitions"));
+    const samples = await import("./samples");
+
+    expect(testingLoaded).toEqual([]);
+    expect(Object.keys(exports).filter((name) => name in samples)).toEqual([]);
+  });
+
+  it("loads the samples entry point without importing React, and gives the gallery and the scan their samples", async () => {
+    const { exports, loaded } = await importFresh(() => import("./samples"));
+
+    expect(loaded).toEqual([]);
+    expect(Object.keys(exports).sort()).toEqual([
+      "blockSamples",
+      "findSample",
+      "longestSampleOf",
+      "longestText",
+      "longestWordsKinds",
+      "longestWordsLabels",
+      "longestWordsSample",
+      "longestWordsVariants",
+      "sampleAssets",
+      "sampleBrand",
+      "sampleBrands",
+      "sampleContext",
+      "samplePageAddress",
+      "samplePictureAddress",
+    ]);
+    expect(exports.sampleBrands.map((entry) => entry.id)).toContain("standard");
   });
 
   it("builds the registry from every block's definition and the font list when the definitions load", async () => {

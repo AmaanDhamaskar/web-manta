@@ -1,5 +1,5 @@
 import { siteCatalogue } from "@builder/blocks/components";
-import { blockSamples, sampleBrands } from "@builder/blocks/definitions";
+import { blockSamples, sampleBrands } from "@builder/blocks/samples";
 
 import { atWidth, layoutProblems, openSample, setDisclosures, settle } from "./block-scan";
 import { reviewerCases, typicalCases, type HeaderCase } from "./header-contents";

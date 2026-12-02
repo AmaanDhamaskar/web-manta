@@ -1,7 +1,7 @@
 import { headerFixtures } from "@builder/blocks/components";
 import { describe, expect, it } from "vitest";
 
-import { resolveSampleQuery, sampleHref } from "./sample-query";
+import { queryRecord, resolveSampleQuery, sampleHref } from "./sample-query";
 
 describe("resolveSampleQuery", () => {
   it("finds a sample of the catalogue, on the test brand in export markup unless told", () => {
@@ -94,5 +94,16 @@ describe("sampleHref", () => {
     );
     const query = Object.fromEntries(new URL(href, "http://127.0.0.1").searchParams);
     expect(resolveSampleQuery(query).ok).toBe(true);
+  });
+});
+
+describe("queryRecord", () => {
+  it("gives a key given once as a string and a key given more than once as a list, as the page is given them", () => {
+    expect(queryRecord(new URLSearchParams("block=header&sample=a&sample=b&empty="))).toEqual({
+      block: "header",
+      sample: ["a", "b"],
+      empty: "",
+    });
+    expect(queryRecord(new URLSearchParams())).toEqual({});
   });
 });

@@ -4,7 +4,7 @@
 // anything it does not name is "not found", in words for the developer.
 
 import { siteCatalogue } from "@builder/blocks/components";
-import { findSample, sampleBrands } from "@builder/blocks/definitions";
+import { findSample, sampleBrands } from "@builder/blocks/samples";
 import * as z from "zod";
 
 const brandIds = sampleBrands.map((entry) => entry.id) as [string, ...string[]];
@@ -92,6 +92,19 @@ export function resolveSampleQuery(
   } catch {
     return notFound("The content in the address is not JSON.");
   }
+}
+
+/**
+ * An address's query as the page is given it: a key given once is a string, a
+ * key given more than once is the list of its values.
+ */
+export function queryRecord(search: URLSearchParams): Record<string, string | string[]> {
+  const record: Record<string, string | string[]> = {};
+  for (const key of new Set(search.keys())) {
+    const values = search.getAll(key);
+    record[key] = values.length === 1 ? (values[0] ?? "") : values;
+  }
+  return record;
 }
 
 /** The address of a sample on its own. */

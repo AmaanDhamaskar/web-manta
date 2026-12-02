@@ -3,7 +3,7 @@
 // are rendered in. One list, read from the registry's blocks and their fixtures,
 // so a block added later is in the gallery and the scan without touching either.
 // No React here, and none of the site model's fixtures: the gallery (in the app)
-// and the scan (Playwright, in Node) read it through the definitions entry, and
+// and the scan (Playwright, in Node) read it through the samples entry, and
 // give it the bakery fixture site themselves.
 
 import type { Asset, BlockDefinition, Brand, Page, Site } from "@builder/site-model";
@@ -176,7 +176,7 @@ export interface SampleBrand {
 
 /**
  * The site model's test brand's colours (`makeTestBrand`): warm text on a light
- * background, a dark orange for buttons. Written out here, so the definitions
+ * background, a dark orange for buttons. Written out here, so the samples
  * entry does not load the site model's fixtures.
  */
 const lightColors: Brand["color"] = {

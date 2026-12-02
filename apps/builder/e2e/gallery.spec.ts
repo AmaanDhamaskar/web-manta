@@ -1,55 +1,101 @@
 import { siteCatalogue } from "@builder/blocks/components";
-import { blockSamples } from "@builder/blocks/definitions";
+import { blockSamples } from "@builder/blocks/samples";
 
 import { describeViolations, expect, scanAccessibility, test, type Page } from "./test";
 
-// The block gallery, /dev/blocks (M2-T07): every block, layout and sample, in
-// frames the builder's styles cannot reach, with a brand that changes in place.
+// The block gallery, /dev/blocks (M2-T07): one block at a time, each layout and
+// sample, in frames the builder's styles cannot reach, with a brand that changes
+// in place. The address names the block (M2-T12); without one it shows the first.
 
-const sampleCount = siteCatalogue.blocks.reduce(
-  (sum, block) => sum + blockSamples(block).length,
-  0,
-);
+type Block = (typeof siteCatalogue.blocks)[number];
 
-/** Waits until every sample frame has drawn its content in its fonts. */
-async function framesReady(page: Page): Promise<void> {
-  await expect(page.locator("iframe[data-sample-frame]")).toHaveCount(sampleCount * 2);
+/** The block the gallery shows when the address names none: the catalogue's first. */
+function catalogueFirst(): Block {
+  const block = siteCatalogue.blocks[0];
+  if (!block) throw new Error("The catalogue has no block.");
+  return block;
+}
+const firstBlock = catalogueFirst();
+
+/** Waits until the block's every sample frame, and no other, has drawn its content in its fonts. */
+async function framesReady(page: Page, block: Block = firstBlock): Promise<void> {
+  await expect(page.locator("iframe[data-sample-frame]")).toHaveCount(
+    blockSamples(block).length * 2,
+  );
   await expect(page.locator('iframe[data-sample-frame]:not([data-ready="true"])')).toHaveCount(0, {
     timeout: 30_000,
   });
 }
 
+/** Checks the gallery shows this block alone, with each layout's samples in order. */
+async function showsBlock(page: Page, block: Block): Promise<void> {
+  const { type, label } = block.definition;
+  await expect(page.locator("[data-block-gallery]")).toHaveAttribute("data-block", type);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([`${type}: ${label}`]);
+  for (const layout of block.definition.layouts) {
+    const region = page.getByRole("region", { name: `Layout ${layout.id}: ${layout.label}` });
+    const names = blockSamples(block)
+      .filter((sample) => sample.layout === layout.id)
+      .map((sample) => sample.name);
+    await expect(region.getByRole("heading", { level: 4 })).toHaveText(names);
+    await expect(region.locator("iframe[data-sample-frame]")).toHaveCount(names.length * 2);
+  }
+}
+
 test.describe("the block gallery", () => {
-  test("lists every block's layouts with their starting content, fixtures and longest words, at two widths", async ({
+  for (const block of siteCatalogue.blocks) {
+    test(`shows ${block.definition.type} alone, its layouts with their starting content, fixtures and longest words, at two widths`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/dev/blocks?block=${block.definition.type}`);
+      await framesReady(page, block);
+      await showsBlock(page, block);
+      // The full sample of the first layout: a phone frame and a desktop frame,
+      // each laid out at its own width.
+      const first = block.definition.layouts[0];
+      if (!first) throw new Error(`Block "${block.definition.type}" has no layout.`);
+      const widths = await page
+        .getByRole("region", { name: `Layout ${first.id}: ${first.label}` })
+        .locator('article[data-sample="full"] iframe')
+        .evaluateAll((frames) =>
+          frames.map(
+            (frame) => (frame as HTMLIFrameElement).contentDocument?.documentElement.clientWidth,
+          ),
+        );
+      expect(widths).toEqual([390, 1440]);
+      expect(describeViolations(await scanAccessibility(page))).toEqual([]);
+      await page.screenshot({
+        path: testInfo.outputPath(`gallery-${block.definition.type}-1440.png`),
+        fullPage: true,
+      });
+    });
+  }
+
+  test("opens on the first block, draws another when it is chosen, and keeps it in the address", async ({
     page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+  }) => {
+    const last = siteCatalogue.blocks.at(-1);
+    if (!last) throw new Error("The catalogue has no block.");
     await page.goto("/dev/blocks");
     await framesReady(page);
-    for (const block of siteCatalogue.blocks) {
-      for (const layout of block.definition.layouts) {
-        const region = page.getByRole("region", { name: `Layout ${layout.id}: ${layout.label}` });
-        const names = blockSamples(block)
-          .filter((sample) => sample.layout === layout.id)
-          .map((sample) => sample.name);
-        await expect(region.getByRole("heading", { level: 4 })).toHaveText(names);
-      }
-    }
-    // The header's full sample, simple layout: a phone frame and a desktop frame,
-    // each laid out at its own width.
-    const article = page
-      .getByRole("region", { name: "Layout simple: Name on the left, menu on the right" })
-      .locator('article[data-sample="full"]');
-    const widths = await article
-      .locator("iframe")
-      .evaluateAll((frames) =>
-        frames.map(
-          (frame) => (frame as HTMLIFrameElement).contentDocument?.documentElement.clientWidth,
-        ),
-      );
-    expect(widths).toEqual([390, 1440]);
-    expect(describeViolations(await scanAccessibility(page))).toEqual([]);
-    await page.screenshot({ path: testInfo.outputPath("gallery-1440.png"), fullPage: true });
+    await showsBlock(page, firstBlock);
+
+    await page.getByRole("combobox", { name: "Block" }).click();
+    await page.getByRole("option", { name: last.definition.type, exact: true }).click();
+    await framesReady(page, last);
+    await showsBlock(page, last);
+    expect(new URL(page.url()).search).toBe(`?block=${last.definition.type}`);
+
+    await page.reload();
+    await framesReady(page, last);
+    await showsBlock(page, last);
+  });
+
+  test("answers 404 for a block that is not there", async ({ request }) => {
+    expect((await request.get("/dev/blocks?block=carousel")).status()).toBe(404);
+    expect((await request.get("/dev/blocks?block=header&block=hero")).status()).toBe(404);
+    expect((await request.get("/dev/blocks?block=header")).status()).toBe(200);
   });
 
   test("keeps the builder's styles out of the frames", async ({ page }) => {
@@ -184,11 +230,59 @@ test.describe("the block gallery", () => {
     ).toEqual([]);
   });
 
-  test("says plainly when the address names no sample", async ({ page }) => {
-    await page.goto("/dev/blocks/sample?block=header&layout=simple&sample=nope");
+  test("answers 404 for an address that names no sample, and says why", async ({
+    page,
+    pageProblems,
+  }) => {
+    const response = await page.goto("/dev/blocks/sample?block=header&layout=simple&sample=nope");
+    expect(response?.status()).toBe(404);
     await expect(page.getByRole("heading", { level: 1, name: "Sample not found" })).toBeVisible();
     await expect(
       page.getByText('The simple layout of "header" has no sample "nope".'),
     ).toBeVisible();
+    // The browser reports the 404 of the page itself as an error; that one is expected.
+    const expected = pageProblems.filter((problem) =>
+      /^console error: Failed to load resource: the server responded with a status of 404/u.test(
+        problem,
+      ),
+    );
+    expect(expected).toHaveLength(1);
+    pageProblems.splice(
+      0,
+      pageProblems.length,
+      ...pageProblems.filter((p) => !expected.includes(p)),
+    );
+  });
+
+  test("answers 404, on the wire, for every way an address can name no sample", async ({
+    request,
+  }) => {
+    const sample = "/dev/blocks/sample?";
+    const missing = [
+      "block=carousel&layout=simple&sample=full",
+      "block=header&layout=sideways&sample=full",
+      "block=header&layout=simple&sample=nope",
+      "block=header&layout=simple&sample=full&brand=neon",
+      "block=header&layout=simple&sample=full&mode=print",
+      "block=header&layout=simple&sample=full&sample=starting",
+      "block=header&layout=simple&sample=full&content=%7B%7D",
+      "block=header&layout=simple&content=%7B",
+      "block=Header&layout=simple&sample=full",
+      "block=header&layout=simple&sample=full&extra=1",
+      "",
+    ];
+    // The status only: for a page that calls notFound(), Next.js sends a document
+    // that the browser fills with the not-found page (checked above).
+    for (const query of missing) {
+      expect((await request.get(sample + query)).status(), query).toBe(404);
+    }
+    // What the scan opens, a sample of the catalogue and content of its own, is found.
+    for (const query of [
+      "block=header&layout=simple&sample=full&brand=standard&mode=export",
+      "block=header&layout=centred&sample=longest-wide-bare&brand=largest&mode=builder",
+      `block=header&layout=simple&content=${encodeURIComponent('{"name":"Ty","menu":[],"menuButton":"Menu"}')}`,
+    ]) {
+      expect((await request.get(sample + query)).status(), query).toBe(200);
+    }
   });
 });

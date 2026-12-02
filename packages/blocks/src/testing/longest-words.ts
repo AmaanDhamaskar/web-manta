@@ -5,7 +5,7 @@
 // ("W", "M"), Chinese and Japanese characters (about 1em each), Korean, Thai and
 // emoji (wider than a letter, and several code points each) are what break a
 // layout. No React here: the gallery and the scan read it through the
-// definitions entry.
+// samples entry.
 
 import {
   describeFieldAt,

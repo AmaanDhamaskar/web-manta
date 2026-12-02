@@ -2,7 +2,8 @@
 // The block catalogue (each block's definition and the registry made from them),
 // the fonts, the brand as CSS variables, and the contract's React-free half.
 // Server code that only needs the catalogue (the harness, the API) imports this.
-// It must never import React: entry-points.test.ts checks.
+// It must never import React, nor anything under src/testing/ (samples for tests
+// and the gallery are exported from samples.ts): entry-points.test.ts checks.
 
 import { siteModelPlaceholder } from "@builder/site-model";
 
@@ -72,29 +73,6 @@ export type { StyledBlock } from "./render/stylesheet";
 export { structuredDataFor, structuredDataScript } from "./render/structured-data";
 export { decodeText, parseRichText, richTextLinks } from "./primitives/rich-text";
 export type { Inline, RichBlock } from "./primitives/rich-text";
-
-// What the block gallery shows and the browser scan checks (M2-T07): every
-// block's samples, longest words included, the brands and the sample site.
-export {
-  longestText,
-  longestWordsKinds,
-  longestWordsLabels,
-  longestWordsSample,
-  longestWordsVariants,
-} from "./testing/longest-words";
-export type { LongestWordsVariant } from "./testing/longest-words";
-export {
-  blockSamples,
-  findSample,
-  longestSampleOf,
-  sampleBrand,
-  sampleAssets,
-  sampleBrands,
-  sampleContext,
-  samplePageAddress,
-  samplePictureAddress,
-} from "./testing/samples";
-export type { BlockSample, SampleBrand, SampledBlock, SampleKind } from "./testing/samples";
 
 // The brand as CSS variables, and the fonts.
 export {

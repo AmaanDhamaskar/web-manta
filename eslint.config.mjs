@@ -30,6 +30,8 @@ const codeIn = (dir) => `${dir}/**/*.${codeExtensions}`;
 //   mayImport      the workspace entry points the files may import by name.
 //                  Any other "@builder/..." import fails, as does reaching into
 //                  another workspace by path or past its `exports`.
+//   testsMayImport optional: entry points only the row's test files and shared
+//                  test helpers (below) may import: the entries made for tests.
 //   mustNotImport  module groups (below) the files must not import at all.
 //                  Banning React also bans JSX, which imports React's runtime.
 //   allowOnly      optional allow list: every other bare module import fails
@@ -42,7 +44,8 @@ const codeIn = (dir) => `${dir}/**/*.${codeExtensions}`;
 // workspace's src/testing/) may also import vitest and anything in their own
 // package's devDependencies. That relaxes mustNotImport and allowOnly only,
 // never the workspace rules or the provider rule, and never a module group
-// whose `testAllowance` narrows it (see `modules` below).
+// whose `testAllowance` narrows it (see `modules` below). The same files, and
+// no others, may import a row's `testsMayImport`.
 //
 // Provider SDKs and the AI SDK are handled separately, below the table: they
 // are forbidden everywhere except packages/harness/src/providers/**.
@@ -101,11 +104,24 @@ const modules = {
  * @property {string} scope
  * @property {string[]} files
  * @property {string[]} mayImport
+ * @property {string[]} [testsMayImport]
  * @property {Array<{ label: string, pattern: string, jsx?: boolean, testAllowance?: "test files" | "none" }>} mustNotImport
  * @property {{ label: string, pattern: string }} [allowOnly]
  * @property {{ label: string, pattern: string, module: string }} [forbidRelative]
  * @property {string} rule
  */
+
+/**
+ * Entry points made for tests, the browser tests and the block gallery, which
+ * product code must not import (docs/architecture.md, Dependency rules). The
+ * harness, checks, exporter and builder app rows may import them only in test
+ * files and shared test helpers (`testsMayImport`). The rows for the block
+ * gallery's pages, browser test files, the Playwright config and shared browser
+ * test fixture, and repository scripts and tooling may import them in any file
+ * (`mayImport: publicPackageEntries`).
+ */
+const testEntries = ["@builder/blocks/samples"];
+const productEntries = publicPackageEntries.filter((entry) => !testEntries.includes(entry));
 
 /** @type {BoundaryRow[]} */
 const boundaryTable = [
@@ -156,8 +172,9 @@ const boundaryTable = [
       "@builder/site-model/fixtures",
       "@builder/blocks/definitions",
     ],
+    testsMayImport: testEntries,
     mustNotImport: [modules.react, modules.next],
-    rule: "harness imports only site-model and the block definitions: no React, no Next.js, no block components, checks, exporter or app (docs/architecture.md, Dependency rules).",
+    rule: "harness imports only site-model and the block definitions (the block samples in its tests only): no React, no Next.js, no block components, checks, exporter or app (docs/architecture.md, Dependency rules).",
   },
   {
     scope: "checks",
@@ -168,8 +185,9 @@ const boundaryTable = [
       "@builder/blocks/definitions",
       "@builder/blocks/components",
     ],
+    testsMayImport: testEntries,
     mustNotImport: [modules.next],
-    rule: "checks imports only site-model and blocks: no harness, no Next.js, no app (docs/architecture.md, Dependency rules).",
+    rule: "checks imports only site-model and blocks (the block samples in its tests only): no harness, no Next.js, no app (docs/architecture.md, Dependency rules).",
   },
   {
     scope: "exporter",
@@ -181,15 +199,24 @@ const boundaryTable = [
       "@builder/blocks/components",
       "@builder/checks",
     ],
+    testsMayImport: testEntries,
     mustNotImport: [modules.next],
-    rule: "exporter imports only site-model, blocks and checks: no harness, no Next.js, no app (docs/architecture.md, Dependency rules).",
+    rule: "exporter imports only site-model, blocks and checks (the block samples in its tests only): no harness, no Next.js, no app (docs/architecture.md, Dependency rules).",
   },
   {
     scope: "the builder app",
     files: ["apps/builder"],
+    mayImport: productEntries,
+    testsMayImport: testEntries,
+    mustNotImport: [modules.playwright],
+    rule: "The app may import every package, through its public entry points; the block samples only in its tests and the block gallery's pages, src/app/dev/blocks/ (docs/architecture.md, Dependency rules). Playwright belongs to the browser tests: only playwright.config.ts and e2e/test.ts import it (docs/architecture.md, Testing strategy).",
+  },
+  {
+    scope: "the block gallery's pages",
+    files: ["apps/builder/src/app/dev/blocks"],
     mayImport: publicPackageEntries,
     mustNotImport: [modules.playwright],
-    rule: "The app may import every package, through its public entry points (docs/architecture.md, Dependency rules). Playwright belongs to the browser tests: only playwright.config.ts and e2e/test.ts import it (docs/architecture.md, Testing strategy).",
+    rule: "The block gallery's pages (/dev/blocks) are for developers and may import every package, the block samples included, through its public entry points (docs/architecture.md, Dependency rules). Playwright belongs to the browser tests: only playwright.config.ts and e2e/test.ts import it (docs/architecture.md, Testing strategy).",
   },
   {
     scope: "a browser test file",
@@ -233,7 +260,12 @@ const boundaryConfigs = boundaryTable.map((row) => ({
   rules: {
     "boundaries/workspace-imports": [
       "error",
-      { scope: row.scope, rule: row.rule, mayImport: row.mayImport },
+      {
+        scope: row.scope,
+        rule: row.rule,
+        mayImport: row.mayImport,
+        ...(row.testsMayImport ? { testsMayImport: row.testsMayImport } : {}),
+      },
     ],
     "boundaries/restricted-modules": [
       "error",

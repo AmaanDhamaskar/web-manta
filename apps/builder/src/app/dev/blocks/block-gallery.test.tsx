@@ -1,18 +1,22 @@
 import { siteCatalogue } from "@builder/blocks/components";
-import { blockSamples } from "@builder/blocks/definitions";
+import { blockSamples } from "@builder/blocks/samples";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { BlockGallery } from "./block-gallery";
 import { frameDocument } from "./sample-frame";
 
 describe("BlockGallery", () => {
-  it("lists every block, each layout, and each sample with a link to it on its own", () => {
-    const { container } = render(<BlockGallery />);
-    for (const block of siteCatalogue.blocks) {
-      const section = screen.getByRole("region", {
-        name: `${block.definition.type}: ${block.definition.label}`,
-      });
+  it.each(siteCatalogue.blocks.map((block) => [block.definition.type, block] as const))(
+    "shows %s alone, each layout, and each sample with a link to it on its own",
+    (type, block) => {
+      const { container } = render(<BlockGallery initialBlock={type} />);
+      // One block's section, and only that one.
+      expect(
+        screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+      ).toEqual([`${type}: ${block.definition.label}`]);
+      const section = screen.getByRole("region", { name: `${type}: ${block.definition.label}` });
       for (const layout of block.definition.layouts) {
         const layoutSection = within(section).getByRole("region", {
           name: `Layout ${layout.id}: ${layout.label}`,
@@ -26,20 +30,36 @@ describe("BlockGallery", () => {
             .map((sample) => sample.name),
         );
       }
-    }
-    const links = [
-      ...container.querySelectorAll<HTMLAnchorElement>("a[href^='/dev/blocks/sample']"),
-    ];
-    expect(links).toHaveLength(
-      siteCatalogue.blocks.reduce((sum, block) => sum + blockSamples(block).length, 0),
+      const links = [
+        ...container.querySelectorAll<HTMLAnchorElement>("a[href^='/dev/blocks/sample']"),
+      ];
+      expect(links).toHaveLength(blockSamples(block).length);
+      const first = blockSamples(block)[0];
+      expect(links[0]?.getAttribute("href")).toBe(
+        `/dev/blocks/sample?block=${type}&layout=${first?.layout}&sample=starting&brand=standard&mode=builder`,
+      );
+    },
+  );
+
+  it("offers every block, and only blocks, and draws the one chosen instead, naming it in the address", async () => {
+    const last = siteCatalogue.blocks.at(-1)?.definition;
+    if (!last) throw new Error("The catalogue has no block.");
+    render(<BlockGallery initialBlock="header" />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Block" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(
+      siteCatalogue.blocks.map((block) => block.definition.type),
     );
-    expect(links[0]?.getAttribute("href")).toBe(
-      "/dev/blocks/sample?block=header&layout=simple&sample=starting&brand=standard&mode=builder",
+    await userEvent.click(screen.getByRole("option", { name: last.type }));
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([`${last.type}: ${last.label}`]);
+    expect(window.location.pathname + window.location.search).toBe(
+      `/dev/blocks?block=${last.type}`,
     );
   });
 
   it("starts on the test brand in builder markup, and says which markup it draws", () => {
-    const { container } = render(<BlockGallery />);
+    const { container } = render(<BlockGallery initialBlock="header" />);
     const gallery = container.querySelector("[data-block-gallery]");
     expect(gallery?.getAttribute("data-brand")).toBe("standard");
     expect(gallery?.getAttribute("data-mode")).toBe("builder");

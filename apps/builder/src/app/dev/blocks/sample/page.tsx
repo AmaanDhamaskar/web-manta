@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
-import { sampleBrand, sampleBrands } from "@builder/blocks/definitions";
+import { sampleBrand, sampleBrands } from "@builder/blocks/samples";
 
 import { SampleFrame } from "../sample-frame";
 import { resolveSampleQuery } from "../sample-query";
@@ -15,20 +16,17 @@ export const metadata: Metadata = {
 // in a frame the builder's styles cannot reach. What the browser scan opens (see
 // apps/builder/e2e/block-scan.ts) and the gallery's "open on its own" links lead
 // to. The address says which: /dev/blocks/sample?block=header&layout=simple&sample=full&brand=standard&mode=export.
+// An address that names no sample answers 404, so a mistake in an address the
+// scan opens is reported as one; ./not-found.tsx says what the mistake is.
 export default async function BlockSamplePage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const result = resolveSampleQuery(await searchParams);
-  if (!result.ok) {
-    return (
-      <main className="mx-auto flex max-w-2xl flex-col gap-2 px-4 py-10">
-        <h1 className="text-large font-semibold text-fg-strong">Sample not found</h1>
-        <p className="text-body text-fg">{result.reason}</p>
-      </main>
-    );
-  }
+  // Thrown before anything is streamed (no loading.tsx or Suspense above it), so
+  // the response's status is 404, not a 200 with a not-found page in it.
+  if (!result.ok) notFound();
   const { sample } = result;
   const brand = (sampleBrand(sample.brandId) ?? sampleBrands[0])?.brand;
   return (

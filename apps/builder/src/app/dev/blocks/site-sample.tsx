@@ -1,5 +1,6 @@
 import { SectionRenderer, siteCatalogue } from "@builder/blocks/components";
-import { brandVariables, sampleAssets, sampleContext } from "@builder/blocks/definitions";
+import { brandVariables } from "@builder/blocks/definitions";
+import { sampleAssets, sampleContext } from "@builder/blocks/samples";
 import { sectionIdSchema, type Brand, type Section, type Site } from "@builder/site-model";
 import { makeBakerySite } from "@builder/site-model/fixtures";
 

@@ -158,6 +158,9 @@ describe("the boundary rules are on everywhere", () => {
     "apps/builder/src/app/api/run/route.ts": "the builder app",
     "apps/builder/src/ui/Button.tsx": "the builder app",
     "apps/builder/src/ui/Button.test.tsx": "the builder app",
+    "apps/builder/src/app/dev/blocks/layout-picker.tsx": "the block gallery's pages",
+    "apps/builder/src/app/dev/blocks/layout-picker.test.tsx": "the block gallery's pages",
+    "apps/builder/src/app/dev/ui/new-example.tsx": "the builder app",
     "apps/builder/e2e/editor.spec.ts": "a browser test file",
     "apps/builder/e2e/test.ts": "the Playwright config and the shared browser test fixture",
     "apps/builder/playwright.config.ts":

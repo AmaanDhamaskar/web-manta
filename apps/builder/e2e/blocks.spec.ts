@@ -1,5 +1,5 @@
 import { siteCatalogue } from "@builder/blocks/components";
-import { blockSamples, sampleBrands, type BlockSample } from "@builder/blocks/definitions";
+import { blockSamples, sampleBrands, type BlockSample } from "@builder/blocks/samples";
 
 import { accessibilityWidths, scanSample, scanWidths, type Mode } from "./block-scan";
 import { expect, test } from "./test";

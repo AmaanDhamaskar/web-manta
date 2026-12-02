@@ -1,13 +1,8 @@
 "use client";
 
 import { fullSiteStylesheet } from "@builder/blocks/components";
-import {
-  documentStylesheet,
-  fontFaceCss,
-  sampleBrand,
-  sampleBrands,
-  siteFonts,
-} from "@builder/blocks/definitions";
+import { documentStylesheet, fontFaceCss, siteFonts } from "@builder/blocks/definitions";
+import { sampleBrand, sampleBrands } from "@builder/blocks/samples";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 

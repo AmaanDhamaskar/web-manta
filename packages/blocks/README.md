@@ -45,7 +45,7 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 - Use logical directions: `padding-inline-start`, `inset-inline`, `text-align: start`.
 - Long words wrap. Give a flex or grid child that holds text `min-width: 0`, and a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control, such as the menu button, keeps its width (`flex-shrink: 0`) but is capped at the line (`max-width: 100%`), and the control's words may break (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks, so in a row that cannot wrap, give a neighbour room to give. A picture placeholder's box must grow with a 300-character note (the hero's `.sb-hero__picture` rules).
 - Words over a picture need a scrim whose contrast a test computes; the scan cannot (`hero/scrim.ts`).
-- Look at the block in `/dev/blocks` (`npm run dev`): every layout and sample, its longest words included, at 390 and 1440 wide, in each brand. jsdom cannot see layout.
+- Look at the block in `/dev/blocks?block=<type>` (`npm run dev`): every layout and sample, its longest words included, at 390 and 1440 wide, in each brand. jsdom cannot see layout.
 
 ## Checks
 
