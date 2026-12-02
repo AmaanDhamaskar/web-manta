@@ -81,7 +81,10 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T14 A picture still to add: its note in every block, and the scan that checks it (from M2-T10's first run of the long-note sample, and M2-T08 point 9) | done | `33aa49c` |
 | M2-T15 A picture whose file fails to load, in the primitive (from M2-T08 points 3 and 9) | done | `679a483` |
 | M2-T16 A picture whose file failed before the page's scripts ran, and the picture code's comments (from M2-T15's review) | in progress | |
-| M2-T08 Small points from M2-T01's reviews (split from M2-T07) | todo | |
+| M2-T08 Small points from M2-T01's reviews: addresses, formatted text, structured data, the M0 placeholders (split from M2-T07; split in four before it started) | todo | |
+| M2-T17 The checks' small points: a test's own dependencies, the stylesheet check, `checkBlock`'s export scan and heading levels (split from M2-T08 before it started) | todo | |
+| M2-T18 The longest-words guard's small points and its messages; one test of the scan (split from M2-T08 before it started) | todo | |
+| M2-T19 A text the owner must fill, and long words in headings (split from M2-T08 before it started) | todo | |
 | M2-T02 Content blocks A | todo | |
 | M2-T03 Content blocks B | todo | |
 | M2-T04 Menu and booking blocks | todo | |

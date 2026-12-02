@@ -14,6 +14,12 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-02 · M2-T08 split in four before it started
+Decided by: orchestrator
+Choice: M2-T08 had grown to twelve open points in five unrelated places (how blocks write addresses and formatted text, the lint boundary rule, the stylesheet check, `checkBlock`, the longest-words guard's messages, what an owner's required text may hold, hyphenation). It is now four tasks, done in this order, each keeping its points' old numbers and the reviewers' words: **M2-T08** (points 1, 2, 7, 8: addresses, formatted text, structured data, M0's placeholders), **M2-T17** (4, 5, 6, 10: a test's own dependencies, the stylesheet check, `checkBlock`'s export scan and heading levels), **M2-T18** (13, 14: the guard's small points and messages, one test of the scan) and **M2-T19** (11, 12: a text of only spaces, long words in headings). M2-T18's Owns line gained `packages/blocks/src/contract/types.ts` for the one doc comment point 13 names, which the old Owns line had left out. M2-T02, M2-T03 and M2-T04 now depend on M2-T19.
+Why: the tasks that went to five review rounds were the large ones, and the three small ones since (M2-T14, M2-T15, and M2-T10 in two rounds) were approved quickly; a reviewer can check four points properly and cannot check twelve. Point 13 is nearly all wording, where one false sentence is a major finding, so it gets a round of its own.
+Rules out / revisit when: nothing. It costs three more review rounds at least, and saves the rounds a twelve-point task would lose.
+
 ## 2026-12-02 · M2-T15 approved in its first round; a failed logo does not keep its shape; a new small task for a failure before the page's scripts run
 Decided by: orchestrator
 Choice:

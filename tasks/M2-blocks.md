@@ -218,37 +218,77 @@ Accept:
 - `npm run verify` and the browser tests pass, the browser tests untouched.
 Not here: the preview (M2-T05); a file cut short, which the browser reports as loaded and no handler can tell from a whole one; the header's menu beside a failed logo; other blocks; new behaviour beyond point 1.
 
-### M2-T08 · Small points from M2-T01's reviews (split from M2-T07)
-Owns: `packages/blocks/src/render/addresses.ts`, `packages/blocks/src/render/structured-data.ts`, `packages/blocks/src/primitives/**`, `packages/blocks/src/blocks/{header,hero}/**` (points 11 and 12 only), `packages/blocks/src/testing/**`, `packages/blocks/src/brand/fonts.test.tsx` (renamed), the test files beside them, `tooling/boundaries/**`, `eslint.config.mjs` (the boundary table), `docs/architecture.md` (Dependency rules), `apps/builder/src/app/page.tsx` with its test, and `packages/{harness,checks,exporter}/src/index.ts` with their tests (the placeholders only), `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the placeholders only), `apps/builder/src/app/dev/blocks/not-found.tsx` with its test (point 13's wording only), `packages/blocks/README.md` (the lines these points change), `docs/decisions.md` (entries), `apps/builder/e2e/block-scan.spec.ts` (point 14 only)
-Depends on: M2-T16 (and through it M2-T15, M2-T10, M2-T12, M2-T13 and M2-T14: between them they change `tooling/boundaries/**`, `eslint.config.mjs` and `packages/blocks/src/testing/css-check.ts`)
+### M2-T08 · Small points from M2-T01's reviews: addresses, formatted text, structured data, the M0 placeholders (split from M2-T07; split in four before it started)
+Owns: `packages/blocks/src/render/addresses.ts`, `packages/blocks/src/render/structured-data.ts`, `packages/blocks/src/primitives/rich-text.ts`, the test files beside them, `apps/builder/src/app/page.tsx` with its test, `packages/{harness,checks,exporter}/src/index.ts` with their tests (the placeholders only), `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (the placeholders only), `packages/blocks/README.md` (the lines these points change, without lengthening it), `docs/decisions.md` (entries)
+Depends on: M2-T16
 Parallel: no
-Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T01; `tooling/boundaries/` and the Dependency rules section of `docs/architecture.md`
-Goal: Close what M2-T01's reviews left outside the header, before twelve more blocks are built on the primitives and the checks.
-Deliver (the reviewers' words, shortened; each code change needs a test that fails without it):
+Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T01
+Goal: Close what M2-T01's reviews left in how blocks write addresses, formatted text and structured data, and remove M0's placeholders, before twelve more blocks are built on them.
+Deliver (the reviewers' words, shortened; the points keep the numbers they had before the split; each code change needs a test that fails without it):
 1. `render/addresses.ts` (`ownAddress`): the scheme test is defeated by a leading space, a control character or a tab (" javascript:…"), and it accepts `//evil.com`. These addresses come from the caller's own code and React blocks `javascript:` itself, so this is a second line: refuse whitespace and control characters and a leading `//`.
 2. `primitives/rich-text.ts`: `[ ](https://a.com)` renders a link with no name in an export; `[x](https://example.com/a_(b))` cuts the address at the first `)`; `[h](<https://example.com>)` is not linked. All output is safe; make the first render as text and decide the other two.
 3. (Moved to M2-T15.)
-4. `brand/fonts.test.tsx` is a `.tsx` file only to get past the boundary rule. Let a package's test files import that package's own `dependencies` (the rule in `tooling/boundaries`, the lint table and the Dependency rules section of `docs/architecture.md`, together), then rename the test to `.ts`.
-5. `testing/css-check.ts` does not catch `calc(var(--site-radius-md) * 2)`, `inset`, `letter-spacing`, `line-height` or `width` written with literal values. It also passes a CSS-escaped `url()` (`\75 rl(…)`, which a browser fetches) and `color-mix(…, transparent)`. Decide which of these a block may set freely and which must come from a variable; make the check and the README agree.
-6. `testing/check-block.tsx`: the export scan is pinned only through the exported helper; `checkBlock`'s own loop written as `["builder"]` survives. Test the function `checkBlock` itself calls against the toy block whose export markup alone is faulty.
 7. `render/structured-data.ts`: an async hook adds `{}` and a result whose `toJSON` returns an array adds an array; refuse both (nothing throws today).
 8. The app's home page and the `harness`, `checks` and `exporter` packages still read `blockDefinitionsPlaceholder` and `BlockComponentsPlaceholder` from M0; remove the placeholders and their uses.
 9. (Moved: the picture placeholder's words to M2-T14, a picture whose file fails to M2-T15.)
+Accept:
+- Each point is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
+- `header` and `hero` still pass `checkBlock`; export markup of every existing sample is unchanged except where point 2 changes it (say which samples, if any).
+- `npm run verify` and the browser tests pass.
+Not here: new behaviour in the primitives; other blocks; the checks (M2-T17), the longest-words guard's wording (M2-T18), the owner's text rules (M2-T19).
+
+### M2-T17 · The checks' small points: a test's own dependencies, the stylesheet check, `checkBlock`'s export scan and heading levels (split from M2-T08 before it started)
+Owns: `tooling/boundaries/**`, `eslint.config.mjs` (the boundary table), `docs/architecture.md` (Dependency rules), `packages/blocks/src/brand/fonts.test.tsx` (renamed), `packages/blocks/src/testing/{css-check,check-block}*` with their tests and the toy blocks they use, `packages/blocks/src/blocks/{header,hero}/styles.ts` (only if point 5 makes the stylesheet check stricter: say which lines and why), `packages/blocks/README.md` (the lines these points change, without lengthening it), `docs/decisions.md` (entries)
+Depends on: M2-T08
+Parallel: no
+Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T01, M2-T12 and M2-T13; `tooling/boundaries/` and the Dependency rules section of `docs/architecture.md`
+Goal: The checks every later block is held to say what they mean and catch what they claim to, before twelve more blocks rely on them.
+Deliver (the reviewers' words, shortened; the points keep the numbers they had before the split; each code change needs a test that fails without it):
+4. `brand/fonts.test.tsx` is a `.tsx` file only to get past the boundary rule. Let a package's test files import that package's own `dependencies` (the rule in `tooling/boundaries`, the lint table and the Dependency rules section of `docs/architecture.md`, together), then rename the test to `.ts`.
+5. `testing/css-check.ts` does not catch `calc(var(--site-radius-md) * 2)`, `inset`, `letter-spacing`, `line-height` or `width` written with literal values. It also passes a CSS-escaped `url()` (`\75 rl(…)`, which a browser fetches) and `color-mix(…, transparent)`. Decide which of these a block may set freely and which must come from a variable; make the check and the README agree.
+6. `testing/check-block.tsx`: the export scan is pinned only through the exported helper; `checkBlock`'s own loop written as `["builder"]` survives. Test the function `checkBlock` itself calls against the toy block whose export markup alone is faulty.
 10. `checkBlock` renders every sample at heading level 2 only, and nothing catches a block that ignores `headingLevel` (TypeScript allows it; the accessibility scan's heading rules are not run). Add a case: each sample at level 1 has exactly one `h1`; at level 2 no `h1` and no skipped level.
-11. A text an owner must fill (the hero's heading, the header's name) accepts only spaces, giving an empty heading and an unnamed region. Decide one rule for such fields (a pattern for a visible character, or a shared schema helper) and apply it to both blocks; the longest-words samples must still be generated without a hook. The same rule covers a page's title and the site's name: when both are only spaces, `PageTitleHeading` writes an empty `<h1>` (M2-T09's second review).
-12. Long words in headings break mid-syllable ("Hochzeitstort|enbestellungs"). Decide whether blocks use `hyphens: auto` (it needs the page's language on the document: say where that comes from in the preview and in an export) and apply it to the hero and the header, or record why not.
+Accept:
+- Each point is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
+- `header` and `hero` still pass `checkBlock` and the browser scan untouched (if point 5 makes the stylesheet check stricter and a block's CSS must change, say which lines and why, and measure that no box moves).
+- The boundary rule's own tests cover the new allowance and still refuse a test file importing a package that is in neither list; `brand/fonts.test.ts` is a `.ts` file.
+- `npm run verify` and the browser tests pass.
+Not here: new behaviour in the primitives; other blocks; the longest-words guard (M2-T18).
+
+### M2-T18 · The longest-words guard's small points and its messages; one test of the scan (split from M2-T08 before it started)
+Owns: `packages/blocks/src/testing/longest-*` with their tests, `packages/blocks/src/testing/check-block.tsx` with its test (the fullness check of point 13 only), `packages/blocks/src/contract/types.ts` (the doc comment point 13 names, only), `apps/builder/src/app/dev/blocks/not-found.tsx` with its test (point 13's wording only), `apps/builder/e2e/block-scan.spec.ts` (point 14 only), `docs/decisions.md` (entries)
+Depends on: M2-T17
+Parallel: no
+Read first: the `docs/decisions.md` entries for M2-T13 and M2-T10; `packages/blocks/src/testing/longest-check.ts` and its tests
+Goal: The messages a block's author reads when the longest-words samples go wrong say exactly what to do, and the scan's one unheld condition gets its test.
+Deliver (the reviewers' words; the points keep the numbers they had before the split; each code change needs a test that fails without it; every message and comment you write must be true of the code, sentence by sentence):
 13. From M2-T13's first review, in the longest-words guard and the gallery (small). The guard counts a picture's optional parts (`assetId`, `wanted`) as optional fields a hook may remove under a failing rule, while `checkBlock`'s fullness check does not look inside pictures, so a hook can drop a picture's file and nothing says so: make the two agree. Outside a failing rule, a link changed to another kind of link is reported as three separate changes (`changed "action.to.kind"; removed "action.to.href"; added the optional field "action.to.sectionId"`); say it once, as the wording under a rule does. The gallery's not-found page says "The blocks there are": reword. From its third review, in the hook advice (`longest-check.ts`), wording only: "return `generated` unchanged in …, where the sample passes" reads as the whole hook when another field of the same layout needs code in every kind (say "leave \"name\" as generated in …"); "which leave" for one kind; "every other required field in it" when the path is the group itself; "may change that value" where a kind leaves the value out and the hook must add it. Once a layout has a hook, the other failing fields' messages drop their advice (the kinds and the length): keep it. The generator itself tries values for a number a rule names (`fitNumbers`) and then adds an optional number to "wide-bare", which the doc comment says leaves every optional field out: make the comment or the generator true. From its fourth review (approved): the doc comment (`contract/types.ts`) and the guard's header comment say an added field is held to "a setting at the same value" and "at least as long as the generator makes it" without the exception that a setting the rule itself names may take any value: add it. The "one value" words are also given where a kind leaves out the group above the named setting (the hook must add the group there) and for a choice whose own schema refuses its last option (no rule names it). For a value that is not one of a choice's options, the message carries the site model's sentence for owners; name the options.
 14. From M2-T10's second review, in the browser scan (small). `placeProblem` in `apps/builder/e2e/block-scan.ts` measures an element against the page's edge and not against its own scroller's start only when the element is the scroller of a text line (the `text &&` condition, added in M2-T10's second round); no test fails without the condition. The reviewer measured what its removal does: a scroller pushed past the page's left edge (a row at `margin-inline-start: -50px`, a scrolling line at `-60px`) is then reported nowhere, and a scroller with a 4px border, in place, is falsely reported as reaching before its own start. Add one case to the scrolling-line test in `block-scan.spec.ts` (the same line with `margin-inline-start: -60px`, expecting "reaches past the page's edge") and show it fails without the condition. No change to `block-scan.ts`.
 Accept:
-- Each point is closed; those that change code have a test that fails without the change, and the mutation is named in the report.
-- `header` and `hero` still pass `checkBlock` and the browser scan untouched (if point 5 makes the stylesheet check stricter and a block's CSS must change, say which lines and why).
-- The boundary rule's own tests cover the new allowance and still refuse a test file importing a package that is in neither list; `brand/fonts.test.ts` is a `.ts` file.
+- Each part of point 13 is closed, listed one by one in the report with the test that holds it (a message's test quotes the message); point 14's test fails without the condition (show the run) and `block-scan.ts` is unchanged.
+- `header` and `hero` still pass `checkBlock` and the browser scan untouched; the existing samples are identical by value.
 - `npm run verify` and the browser tests pass.
-Not here: new behaviour in the primitives; other blocks.
+Not here: new behaviour in the guard beyond point 13; other blocks.
+
+### M2-T19 · A text the owner must fill, and long words in headings (split from M2-T08 before it started)
+Owns: `packages/blocks/src/blocks/{header,hero}/**` (points 11 and 12 only), `packages/blocks/src/render/**` (`PageTitleHeading`, point 11 only), a shared schema helper in `packages/blocks/src/contract/**` or `packages/blocks/src/primitives/**` if point 11 needs one, `packages/blocks/README.md` (the lines these points change, without lengthening it), `docs/decisions.md` (entries). If point 11's rule for a page's title and the site's name belongs in `packages/site-model`, stop and report what it needs; do not change the site model here.
+Depends on: M2-T18
+Parallel: no
+Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T09 and M2-T13 (the longest-words samples and hooks); `docs/site-model.md` (text fields)
+Goal: A block never draws an empty heading or an unnamed region because a required text was only spaces, and long words in headings break where a reader expects, decided once before twelve more blocks copy the header and the hero.
+Deliver (the reviewers' words, shortened; the points keep the numbers they had before the split; each code change needs a test that fails without it):
+11. A text an owner must fill (the hero's heading, the header's name) accepts only spaces, giving an empty heading and an unnamed region. Decide one rule for such fields (a pattern for a visible character, or a shared schema helper) and apply it to both blocks; the longest-words samples must still be generated without a hook. The same rule covers a page's title and the site's name: when both are only spaces, `PageTitleHeading` writes an empty `<h1>` (M2-T09's second review).
+12. Long words in headings break mid-syllable ("Hochzeitstort|enbestellungs"). Decide whether blocks use `hyphens: auto` (it needs the page's language on the document: say where that comes from in the preview and in an export) and apply it to the hero and the header, or record why not.
+Accept:
+- Point 11: one rule, applied to the header's name and the hero's heading, with a test per block that a text of only spaces is refused with a message an owner can act on; the longest-words samples are still generated without a hook; what happens to a page's title and a site's name of only spaces is fixed here or reported with what it needs.
+- Point 12: decided with measurements in a real browser (the hero's heading and the header's name with a long German compound, at 320 and 1440, standard and largest brand, before and after), where the page's language comes from in the gallery, the preview and an export, and either applied to both blocks with a test or recorded as not done with the reason.
+- `header` and `hero` still pass `checkBlock` and the browser scan; the existing samples are identical by value unless point 11 changes one (say which).
+- `npm run verify` and the browser tests pass.
+Not here: other blocks; the site model's own schemas.
 
 ### M2-T02 · Content blocks A
 Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T08
+Depends on: M2-T19 (the last of the four tasks M2-T08 was split into)
 Parallel: yes
 Read first: `packages/blocks/README.md`; the `hero` block as the pattern
 From M2-T10's first review (the browser scan, `apps/builder/e2e/block-scan.ts`; this task may edit `apps/builder/e2e/block-scan.spec.ts` for the first point only):
@@ -265,7 +305,7 @@ Not here: changes to the contract or primitives. If the contract is missing some
 
 ### M2-T03 · Content blocks B
 Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T08
+Depends on: M2-T19 (the last of the four tasks M2-T08 was split into)
 Parallel: yes
 Read first: as M2-T02
 Goal: Five more content blocks.
@@ -275,7 +315,7 @@ Not here: a form back end.
 
 ### M2-T04 · Menu and booking blocks
 Owns: `packages/blocks/src/blocks/{menu,booking}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T08
+Depends on: M2-T19 (the last of the four tasks M2-T08 was split into)
 Parallel: yes
 Read first: as M2-T02; `docs/product-spec.md` (component 7, Menus and Booking)
 Goal: The two business blocks in v0.
