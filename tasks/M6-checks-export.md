@@ -67,6 +67,7 @@ Accept:
 - Markers stay attached to their elements through zoom and scroll.
 - The panel never shows a rule id, a WCAG number in the title, or a selector. A "Why this matters" line may mention accessibility in plain words.
 - Screenshots at both widths, with issues and all clear.
+From M2-T22's review: a problem inside a link names only the inner field ("The section at the top of every page has a problem. “Link text” looks empty …"), the same words for each of up to eight menu links and the button; it was already so for "is empty" and "is too long". The problem carries the field's path (`["menu", 0, "label"]`): the panel uses it to take the owner to that link, and says which link in its own words.
 Not here: scheduled re-checks; an accessibility statement.
 
 ### M6-T04 · Export: static HTML and brand files

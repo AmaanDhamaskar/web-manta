@@ -354,29 +354,67 @@ Accept:
 - `npm run verify` and the browser tests pass.
 Not here: other fields; a multi-line text an owner must fill (file it if a block needs it); the blocks' own schemas beyond `text-to-fill.ts`.
 
-### M2-T02 · Content blocks A
-Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
+### M2-T02 · The features block (Content blocks A, split in five before it started: this, M2-T27, M2-T28, M2-T29 and M2-T30)
+Owns: `packages/blocks/src/blocks/features/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (this block's lines only), `docs/decisions.md` (entry)
 Depends on: M2-T22 (the last of the tasks that close the reviews' small points before the blocks)
-Parallel: yes
-Read first: `packages/blocks/README.md`; the `hero` block as the pattern
-From M2-T10's first review (the browser scan, `apps/builder/e2e/block-scan.ts`; this task may edit `apps/builder/e2e/block-scan.spec.ts` for the first point only):
-- The scan reports a section that shows nothing only when its content holds words. Nothing fails today if that condition is removed, because no block is empty by design yet: `testimonials` before the owner adds any is the first. Add a test through `scanSample` that the empty testimonials sample passes, and that it fails when the condition is taken out.
+Parallel: no (one block at a time: each is checked by the whole browser suite, and they share two files)
+Read first: `packages/blocks/README.md`; the `hero` block as the pattern; the `header` block for a list (its menu links)
+The notes in this block are for M2-T27 to M2-T30 as well, and for the blocks of M2-T03 and M2-T04.
+From M2-T10's first review (the browser scan, `apps/builder/e2e/block-scan.ts`; its point about a block that is empty by design is in M2-T28):
 - A row that scrolls sideways inside its block is measured as one box, and a control in it is reached by scrolling. Two controls that overlap are still reported when one is partly hidden by the scroller: arrows laid over the edge of a scrolling row would be reported as overlapping a partly hidden card's link (the reviewer's reading of the code; not measured on a real block). If a block here wants such arrows, stop and report it with the measurement rather than changing the scan.
 - **A track inside a scrolling row must be as wide as its items.** A list or grid that is narrower than what it holds, inside an `overflow-x: auto` box, is still reported ("its content spills out sideways"): measured in M2-T10's second review with a flex list, a grid of six 260px columns and a nowrap strip, at 320 to 1440. These pass: the track with `width: max-content`, the track as `display: inline-flex`, the list as the scroller itself, a table inside a scroller. This is decided (see the orchestrator's M2-T10 entry in `docs/decisions.md`): a narrower track also loses the scroller's padding at its end, and the remedy is one declaration. Do not change the scan for it.
 - A button that sits inside the scroller's markup but is positioned against an ancestor outside it, and drawn beside the scroller, is falsely reported "cannot be scrolled into view" (measured in the same review). A button that is the scroller's sibling passes. Write such buttons as siblings.
 - An element whose `overflow-y` scrolls counts as a sideways scroller too (its computed `overflow-x` is `auto`): a long unbroken word directly inside it is no longer reported. See the M2-T10 decisions entry.
 - `gallery.spec.ts` draws every sample of each block; watch its time as blocks are added (not measured beyond two blocks).
-Goal: Five content blocks, each with at least two layouts.
+Goal: The first block that holds a list of items the owner adds to, in three layouts: what the next blocks follow for a list.
 From M2-T17's first review (what the stylesheet check refuses that a block may want; measured by the reviewer, each with its way out). A line height that is not a `--site-leading-*` variable, alone or scaled in `calc()` (`1.2`, `normal` and a variable with a fallback are refused). A space (`margin`, `padding`, `gap` and their families) written with a percentage, `em`, `px` or a viewport unit, or with another family's variable: use `--site-space-*`, switching variables in a media or container query where the space must change; for a full-width band use `inset-inline-start`, `width` and `transform`, which are free. A text size that is not a `--site-text-*` variable, alone or scaled. `border-radius: 50%`: use `--site-radius-pill` or `clip-path`. Any backslash outside a quoted string (so no escaped class names). `!important` in those kinds. Two things have no way out today: `env(safe-area-inset-*)` in a padding, and `@keyframes` (transitions are allowed). If a block here needs one of those two, stop and report it; do not change the check.
 
-Deliver: `features` (grid, list, alternating), `gallery` (grid, masonry), `testimonials` (cards, single quote; starts empty with an owner prompt; never ships sample quotes as real), `faq` (accordion with `<details>`, two-column; emits FAQ structured data), `pricing` (columns, table; one plan may be marked as recommended).
-Accept: for every block and layout, the same checks as M2-T01 through the shared test helper; each appears in `/dev/blocks`; screenshots at both widths in the report.
-Not here: changes to the contract or primitives. If the contract is missing something, report it.
+Deliver: `features` (grid, list, alternating).
+Accept: for every layout, the same checks as M2-T01 through the shared test helper (`checkBlock`); the block appears in `/dev/blocks` and passes the browser scan; screenshots at 1440 and 390 in the report; the report says what a list of items needed that the hero's and the header's pattern did not give, if anything, and gives the browser suite's test count and time before and after; `npm run verify` and the browser tests pass.
+Not here: changes to the contract or primitives, the scan or the checks. If one of them is missing something, stop and report it. The other four blocks.
+
+### M2-T27 · The gallery block (split from M2-T02 before it started)
+Owns: `packages/blocks/src/blocks/gallery/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (this block's lines only), `docs/decisions.md` (entry)
+Depends on: M2-T02
+Parallel: no
+Read first: `packages/blocks/README.md`; the `features` block as the pattern for a list of items; the notes in M2-T02's block, which apply here
+Deliver: `gallery` (grid, masonry).
+Accept: as M2-T02
+Not here: changes to the contract or primitives, the scan or the checks, or to an earlier block. If one of them is missing something, stop and report it.
+
+### M2-T28 · The testimonials block (split from M2-T02 before it started)
+Owns: `packages/blocks/src/blocks/testimonials/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (this block's lines only), `apps/builder/e2e/block-scan.spec.ts` (one test), `docs/decisions.md` (entry)
+Depends on: M2-T27
+Parallel: no
+Read first: `packages/blocks/README.md`; the `features` block as the pattern for a list of items; the notes in M2-T02's block, which apply here
+From M2-T10's first review (this task may edit `apps/builder/e2e/block-scan.spec.ts` for this point only):
+- The scan reports a section that shows nothing only when its content holds words. Nothing fails today if that condition is removed, because no block is empty by design yet: `testimonials` before the owner adds any is the first. Add a test through `scanSample` that the empty testimonials sample passes, and that it fails when the condition is taken out.
+Deliver: `testimonials` (cards, single quote; starts empty with an owner prompt; never ships sample quotes as real).
+Accept: as M2-T02, and: the test the note above asks for.
+Not here: changes to the contract or primitives, the scan or the checks, or to an earlier block. If one of them is missing something, stop and report it.
+
+### M2-T29 · The faq block (split from M2-T02 before it started)
+Owns: `packages/blocks/src/blocks/faq/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (this block's lines only), `docs/decisions.md` (entry)
+Depends on: M2-T28
+Parallel: no
+Read first: `packages/blocks/README.md`; the `features` block as the pattern for a list of items; the notes in M2-T02's block, which apply here
+Deliver: `faq` (accordion with `<details>`, two-column; emits FAQ structured data).
+Accept: as M2-T02
+Not here: changes to the contract or primitives, the scan or the checks, or to an earlier block. If one of them is missing something, stop and report it.
+
+### M2-T30 · The pricing block (split from M2-T02 before it started)
+Owns: `packages/blocks/src/blocks/pricing/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (this block's lines only), `docs/decisions.md` (entry)
+Depends on: M2-T29
+Parallel: no
+Read first: `packages/blocks/README.md`; the `features` block as the pattern for a list of items; the notes in M2-T02's block, which apply here
+Deliver: `pricing` (columns, table; one plan may be marked as recommended).
+Accept: as M2-T02
+Not here: changes to the contract or primitives, the scan or the checks, or to an earlier block. If one of them is missing something, stop and report it.
 
 ### M2-T03 · Content blocks B
 Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T22 (the last of the tasks that close the reviews' small points before the blocks)
-Parallel: yes
+Depends on: M2-T30 (to be split one block to a task, as M2-T02 was, when it is reached)
+Parallel: no
 Read first: as M2-T02
 Goal: Five more content blocks.
 Deliver: `team` (grid, list), `cta` (banner, split), `contact` (form with details beside it, form only; labelled fields, visible errors, a consent checkbox, a honeypot; posts to an address the owner sets and declares that under `needs`), `location` (address, opening hours, map link, optional embedded map by URL; emits local-business structured data), `footer` (columns, simple).
@@ -385,8 +423,8 @@ Not here: a form back end.
 
 ### M2-T04 · Menu and booking blocks
 Owns: `packages/blocks/src/blocks/{menu,booking}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T22 (the last of the tasks that close the reviews' small points before the blocks)
-Parallel: yes
+Depends on: M2-T03 and the tasks split from it (to be split one block to a task when it is reached)
+Parallel: no
 Read first: as M2-T02; `docs/product-spec.md` (component 7, Menus and Booking)
 Goal: The two business blocks in v0.
 Deliver: `menu` (sections, items with name, description, price, dietary tags; layouts: list, two-column, cards; emits menu structured data; prices are unconfirmed facts unless the owner supplied them) and `booking` (a button or embedded frame to a provider URL the owner sets; layouts: banner, with details; declares its provider under `needs`).
@@ -481,12 +519,15 @@ Deliver (measured by M2-T22's implementer, with the real file store; each code c
 2. The trap M2-T22 measured: with the rule put straight into the schemas that also read what is stored, a project renamed to three spaces was listed as damaged and could not be opened ("This site couldn't be opened, because what's saved for it is damaged …"); a project whose home page's title was a zero-width space could not be opened; a project renamed to spaces and back opened with its history reset. So what is stored is read as before: `site.json`, each line of the history, each saved version and `project.json` with such a title or name are still read, the project opens, and the checks (`checkInvariants`) tell the owner which page or that the site's name looks empty, so that they can fix it. Decide how the strict rule for writing and the lenient reading are kept apart, and say it in `docs/site-model.md`.
 3. Undo: a change stored before this task whose undoing would write a blank title or name back. Say what happens (M2-T22 measured, for a link's text, that such an undo is refused with "… can't be undone, because it would mean changing … which no longer fits your site. Nothing was changed. …"), decide whether that is right for a title and a name, and test it.
 4. `PageTitleHeading`'s fallbacks (the site's name, the page's address as words, "Home"): say which can still be reached after this task and by what; leave any that can.
+5. A saved version's name (from M2-T22's first review, measured through the site model and the store; no screen shows versions yet). It is the owner's words. Spaces or a no-break space are refused with "“Version name” isn't filled in correctly. Change it and try again."; empty with "“Version name” is empty. Write something in it."; a zero-width space, U+2800 and U+3164 are accepted, and the version is then listed with a name nobody can see and quoted in messages as “​” (`packages/site-model/src/history/schema.ts`, about lines 259 to 268). Hold it to the same rule and sentence as a title, with the same care for what is stored: a version saved before this task with such a name is still read and can still be brought back.
+6. The words of a refused undo (`packages/site-model/src/history/log.ts`, about line 166): "… can't be undone, because it would mean changing the “Introduction” section on the page “Home”, which no longer fits your site." reads as if the section no longer fits, when it is the value the undo would bring back that no longer fits. Say what is the case, in words an owner can act on.
 Accept:
 - For a page's title and a site's name: spaces, a no-break space, a zero-width space and empty text each refused through every way of writing them, as the owner and as the AI, with the sentence quoted whole in a test; ordinary text accepted, in several scripts and with emoji.
 - With the real file store: a project saved before this task with a blank name, with a blank page title, and with a rename to blank and back in its history, each still opens, keeps its history, and shows the owner a problem they can act on; shown by tests that write those projects the way the code before this task did.
 - The fixture sites and every block's samples still pass validation unchanged.
 - `npm run verify` and the browser tests pass.
-Not here: other fields (a change's label and a saved version's name also accept a zero-width space: file them if they matter); a repair that rewrites stored files.
+Facts from M2-T22's first review, for this task to know and not to act on unless an Accept item needs it. Under a rule tightened after a site was stored (measured for a link's text, and the same for M2-T19's heading): the project opens with nothing lost; the owner's fix of the stored value is refused as `would-not-undo` until the owner confirms it as final, and after that nothing done before can be undone; the AI cannot make that fix at all; a saved version that holds such a value cannot be brought back ("The version “…” has something that needs fixing that your site today doesn't …"), while a new project made from that version works and its checks list the sections. Other characters, alone, in this container's Chromium 158 with its installed fonts: U+0601 to U+0605, U+08E2, U+070F, U+0890, U+0891 and U+110BD drew marks and `hasVisibleText` calls them not seen; U+1160 drew a glyph in Unifont and is called not seen; U+1D159 drew nothing and is called seen; U+3164, U+115F and U+FFA0 drew nothing and are called not seen. Nobody has asked for any of these; none is decided here.
+Not here: a change's label (the builder's own words, not the owner's: spaces are refused as a builder fault, a zero-width space is accepted and quoted as “​”; file it if it matters); a repair that rewrites stored files.
 
 ## Gate M2
 
