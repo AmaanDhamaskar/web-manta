@@ -85,8 +85,9 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T17 The checks' small points: a test's own dependencies, the stylesheet check, `checkBlock`'s export scan and heading levels (split from M2-T08 before it started) | done | `ba2f4ef` |
 | M2-T20 Each check `checkBlock` registers is held by a test (from M2-T17's first review) | done | `907a7eb` |
 | M2-T18 The longest-words guard's small points and its messages; one test of the scan (split from M2-T08 before it started) | done | `eeef30b` |
-| M2-T19 A text the owner must fill, and long words in headings (split from M2-T08 before it started) | in progress | |
-| M2-T21 Leftovers from the reviews of M2-T08, M2-T17 and M2-T18: a space hidden in a link's address, a crash in the sample generator, a picture's file in the guard, one README line (split from M2-T19 before it started) | todo | |
+| M2-T19 A text the owner must fill, and long words in headings (split from M2-T08 before it started) | done | `f3c93aa` |
+| M2-T21 A space hidden in a link's address, and one README line (from the reviews of M2-T08 and M2-T17; split from M2-T19, then in three before it started) | in progress | |
+| M2-T24 The sample generator: a crash, a slow search, a number with no stated maximum (from M2-T18's reviews; split from M2-T21 before it started) | todo | |
 | M2-T22 The site model: a link's words, a page's title and a site's name with nothing a person can see (from M2-T19's first review) | todo | |
 | M2-T02 Content blocks A | todo | |
 | M2-T03 Content blocks B | todo | |
@@ -94,6 +95,7 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T05 Preview route and bridge | todo | |
 | M2-T06 Brand presets and starter packs | todo | |
 | M2-T23 Long compounds in headings: hyphenate from a high limit, or not (from M2-T19's reviews) | todo | |
+| M2-T25 The guard and a picture's file; the advice's rare cases (from M2-T18's reviews; split from M2-T21 before it started) | todo | |
 | **Gate M2** | todo | |
 
 ### M3 · AI harness
