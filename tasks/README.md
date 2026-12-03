@@ -87,6 +87,7 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T18 The longest-words guard's small points and its messages; one test of the scan (split from M2-T08 before it started) | done | `eeef30b` |
 | M2-T19 A text the owner must fill, and long words in headings (split from M2-T08 before it started) | in progress | |
 | M2-T21 Leftovers from the reviews of M2-T08, M2-T17 and M2-T18: a space hidden in a link's address, a crash in the sample generator, a picture's file in the guard, one README line (split from M2-T19 before it started) | todo | |
+| M2-T22 The site model: a link's words, a page's title and a site's name with nothing a person can see (from M2-T19's first review) | todo | |
 | M2-T02 Content blocks A | todo | |
 | M2-T03 Content blocks B | todo | |
 | M2-T04 Menu and booking blocks | todo | |

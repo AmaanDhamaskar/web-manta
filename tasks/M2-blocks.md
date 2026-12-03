@@ -326,9 +326,26 @@ Accept:
 - `header` and `hero` still pass `checkBlock` and the browser scan untouched; `npm run verify` and the browser tests pass.
 Not here: new behaviour beyond these four points; other blocks.
 
+### M2-T22 · The site model: a link's words, a page's title and a site's name with nothing a person can see (from M2-T19's first review)
+Owns: `packages/site-model/src/schema/values.ts` and the schema files beside it that hold a link's text, a page's title and a site's name, with their tests; the site model's validation messages for those fields, with their tests; `packages/site-model/src/index.ts` (one export); `packages/blocks/src/contract/text-to-fill.ts` with its test (to call the site model's export); `packages/blocks/src/render/SectionRenderer.tsx` with its test (`PageTitleHeading`, only if a fallback becomes unreachable); `docs/site-model.md`; `docs/decisions.md` (entry). If a test fixture, a stored project or an API route's test relied on a blank title, name or link text, the smallest change to it, listed with its reason.
+Depends on: M2-T21
+Parallel: no
+Read first: the `docs/decisions.md` entries for M2-T19 (the task's own and the orchestrator's) and M2-T08; `docs/site-model.md` (values, messages, operations); `packages/blocks/src/contract/text-to-fill.ts`
+Goal: Every block has links, and every page has a title. A button or a menu link whose words are only a zero-width space is published as a link with no name, and a page whose title is three spaces has no title; the site model refuses both, in words an owner can act on, as M2-T19 made the blocks do for a heading.
+Deliver (measured by M2-T19's implementer and first reviewer; each code change needs a test that fails without it; every owner's sentence is quoted whole by a test with the input that prints it):
+1. A link's text is held to `.regex(/\S/u)`: it accepts a zero-width space (a hero button or a menu link then has no name) and refuses spaces with the generic "“Link text” isn't filled in correctly. Change it and try again." Hold it to the same rule as a text an owner must fill, with a sentence that says what is wrong and what to do (M2-T19's sentence for a heading is the model: "“Heading” looks empty: it has only spaces or other characters that can't be seen. Write something in it.").
+2. A page's title and a site's name accept text with nothing visible (`updatePage` with a title of three spaces and `setSiteName` with three spaces both apply). Refuse both in the same way. Say what happens to a site stored before this change that holds such a title or name (is it still read; what does the owner see), and decide it. Then look at `PageTitleHeading`'s fallbacks (the page's address as words; "Home"): say which can still be reached, and leave them if any can.
+3. The test for "something a person can see" lives behind `isMissingDescription`, and `packages/blocks` reaches it through `!isMissingDescription({ alt: text })`. Export it from the site model under its own name and have `hasVisibleCharacter` call it; behaviour identical for every code point (M2-T19's test compares them all). While there: the test accepts a blank Braille cell (U+2800), which draws as nothing, and refuses U+0600 and U+06DD, which are visible marks. Decide each, with a test, and say which other readers of the test change with it (picture descriptions).
+Accept:
+- For a link's text, a page's title and a site's name: text of spaces, of a no-break space, of a zero-width space, and empty text, each refused through an operation (as the owner and as the AI) with a sentence quoted whole in a test; ordinary text accepted, in several scripts and with emoji.
+- The header's and the hero's samples (20 and 33) and the fixture sites still pass validation unchanged, or the change to each is listed with its reason; `checkBlock` passes for both blocks.
+- The labelled schema shown to the AI (`toLabelledJsonSchema`) for these fields: say what it shows.
+- `npm run verify` and the browser tests pass.
+Not here: other fields; a multi-line text an owner must fill (file it if a block needs it); the blocks' own schemas beyond `text-to-fill.ts`.
+
 ### M2-T02 · Content blocks A
 Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T21 (the last of the tasks that close the reviews' small points before the blocks)
+Depends on: M2-T22 (the last of the tasks that close the reviews' small points before the blocks)
 Parallel: yes
 Read first: `packages/blocks/README.md`; the `hero` block as the pattern
 From M2-T10's first review (the browser scan, `apps/builder/e2e/block-scan.ts`; this task may edit `apps/builder/e2e/block-scan.spec.ts` for the first point only):
@@ -347,7 +364,7 @@ Not here: changes to the contract or primitives. If the contract is missing some
 
 ### M2-T03 · Content blocks B
 Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T21 (the last of the tasks that close the reviews' small points before the blocks)
+Depends on: M2-T22 (the last of the tasks that close the reviews' small points before the blocks)
 Parallel: yes
 Read first: as M2-T02
 Goal: Five more content blocks.
@@ -357,7 +374,7 @@ Not here: a form back end.
 
 ### M2-T04 · Menu and booking blocks
 Owns: `packages/blocks/src/blocks/{menu,booking}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T21 (the last of the tasks that close the reviews' small points before the blocks)
+Depends on: M2-T22 (the last of the tasks that close the reviews' small points before the blocks)
 Parallel: yes
 Read first: as M2-T02; `docs/product-spec.md` (component 7, Menus and Booking)
 Goal: The two business blocks in v0.
