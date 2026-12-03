@@ -85,7 +85,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T17 The checks' small points: a test's own dependencies, the stylesheet check, `checkBlock`'s export scan and heading levels (split from M2-T08 before it started) | done | `ba2f4ef` |
 | M2-T20 Each check `checkBlock` registers is held by a test (from M2-T17's first review) | done | `907a7eb` |
 | M2-T18 The longest-words guard's small points and its messages; one test of the scan (split from M2-T08 before it started) | in progress | |
-| M2-T19 A text the owner must fill, long words in headings, and a space hidden in a link's address (split from M2-T08 before it started) | todo | |
+| M2-T19 A text the owner must fill, and long words in headings (split from M2-T08 before it started) | todo | |
+| M2-T21 Leftovers from the reviews of M2-T08, M2-T17 and M2-T18: a space hidden in a link's address, a crash in the sample generator, a picture's file in the guard, one README line (split from M2-T19 before it started) | todo | |
 | M2-T02 Content blocks A | todo | |
 | M2-T03 Content blocks B | todo | |
 | M2-T04 Menu and booking blocks | todo | |

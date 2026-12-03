@@ -289,8 +289,8 @@ Accept:
 - `npm run verify` and the browser tests pass.
 Not here: new behaviour in the guard beyond point 13; other blocks.
 
-### M2-T19 · A text the owner must fill, long words in headings, and a space hidden in a link's address (split from M2-T08 before it started)
-Owns: `packages/blocks/src/blocks/{header,hero}/**` (points 11 and 12 only), `packages/blocks/src/render/**` (`PageTitleHeading`, point 11 only), a shared schema helper in `packages/blocks/src/contract/**` or `packages/blocks/src/primitives/**` if point 11 needs one, `packages/blocks/src/primitives/rich-text.ts` with its test (point 18 only), `packages/blocks/README.md` (the lines these points change, without lengthening it), `docs/decisions.md` (entries). If point 11's rule for a page's title and the site's name belongs in `packages/site-model`, stop and report what it needs; do not change the site model here.
+### M2-T19 · A text the owner must fill, and long words in headings (split from M2-T08 before it started)
+Owns: `packages/blocks/src/blocks/{header,hero}/**` (points 11 and 12 only), `packages/blocks/src/render/**` (`PageTitleHeading`, point 11 only), a shared schema helper in `packages/blocks/src/contract/**` or `packages/blocks/src/primitives/**` if point 11 needs one, `packages/blocks/README.md` (the lines these points change, without lengthening it), `docs/decisions.md` (entries). If point 11's rule for a page's title and the site's name belongs in `packages/site-model`, stop and report what it needs; do not change the site model here.
 Depends on: M2-T18
 Parallel: no
 Read first: `packages/blocks/README.md`; the `docs/decisions.md` entries for M2-T09 and M2-T13 (the longest-words samples and hooks); `docs/site-model.md` (text fields)
@@ -298,19 +298,35 @@ Goal: A block never draws an empty heading or an unnamed region because a requir
 Deliver (the reviewers' words, shortened; the points keep the numbers they had before the split; each code change needs a test that fails without it):
 11. A text an owner must fill (the hero's heading, the header's name) accepts only spaces, giving an empty heading and an unnamed region. Decide one rule for such fields (a pattern for a visible character, or a shared schema helper) and apply it to both blocks; the longest-words samples must still be generated without a hook. The same rule covers a page's title and the site's name: when both are only spaces, `PageTitleHeading` writes an empty `<h1>` (M2-T09's second review).
 12. Long words in headings break mid-syllable ("Hochzeitstort|enbestellungs"). Decide whether blocks use `hyphens: auto` (it needs the page's language on the document: say where that comes from in the preview and in an export) and apply it to the hero and the header, or record why not.
-18. From M2-T08's second review (approved; small, in formatted text). M2-T08 decided that an address written with whitespace in formatted text makes no link. One way round it is left, measured by the reviewer: a numeric character reference to a space (`&#32;`, `&#x20;`, with or without leading zeros) in a phone number is decoded after the whitespace test, and the site model's phone rule accepts spaces, so `[x](tel:+44&#32;113&#32;496&#32;0000)` writes `href="tel:+44 113 496 0000"` (so did the code before M2-T08; since M2-T08 the `<…>` form and a bracketed number, `[x](tel:(0113)&#32;496-0000)`, do too). No other decoded character reaches an `href`. A link field never writes such an address (`linkHref` takes a phone number's spaces out). Close it: an address that holds whitespace or a control character once decoded is no address (decide: all of it text, as for written whitespace, or the spaces taken out as a link field does; say why), with a test that fails without it. In the same lines: the whitespace test is `\s`, which leaves out U+0085 (next line), so that character inside an address gives unlinked words instead of all text (the page-address rule already uses `[\s\p{Cc}]`); the `<…>` test lists only a space, a tab, a line feed and a no-break space (a mutation to exactly those four passes); the file's header comment says "neither form holds whitespace" without the reference case. Make the texts true of the code when this is done, and correct in your own decisions entry the M2-T08 entry's note, which leaves out the bracketed-number case.
-19. From M2-T17's second review (one README line, wording). The Styles line of `packages/blocks/README.md` lost the word "positions" to keep its length, so `inset` and `top` are no longer named as free, and it never said that a space may be `0` or `auto` and a corner `0`. A reader would think the check stricter than it is. Say it within the README's length.
 Accept:
 - Point 11: one rule, applied to the header's name and the hero's heading, with a test per block that a text of only spaces is refused with a message an owner can act on; the longest-words samples are still generated without a hook; what happens to a page's title and a site's name of only spaces is fixed here or reported with what it needs.
 - Point 12: decided with measurements in a real browser (the hero's heading and the header's name with a long German compound, at 320 and 1440, standard and largest brand, before and after), where the page's language comes from in the gallery, the preview and an export, and either applied to both blocks with a test or recorded as not done with the reason.
-- Point 18: closed with a test that fails without it; no formatted text can write an `href` that holds whitespace (show the inputs you tried, references included); every input that linked before and holds no whitespace once decoded links the same.
 - `header` and `hero` still pass `checkBlock` and the browser scan; the existing samples are identical by value unless point 11 changes one (say which).
 - `npm run verify` and the browser tests pass.
-Not here: other blocks; the site model's own schemas.
+Not here: other blocks; the site model's own schemas; formatted text and the sample generator (M2-T21).
+
+### M2-T21 · Leftovers from the reviews of M2-T08, M2-T17 and M2-T18: a space hidden in a link's address, a crash in the sample generator, a picture's file in the guard, one README line (split from M2-T19 before it started)
+Owns: `packages/blocks/src/primitives/rich-text.ts` with its test (point 18), `packages/blocks/src/testing/longest-words.ts` with its test (point 21), `packages/blocks/src/testing/longest-guard.ts` with its test and the messages for it in `longest-check.ts` with its test (point 22), `packages/blocks/README.md` (point 19, without lengthening it), `packages/blocks/src/contract/types.ts` (the doc comment on `longest`, only if point 21 or 22 makes it untrue), `docs/decisions.md` (entries)
+Depends on: M2-T19
+Parallel: no
+Read first: the `docs/decisions.md` entries for M2-T08, M2-T17 and M2-T18 (each task's own and the orchestrator's); the files named in each point
+Goal: Four small faults that reviews found beside the work they were reviewing are closed before twelve more blocks are built: none can be met by the header or the hero today, and each could be met by a block to come.
+Deliver (the reviewers' words, shortened; the points keep the numbers they were filed under; each code change needs a test that fails without it; every message and comment you write must be true of the code, sentence by sentence, and every message you change is quoted whole by a test):
+18. From M2-T08's second review (approved; small, in formatted text). M2-T08 decided that an address written with whitespace in formatted text makes no link. One way round it is left, measured by the reviewer: a numeric character reference to a space (`&#32;`, `&#x20;`, with or without leading zeros) in a phone number is decoded after the whitespace test, and the site model's phone rule accepts spaces, so `[x](tel:+44&#32;113&#32;496&#32;0000)` writes `href="tel:+44 113 496 0000"` (so did the code before M2-T08; since M2-T08 the `<…>` form and a bracketed number, `[x](tel:(0113)&#32;496-0000)`, do too). No other decoded character reaches an `href`. A link field never writes such an address (`linkHref` takes a phone number's spaces out). Close it: an address that holds whitespace or a control character once decoded is no address (decide: all of it text, as for written whitespace, or the spaces taken out as a link field does; say why), with a test that fails without it. In the same lines: the whitespace test is `\s`, which leaves out U+0085 (next line), so that character inside an address gives unlinked words instead of all text (the page-address rule already uses `[\s\p{Cc}]`); the `<…>` test lists only a space, a tab, a line feed and a no-break space (a mutation to exactly those four passes); the file's header comment says "neither form holds whitespace" without the reference case. Make the texts true of the code when this is done, and correct in your own decisions entry the M2-T08 entry's note, which leaves out the bracketed-number case.
+19. From M2-T17's second review (one README line, wording). The Styles line of `packages/blocks/README.md` lost the word "positions" to keep its length, so `inset` and `top` are no longer named as free, and it never said that a space may be `0` or `auto` and a corner `0`. A reader would think the check stricter than it is. Say it within the README's length.
+21. From M2-T18's implementer and first review (the sample generator, `longest-words.ts`). `longestWordsSample` throws `TypeError: Cannot set properties of undefined` (from `setAt`, through `fitNumbers`) for the "wide-bare" sample when a number with a maximum is named with `path` by a rule that fails because the number is absent, and the number sits inside an optional group or list that "wide-bare" leaves out. No block has such a field today (the header and the hero have no numbers and no rules across fields). A block that had one would get the raw error in its test, `blockSamples` would throw, the gallery and the browser scan for that block would break, and its `longest` hook would never be called, so its author could not work round it. M2-T18 pinned the throw in a test ("throws for such a number…", `longest-words.test.ts`). Make the generator leave such a number alone (it does not add a number into a group the sample leaves out), so that the rule's failure reaches the author as the guard's ordinary message with its advice; replace the test that pins the throw; check the doc comments M2-T18 wrote on `fitNumbers` and on `longest` and make them true again. The header's and hero's samples must stay identical by value.
+22. From M2-T18's first review (the guard and a picture's file, small). Under a failing rule the guard compares a picture's `assetId` as a text, by length, so a hook can swap a picture's file for any other id at least as long and nothing says so; and some refusals word a picture's part as a text or a group (`assetId: undefined` is reported as `replaced the text "card.picture.assetId" with something else`). Decide what a hook may do with a picture's file (the reviewer's reading: nothing; a picture under a failing rule keeps the file it was generated with) and make the refusals name the picture's part as what it is.
+Accept:
+- Point 18: closed with a test that fails without it; no formatted text can write an `href` that holds whitespace (show the inputs you tried, references included); every input that linked before and holds no whitespace once decoded links the same.
+- Point 19: the README's Styles line says what the stylesheet check accepts, within the README's length (622 words).
+- Point 21: a toy block with such a number gets its four samples without a throw, and its author reads a message that says what to do, quoted whole in a test; the header's and hero's samples are identical by value.
+- Point 22: decided, with a test per refusal that quotes its message whole.
+- `header` and `hero` still pass `checkBlock` and the browser scan untouched; `npm run verify` and the browser tests pass.
+Not here: new behaviour beyond these four points; other blocks.
 
 ### M2-T02 · Content blocks A
 Owns: `packages/blocks/src/blocks/{features,gallery,testimonials,faq,pricing}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T19 (the last of the four tasks M2-T08 was split into)
+Depends on: M2-T21 (the last of the tasks that close the reviews' small points before the blocks)
 Parallel: yes
 Read first: `packages/blocks/README.md`; the `hero` block as the pattern
 From M2-T10's first review (the browser scan, `apps/builder/e2e/block-scan.ts`; this task may edit `apps/builder/e2e/block-scan.spec.ts` for the first point only):
@@ -329,7 +345,7 @@ Not here: changes to the contract or primitives. If the contract is missing some
 
 ### M2-T03 · Content blocks B
 Owns: `packages/blocks/src/blocks/{team,cta,contact,location,footer}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T19 (the last of the four tasks M2-T08 was split into)
+Depends on: M2-T21 (the last of the tasks that close the reviews' small points before the blocks)
 Parallel: yes
 Read first: as M2-T02
 Goal: Five more content blocks.
@@ -339,7 +355,7 @@ Not here: a form back end.
 
 ### M2-T04 · Menu and booking blocks
 Owns: `packages/blocks/src/blocks/{menu,booking}/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (these blocks' lines only), `docs/decisions.md` (entries)
-Depends on: M2-T19 (the last of the four tasks M2-T08 was split into)
+Depends on: M2-T21 (the last of the tasks that close the reviews' small points before the blocks)
 Parallel: yes
 Read first: as M2-T02; `docs/product-spec.md` (component 7, Menus and Booking)
 Goal: The two business blocks in v0.
