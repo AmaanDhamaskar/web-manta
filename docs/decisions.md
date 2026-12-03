@@ -14,6 +14,19 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-03 · M2-T24 approved in its fourth round; the cap does not scale yet; a note for a later task says what was measured and no more
+Decided by: orchestrator
+Choice:
+- **Four rounds, one short of the limit; the code was right from the second.** Round 1 found every Accept item met and four things in the way: two false texts and two parts of the change that no test held. Round 2 found those fixed and one sentence wrong, in the entry's "revisit when": it said the first kind's test makes all four samples, which were my words in the round-1 findings, true only when that kind's own sample fails. Round 3 found the rewritten sentence, this time in the second reviewer's suggested words, wrong for a block with a `longest` hook. Round 4 approved a line that states the condition and three measured cases, each with its scope, and explains nothing in general. My own `npm run verify` (3,870 passed, 350 skipped) and the browser tests (348 passed, 5.7 minutes on four workers) passed on the approved files, committed unchanged as `c5f19fb`. CI on that commit is green: Verify 4 min 3 s; the four browser-test shards 2:53, 2:45, 3:34 and 2:18.
+- **A note for a later task holds a condition and measurements, not an explanation.** Three rounds of this task, and rounds of M2-T18 and M2-T19 before it, were spent on sentences in this file that summed up a mechanism in general and were false for a case nobody had run. From now on my briefs say it at the start, not in the last round: an entry reports what was measured, for the cases measured, with their scope; where a mechanism must be explained, the code's comments do it, next to the tests that hold them.
+- **The cap of 5,000 values per sample does not scale with the sample's size** (the implementer's question). A list of 100 rich items whose numbers cannot be fitted still takes about eleven seconds in one kind's test and times out; the other kinds' tests show the message. The site model caps a list at 100 items, and the case needs a number in every item that fails a rule with no value passing. The entry below gives the measurements; the task that takes it up should start from all the counted cases, including the third review's (a rule failing only in "wide-bare"; a hook that returns the sample unchanged; a hook refused in some kinds), not from a summary.
+- **Accepted beyond the task's three points:** no search where a number's maximum is beyond the safe integers. Before, a failing `z.number().max(1e20)` made the search try the same value without end (the first reviewer stopped it at 400,000 parses).
+- **What changes for a block's author, known and accepted.** A whole number with no stated maximum under a rule is no longer fitted by the generator (it used to be searched down from 9007199254740991, which found a value only for rules met near the top); its author writes a hook or states a maximum, and the advice says so.
+- **Filed.** To M2-T25 (its point 24): for a list of numbers, a rule naming an index past the list's end makes the generator write a new item; and the advice for that path and for an absent list called "a group" is now what an author reads where the generator used to throw.
+- **Two points of wording in the approved entry below, not edited in.** Of "the other ten", the six whole numbers "with no `.max()`" include one that tries no values before or after and differs only in the range `numberSearch` gives, and one whose stated maximum equals the default. In the "revisit when" line, the hook case uses the rule that fails in every kind.
+Why: the person asked that each decision made for them be recorded, and that what a review approved and what is committed be the same text.
+Rules out / revisit when: as the M2-T24 entry says.
+
 ## 2026-12-03 · The sample generator: a number in a group the sample leaves out, a cap on the search, a whole number with no `.max()`
 Decided by: M2-T24
 Choice:
