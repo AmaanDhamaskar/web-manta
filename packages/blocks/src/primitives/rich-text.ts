@@ -10,8 +10,12 @@
 // - **bold** (or __bold__), *italic* (or _italic_, not inside a word);
 // - links, [words](address) or [words](<address>), whose address must pass
 //   `isSafeLinkAddress` once decoded: a web address, `mailto:` or `tel:`. A
-//   plain address holds "(" and ")" only escaped or in pairs, as in CommonMark;
-//   neither form holds whitespace; words with nothing to see make no link.
+//   plain address holds "(" and ")" only escaped or in pairs, as in CommonMark.
+//   An address holding whitespace or a control character, written or as a
+//   character reference (&#32;), is no address in either form: the brackets and
+//   the address are shown as text, and what is inside them is read like the
+//   rest of the text (bold, italic, a link written inside). Words with nothing
+//   to see make no link.
 //   Links to the site's own pages are made with a link field (by id, which the
 //   site's checks follow), never inside formatted text;
 // - backslash escapes of punctuation (\*) and character references (&amp;, &#106;,
@@ -141,19 +145,34 @@ function findLabelEnd(text: string, open: number): number {
   return -1;
 }
 
+/** Whitespace or a control character: what no address may hold. */
+const spaceOrControl = /[\s\p{Cc}]/u;
+
 /**
- * The address of a link after its `(`: between `<` and `>`, with no whitespace
- * (CommonMark allows spaces there) and no unescaped `<` inside; or written
- * plainly, without whitespace, holding a `(` or `)` only escaped or as a
- * balanced pair, as CommonMark reads it. The raw address and the position after
- * the link's `)`, or `undefined` when there is no address there, or it is empty.
+ * Whether the character at `index` is whitespace or a control character, or
+ * starts a character reference that decodes to one (`&#32;`, `&#x9;`, `&nbsp;`).
+ */
+function spaceAt(text: string, index: number): boolean {
+  const character = text[index] as string;
+  if (spaceOrControl.test(character)) return true;
+  return character === "&" && spaceOrControl.test(readReference(text.slice(index))?.value ?? "");
+}
+
+/**
+ * The address of a link after its `(`: between `<` and `>`, with no unescaped
+ * `<` inside; or written plainly, holding a `(` or `)` only escaped or as a
+ * balanced pair, as CommonMark reads it. In either form, whitespace or a control
+ * character, written or as a character reference, means there is no address
+ * (CommonMark allows spaces between `<` and `>`). The raw address and the
+ * position after the link's `)`, or `undefined` when there is no address there,
+ * or it is empty.
  */
 function readDestination(text: string, from: number): { raw: string; next: number } | undefined {
   if (text[from] === "<") {
     for (let index = from + 1; index < text.length; index += 1) {
       const character = text[index] as string;
       if (character === "\\" && punctuation.test(text[index + 1] ?? "")) index += 1;
-      else if (/\s/u.test(character) || character === "<") return undefined;
+      else if (spaceAt(text, index) || character === "<") return undefined;
       else if (character === ">") {
         return index > from + 1 && text[index + 1] === ")"
           ? { raw: text.slice(from + 1, index), next: index + 2 }
@@ -166,7 +185,7 @@ function readDestination(text: string, from: number): { raw: string; next: numbe
   for (let index = from; index < text.length; index += 1) {
     const character = text[index] as string;
     if (character === "\\" && punctuation.test(text[index + 1] ?? "")) index += 1;
-    else if (/\s/u.test(character)) return undefined;
+    else if (spaceAt(text, index)) return undefined;
     else if (character === "(") depth += 1;
     else if (character === ")") {
       if (depth === 0) {

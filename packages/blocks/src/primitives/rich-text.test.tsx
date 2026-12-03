@@ -152,6 +152,78 @@ describe("formatted text", () => {
     }
   });
 
+  it("makes no link of an address holding a character reference to whitespace or a control character, in either form", () => {
+    // Read as ordinary text, as for whitespace written in an address: a decoded
+    // space would otherwise reach a phone number's href, which a link field never writes.
+    expect(html("[x](tel:+44&#32;113&#32;496&#32;0000)")).toBe(
+      '<div class="sb-rich-text"><p>[x](tel:+44 113 496 0000)</p></div>',
+    );
+    expect(html("[x](<tel:+44&#32;113&#32;496&#32;0000>)")).toBe(
+      '<div class="sb-rich-text"><p>[x](&lt;tel:+44 113 496 0000&gt;)</p></div>',
+    );
+    expect(richTextLinks("Call [us](tel:(0113)&#32;496-0000) or [book](https://e.com).")).toEqual([
+      { text: "book", href: "https://e.com" },
+    ]);
+    const addresses = [
+      ...["&#32;", "&#x20;", "&#X20;", "&#0000032;", "&#x000020;"].map(
+        (space) => `tel:+44${space}113${space}496${space}0000`,
+      ),
+      "tel:(0113)&#32;496-0000",
+      ...["&#9;", "&#10;", "&#160;", "&nbsp;", "&#x85;", "&#x2028;", "&#x3000;", "&#xFEFF;"].map(
+        (space) => `tel:+44${space}1134960000`,
+      ),
+      "tel:+44&#1;1134960000",
+      "tel:+44&#127;1134960000",
+      "https://example.com/a&#32;b",
+      "https://example.com/&#32;",
+      "&#32;https://example.com",
+      "https://example.com/a&#x85;b",
+      "mailto:a&#32;b@example.com",
+      "mailto:a&#x2028;b@example.com",
+    ];
+    for (const address of addresses) {
+      for (const text of [`[x](${address})`, `[x](<${address}>)`]) {
+        expect(html(text), text).not.toContain("sb-link");
+        expect(html(text), text).toContain("[x](");
+        expect(richTextLinks(text), text).toEqual([]);
+      }
+    }
+  });
+
+  it("makes no link of an address holding any whitespace or control character written in it, in either form", () => {
+    for (const character of ["\u0085", "\u2028", "\u3000", "\ufeff", "\u0001", "\u007f", "\v"]) {
+      for (const address of [
+        `tel:+44${character}1134960000`,
+        `https://example.com/a${character}b`,
+      ]) {
+        for (const text of [`[x](${address})`, `[x](<${address}>)`]) {
+          const label = JSON.stringify(text);
+          expect(html(text), label).not.toContain("sb-link");
+          expect(html(text), label).toContain("[x](");
+          expect(richTextLinks(text), label).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("still links an address whose references decode to no whitespace, in either form", () => {
+    const cases: [string, string][] = [
+      ["https://example.com/&#106;", "https://example.com/j"],
+      ["&#x74;el:+441134960000", "tel:+441134960000"],
+      ["tel:+44113496000&#49;", "tel:+441134960001"],
+      ["https://example.com/?a=1&amp;b=2", "https://example.com/?a=1&b=2"],
+      ["https://example.com/a&amp;#32;b", "https://example.com/a&#32;b"],
+      ["https://example.com/a%20b", "https://example.com/a%20b"],
+      // An escaped "&" starts no reference.
+      ["https://example.com/a\\&#32;b", "https://example.com/a&#32;b"],
+    ];
+    for (const [address, href] of cases) {
+      for (const text of [`[x](${address})`, `[x](<${address}>)`]) {
+        expect(richTextLinks(text), text).toEqual([{ text: "x", href }]);
+      }
+    }
+  });
+
   it("writes markup in the text as text, and decodes escapes and references", () => {
     expect(html('<script>alert(1)</script> <b onclick="x">hi</b>')).toBe(
       '<div class="sb-rich-text"><p>&lt;script&gt;alert(1)&lt;/script&gt; &lt;b onclick=&quot;x&quot;&gt;hi&lt;/b&gt;</p></div>',

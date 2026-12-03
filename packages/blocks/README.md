@@ -33,7 +33,7 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 
 ## Styles
 
-- Colour (or `transparent`, `currentColor`), font: `--site-*` variables; text size, line height, space, corners: their own `--site-*` families, also in `calc()`, `min()`, `max()`, `clamp()` with plain numbers. Sizes, letter spacing: free.
+- Colour (or `transparent`, `currentColor`), font: `--site-*` variables. Text size, leading, space (or `0`/`auto`), corners (or `0`): own `--site-*` family, also in `calc()`/`min()`/`max()`/`clamp()` with plain numbers. Free: sizes, positions, letter spacing.
 - Narrow screens first. Only `@media`, `@supports` and `@container` wrap rules: no nesting, `@font-face`, own variables, `url()`, unquoted escapes.
 - Logical directions: `padding-inline-start`, `inset-inline`, `text-align: start`.
 - Long words wrap: a flex or grid child holding text gets `min-width: 0`, a button or link that may be one long word `overflow-wrap: anywhere`. A child holding a control (the menu button) keeps its width (`flex-shrink: 0`), capped at the line (`max-width: 100%`), its words breaking (`overflow-wrap: anywhere`); the cap holds only in a row that wraps or beside a child that shrinks. A picture still to add or whose file fails grows with its words; a block may set only its width.
