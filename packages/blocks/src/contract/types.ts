@@ -171,8 +171,9 @@ export interface BlockFixtures<Layouts extends readonly TypedLayout[]> {
    * the generated sample cannot fill validly (a text field with a pattern, a rule
    * written with `.refine()`); `checkBlock` names the field. Called for each kind
    * (`LongestWordsKind`; "wide-bare" leaves every optional field out, except a
-   * number that a failing rule names with `path`: see `fitNumbers` in
-   * testing/longest-words.ts) with a copy of the generated sample; return
+   * number that `fitNumbers` in testing/longest-words.ts adds because a failing
+   * rule names it with `path`, which it does only in a group or list item the
+   * sample has) with a copy of the generated sample; return
    * content that passes. A guard
    * (`testing/longest-guard.ts`) refuses an adjustment that makes the sample
    * easier to lay out:
@@ -218,8 +219,9 @@ export interface LongestWordsKind {
   readonly characters: string;
   /**
    * Every optional field present (true), or every one left out (false), except a
-   * number that a failing rule names with `path` (`fitNumbers`,
-   * testing/longest-words.ts).
+   * number that `fitNumbers` (testing/longest-words.ts) adds because a failing
+   * rule names it with `path`, which it does only in a group or list item the
+   * sample has.
    */
   readonly optionalFields: boolean;
 }

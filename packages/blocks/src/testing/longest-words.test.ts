@@ -8,8 +8,9 @@ import {
   richTextSchema,
   validateSection,
   webAddressSchema,
+  type PathSegment,
 } from "@builder/site-model";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 
 import { headerSchema } from "../blocks/header/definition";
@@ -24,6 +25,8 @@ import {
   longestWordsSample,
   longestWordsVariants,
   numberSearch,
+  numberSearchLimit,
+  unfinishedNumbers,
 } from "./longest-words";
 import { blockSamples, longestSampleOf } from "./samples";
 import { missingFromSample } from "./schema-checks";
@@ -309,7 +312,7 @@ describe("a number a rule names, as `fitNumbers` finds it (M2-T18)", () => {
     });
   });
 
-  it("throws for such a number inside a group the sample leaves out", () => {
+  it("leaves such a number out with the group the sample leaves out, adding neither (M2-T24)", () => {
     const schema = z
       .strictObject({
         box: field(z.strictObject({ count: count("count", 1).exactOptional() }), {
@@ -322,8 +325,39 @@ describe("a number a rule names, as `fitNumbers` finds it (M2-T18)", () => {
         message: "Give a count.",
         path: ["box", "count"],
       });
-    expect(() => longestWordsSample(schema, "wide", { optionalFields: false })).toThrow(TypeError);
+    expect(longestWordsSample(schema, "wide", { optionalFields: false })).toEqual({});
     expect(longestWordsSample(schema, "wide")).toEqual({ box: { count: 8 } });
+  });
+
+  const item = field(z.strictObject({ n: count("n") }), {
+    label: "Item",
+    help: "An item.",
+    start: { n: 1 },
+  });
+
+  it("leaves such a number out with the list the sample leaves out, and one in an item past the list's end alone (M2-T24)", () => {
+    const optionalList = z
+      .strictObject({
+        items: field(z.array(item).max(2), {
+          label: "Items",
+          help: "Some items.",
+          start: [],
+        }).exactOptional(),
+      })
+      .refine((value) => value.items?.[0]?.n !== undefined, {
+        message: "Give an item.",
+        path: ["items", 0, "n"],
+      });
+    expect(longestWordsSample(optionalList, "wide", { optionalFields: false })).toEqual({});
+    expect(longestWordsSample(optionalList, "wide")).toEqual({ items: [{ n: 8 }, { n: 8 }] });
+    const pastTheEnd = z
+      .strictObject({ items: field(z.array(item).max(2), { label: "Items", help: "Some items." }) })
+      .refine((value) => value.items.length < 2, { message: "One item.", path: ["items", 3, "n"] });
+    for (const optionalFields of [true, false]) {
+      expect(longestWordsSample(pastTheEnd, "wide", { optionalFields })).toEqual({
+        items: [{ n: 8 }, { n: 8 }],
+      });
+    }
   });
 
   it("leaves the last value it tried where none passes", () => {
@@ -363,6 +397,230 @@ describe("numberSearch: the whole values the generator tries for a number (M2-T1
   it("nothing to try for a range with no whole value in it, or a number with no maximum", () => {
     expect(rangeOf(z.number().min(0.2).max(0.8))).toEqual({ high: 0, low: 1 });
     expect(rangeOf(z.number().min(1))).toBeUndefined();
+  });
+
+  it("nothing to try for a whole number with no `.max()`, which the site model describes with the largest safe integer as its maximum (M2-T24)", () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    expect(rangeOf(z.int())).toBeUndefined();
+    expect(rangeOf(z.int().min(-3))).toBeUndefined();
+    expect(rangeOf(z.number().int())).toBeUndefined();
+    // Described the same as no `.max()`, and allowing no more.
+    expect(rangeOf(z.int().max(max))).toBeUndefined();
+    expect(rangeOf(z.int().max(2 ** 60))).toBeUndefined();
+    // A maximum below it, the one a 32-bit whole number has, or one a `z.number()` states.
+    expect(rangeOf(z.int().max(max - 1))).toEqual({ high: max - 1, low: max - 1001 });
+    expect(rangeOf(z.int32())).toEqual({ high: 2147483647, low: 2147482647 });
+    expect(rangeOf(z.number().max(max))).toEqual({ high: max, low: max - 1000 });
+  });
+
+  it("nothing to try where taking 1 away may leave the same number, and nothing under the smallest safe integer (M2-T24)", () => {
+    expect(rangeOf(z.number().max(1e20))).toBeUndefined();
+    expect(rangeOf(z.number().max(2 ** 53 + 2))).toBeUndefined();
+    expect(rangeOf(z.number().max(-(2 ** 53) + 5))).toEqual({
+      high: -Number.MAX_SAFE_INTEGER + 4,
+      low: -Number.MAX_SAFE_INTEGER,
+    });
+  });
+});
+
+describe("the numbers the generator searches, and how much (M2-T24)", () => {
+  const never = (schema: z.ZodNumber) => schema.refine(() => false, { message: "Never." });
+  const one = (schema: z.ZodType) =>
+    z.strictObject({ n: field(schema, { label: "N", help: "N." }) });
+
+  it("keeps a whole number with no `.max()` at its largest value and tries no other, as for a number with no maximum", () => {
+    for (const [number, value] of [
+      [z.int(), Number.MAX_SAFE_INTEGER],
+      [z.number().min(1), 1],
+      [z.number().max(1e20), 1e20],
+    ] as const) {
+      const schema = one(never(number));
+      const parse = vi.spyOn(schema, "safeParse");
+      expect(longestWordsSample(schema, "wide")).toEqual({ n: value });
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(unfinishedNumbers(schema, "wide")).toEqual([]);
+    }
+    // A range with no whole value in it: nothing to try, so nothing left unfinished.
+    const none = one(never(z.number().min(0.2).max(0.8)));
+    expect(longestWordsSample(none, "wide")).toEqual({ n: 0.8 });
+    expect(unfinishedNumbers(none, "wide")).toEqual([]);
+  });
+
+  const int = (label: string) => field(z.int().max(8), { label, help: `The ${label}.` });
+  /** A list of `max` items, each holding a number "hi" that no value passes: "lo" is at 8, the most. */
+  const failingList = (max: number, optionalHi = false) =>
+    z.strictObject({
+      items: field(
+        z
+          .array(
+            field(
+              z
+                .strictObject({
+                  lo: int("lo"),
+                  hi: optionalHi
+                    ? field(z.int().max(8), {
+                        label: "hi",
+                        help: "The hi.",
+                        start: 2,
+                      }).exactOptional()
+                    : int("hi"),
+                })
+                .refine((value) => value.hi !== undefined && value.lo < value.hi, {
+                  message: "Lo below hi.",
+                  path: ["hi"],
+                }),
+              { label: "Item", help: "An item.", start: { lo: 1, hi: 2 } },
+            ),
+          )
+          .max(max),
+        { label: "Items", help: "Some items." },
+      ),
+    });
+  const his = (sample: unknown): unknown[] =>
+    (sample as { items: Record<string, unknown>[] }).items.map((entry) =>
+      Object.hasOwn(entry, "hi") ? entry.hi : "out",
+    );
+
+  it("searches the whole range under its limit: a list of three such items, 3,003 values", () => {
+    const schema = failingList(3);
+    const parse = vi.spyOn(schema, "safeParse");
+    expect(his(longestWordsSample(schema, "wide"))).toEqual([-992, -992, -992]);
+    expect(parse).toHaveBeenCalledTimes(1 + 3 * 1001);
+    expect(unfinishedNumbers(schema, "wide")).toEqual([]);
+  });
+
+  it("tries at most 5,000 values in one sample, and leaves the numbers it did not finish as generated: a list of twelve", () => {
+    expect(numberSearchLimit).toBe(5000);
+    const schema = failingList(12);
+    const parse = vi.spyOn(schema, "safeParse");
+    // Four items' 4,004 values, then 996 of the fifth's, which goes back to 8.
+    expect(his(longestWordsSample(schema, "wide"))).toEqual([
+      ...Array.from({ length: 4 }, () => -992),
+      ...Array.from({ length: 8 }, () => 8),
+    ]);
+    expect(parse).toHaveBeenCalledTimes(1 + numberSearchLimit);
+    expect(unfinishedNumbers(schema, "wide")).toEqual(
+      Array.from({ length: 8 }, (_, index) => ["items", index + 4, "hi"]),
+    );
+  });
+
+  it("takes out again a number it was adding when it stops", () => {
+    const schema = failingList(5, true);
+    expect(his(longestWordsSample(schema, "wide", { optionalFields: false }))).toEqual([
+      -992,
+      -992,
+      -992,
+      -992,
+      "out",
+    ]);
+    expect(unfinishedNumbers(schema, "wide", { optionalFields: false })).toEqual([
+      ["items", 4, "hi"],
+    ]);
+  });
+
+  it("puts back the generated value of a number a rule names twice, when it stops during the second search", () => {
+    // "n" passes from -990 down: 999 values at its first problem, then three
+    // numbers no value passes take 3,003, and its second problem has 998 left.
+    const schema = z
+      .strictObject({ n: int("n"), x: int("x"), y: int("y"), z: int("z") })
+      .superRefine((value, context) => {
+        const n = () => {
+          if (value.n > -990) context.addIssue({ code: "custom", message: "Low n.", path: ["n"] });
+        };
+        n();
+        for (const key of ["x", "y", "z"] as const) {
+          context.addIssue({ code: "custom", message: "Never.", path: [key] });
+        }
+        n();
+      });
+    expect(longestWordsSample(schema, "wide")).toEqual({ n: 8, x: -992, y: -992, z: -992 });
+    expect(unfinishedNumbers(schema, "wide")).toEqual([["n"]]);
+    // Both of its problems come after the limit: named once.
+    const late = z
+      .strictObject({
+        a: int("a"),
+        b: int("b"),
+        c: int("c"),
+        d: int("d"),
+        e: int("e"),
+        n: int("n"),
+      })
+      .superRefine((value, context) => {
+        for (const key of ["a", "b", "c", "d", "e", "n", "n"] as const) {
+          context.addIssue({ code: "custom", message: "Never.", path: [key] });
+        }
+      });
+    expect(unfinishedNumbers(late, "wide")).toEqual([["e"], ["n"]]);
+  });
+
+  it("makes each sample once, and gives a copy at each call", () => {
+    const schema = failingList(2);
+    const parse = vi.spyOn(schema, "safeParse");
+    const first = longestWordsSample(schema, "wide") as { items: unknown[] };
+    const made = parse.mock.calls.length;
+    first.items.length = 0;
+    expect(his(longestWordsSample(schema, "wide"))).toEqual([-992, -992]);
+    expect(parse).toHaveBeenCalledTimes(made);
+    longestWordsSample(schema, "wide", { optionalFields: false });
+    longestWordsSample(schema, "japanese");
+    expect(parse.mock.calls.length).toBe(3 * made);
+  });
+
+  it("puts back a number's generated value, not the top of its range: a fractional maximum (M2-T24 round 2)", () => {
+    // "lo" and "hi" at most 8.5: the generated "hi" is 8.5, its search runs from
+    // 8 to -991 (1,000 values), so five items take all 5,000 and the sixth stays 8.5.
+    const upTo = (label: string) => field(z.number().max(8.5), { label, help: `The ${label}.` });
+    const schema = z.strictObject({
+      items: field(
+        z
+          .array(
+            field(
+              z
+                .strictObject({ lo: upTo("lo"), hi: upTo("hi") })
+                .refine((value) => value.lo < value.hi, { message: "Lo below hi.", path: ["hi"] }),
+              { label: "Item", help: "An item.", start: { lo: 1, hi: 2 } },
+            ),
+          )
+          .max(6),
+        { label: "Items", help: "Some items." },
+      ),
+    });
+    expect(his(longestWordsSample(schema, "wide"))).toEqual([-991, -991, -991, -991, -991, 8.5]);
+    expect(unfinishedNumbers(schema, "wide")).toEqual([["items", 5, "hi"]]);
+  });
+
+  it("gives the unfinished numbers of the kind asked for, as a copy at each call (M2-T24 round 2)", () => {
+    // Five optional numbers and "n", each passing only at -2000, below the search:
+    // with the optional ones present, four take 4,004 values and "e" the other
+    // 996, so "e" and "n" are not finished; left
+    // out, the rules on them pass and "n" is searched to its end.
+    const optional = (label: string) =>
+      field(z.int().max(8), { label, help: `The ${label}.`, start: 1 }).exactOptional();
+    const atOrOut = (key: "a" | "b" | "c" | "d" | "e") => (value: Record<string, unknown>) =>
+      value[key] === undefined || value[key] === -2000;
+    const schema = z
+      .strictObject({
+        a: optional("a"),
+        b: optional("b"),
+        c: optional("c"),
+        d: optional("d"),
+        e: optional("e"),
+        n: int("n"),
+      })
+      .refine(atOrOut("a"), { message: "A at -2000.", path: ["a"] })
+      .refine(atOrOut("b"), { message: "B at -2000.", path: ["b"] })
+      .refine(atOrOut("c"), { message: "C at -2000.", path: ["c"] })
+      .refine(atOrOut("d"), { message: "D at -2000.", path: ["d"] })
+      .refine(atOrOut("e"), { message: "E at -2000.", path: ["e"] })
+      .refine((value) => value.n === -2000, { message: "N at -2000.", path: ["n"] });
+    expect(unfinishedNumbers(schema, "wide")).toEqual([["e"], ["n"]]);
+    expect(unfinishedNumbers(schema, "wide", { optionalFields: false })).toEqual([]);
+    expect(longestWordsSample(schema, "wide", { optionalFields: false })).toEqual({ n: -992 });
+    const first = unfinishedNumbers(schema, "wide") as PathSegment[][];
+    first.length = 0;
+    expect(unfinishedNumbers(schema, "wide")).toEqual([["e"], ["n"]]);
+    (unfinishedNumbers(schema, "wide")[0] as PathSegment[]).push("x");
+    expect(unfinishedNumbers(schema, "wide")).toEqual([["e"], ["n"]]);
   });
 });
 

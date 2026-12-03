@@ -17,6 +17,8 @@ import {
   longestWordsKinds,
   longestWordsSample,
   numberSearch,
+  numberSearchLimit,
+  unfinishedNumbers,
   type LongestWordsVariant,
 } from "./longest-words";
 import { longestSampleDetail, type SampledBlock } from "./samples";
@@ -239,6 +241,21 @@ function addHookAdvice(
     const groups = [...new Set(inGroup.map((entry) => entry.absentGroup?.join(".") ?? ""))].map(
       (group) => `"${group}"`,
     );
+    // The kinds whose search stopped at its limit before it was done with this
+    // number, and so left it as generated (`numberSearchLimit`).
+    const unfinished = needing.filter((entry) => {
+      const kind = longestWordsKinds.find((candidate) => candidate.id === entry.kind);
+      return (
+        kind !== undefined &&
+        unfinishedNumbers(schema, kind.characters, {
+          optionalFields: kind.optionalFields,
+        }).some((other) => samePathText(other, path))
+      );
+    });
+    const stops =
+      unfinished.length === 0
+        ? ""
+        : `, but it stops once it has tried ${numberSearchLimit.toLocaleString("en-US")} values in one sample, over all its numbers, and leaves every number it has not finished as generated, as it left ${name} in ${kindsText(unfinished)}`;
     // The hook named as the other words name it: one to add, or the layout's own.
     const mayHook = hooked
       ? `${hook}, in the block's fixtures.ts,`
@@ -249,7 +266,7 @@ function addHookAdvice(
       missing.length === 0
         ? ""
         : `, adding it where it is left out${groups.length > 0 ? `, and ${groups.join(" and ")} with it where ${groups.length > 1 ? "they are" : "it is"} left out` : ""}`;
-    return `${name}, a number, ${stands}. If ${name} fails at first${groups.length > 0 ? ` in a sample that has ${groups.join(" and ")}` : ""}, the generator tries its whole values from ${searched.high} down to ${searched.low} in turn${plain.length > 0 ? ", putting it in where the sample leaves it out" : ""}, the other fields as they are then, and keeps the first with which it no longer fails there, or ${searched.low} if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${mayHook} may set ${name} there to any value that passes${adding}. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits.${leaveAsGenerated}${inGroup.length > 0 ? ` A group the hook adds has ${addedGroup}.` : ""}${tellApart}`;
+    return `${name}, a number, ${stands}. If ${name} fails at first${groups.length > 0 ? ` in a sample that has ${groups.join(" and ")}` : ""}, the generator tries its whole values from ${searched.high} down to ${searched.low} in turn${plain.length > 0 ? ", putting it in where the sample leaves it out" : ""}, the other fields as they are then, and keeps the first with which it no longer fails there, or ${searched.low} if it fails with each${stops}; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${mayHook} may set ${name} there to any value that passes${adding}. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits.${leaveAsGenerated}${inGroup.length > 0 ? ` A group the hook adds has ${addedGroup}.` : ""}${tellApart}`;
   }
   const atMax = needing.every(
     (entry) => typeof entry.target === "string" && entry.target.length === field?.maxLength,

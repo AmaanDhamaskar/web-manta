@@ -12,7 +12,7 @@ import {
   linkSchema,
   webAddressSchema,
 } from "@builder/site-model";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 
 import { fontChoices } from "../brand/fonts";
@@ -1512,6 +1512,352 @@ describe("messages quoted whole, each with the input that prints it (M2-T18 roun
       kind.id === "japanese" || kind.id === "mixed"
         ? { ...(generated as Content), shown: false }
         : generated;
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+});
+
+describe("a number in a group the sample leaves out, a long search, a whole number with no `.max()` (M2-T24)", () => {
+  const count = (label: string) => field(z.int().min(1).max(8), { label, help: `The ${label}.` });
+  const toAdd = "A `longest.only` hook, added in its fixtures.ts,";
+  const afterHook =
+    "If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits.";
+  const allFour = '"wide", "japanese", "mixed" and "wide-bare"';
+
+  it("a number in an optional group, which a rule needs: no throw, the four samples, and the words for a group one kind leaves out", () => {
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        box: optionalGroup(z.strictObject({ count: count("count") }), "Box", { count: 1 }),
+      })
+      .refine((value: { box?: { count: number } }) => value.box?.count !== undefined, {
+        message: "Give a count.",
+        path: ["box", "count"],
+      });
+    const start = { title: "t", box: { count: 1 } };
+    const toy = toyBlock(schema, start);
+    expect(blockSamples(toy.block).filter((sample) => sample.kind === "longest")).toHaveLength(4);
+    expect(everyKind(toy)).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide-bare": field "box.count" does not pass its schema: Give a count. ${needsHelp}"box.count", a number, is left out, as generated, in "wide-bare", which leaves "box" out, where a rule fails without it. If "box.count" fails at first in a sample that has "box", the generator tries its whole values from 8 down to 1 in turn, the other fields as they are then, and keeps the first with which it no longer fails there, or 1 if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${toAdd} may set "box.count" there to any value that passes, adding it where it is left out, and "box" with it where it is left out. ${afterHook} Leave "box.count" as generated in "wide", "japanese" and "mixed", where it passes. A group the hook adds has every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs.${tellApart}`,
+    ]);
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare" ? { ...(generated as Content), box: { count: 1 } } : generated;
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("a number in an optional list, which a rule needs: no throw, the four samples, and a hook that adds the list passes", () => {
+    const schema = z
+      .strictObject({
+        items: field(
+          z
+            .array(
+              field(z.strictObject({ n: count("n") }), {
+                label: "Item",
+                help: "I.",
+                start: { n: 1 },
+              }),
+            )
+            .max(2),
+          { label: "Items", help: "Some items.", start: [] },
+        ).exactOptional(),
+      })
+      .refine((value: { items?: { n: number }[] }) => value.items?.[0]?.n !== undefined, {
+        message: "Give an item.",
+        path: ["items", 0, "n"],
+      });
+    const start = { items: [{ n: 1 }] };
+    const toy = toyBlock(schema, start);
+    expect(blockSamples(toy.block).filter((sample) => sample.kind === "longest")).toHaveLength(4);
+    const problems = everyKind(toy);
+    expect(problems.map((problem) => problem.slice(0, problem.indexOf(" does not")))).toEqual([
+      'Block "toy", layout "only", longest-words sample "wide-bare": field "items.0.n"',
+    ]);
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare"
+        ? { ...(generated as Content), items: [{ n: 8 }, { n: 8 }] }
+        : generated;
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  /** A list of `max` items whose "hi" fails as `rule` says, with "lo" and "hi" at most `hiMax`. */
+  const int = (label: string, max = 8) => field(z.int().max(max), { label, help: `The ${label}.` });
+  const loHiList = (max: number, hiMax = 8) =>
+    z.strictObject({
+      items: field(
+        z
+          .array(
+            field(
+              z
+                .strictObject({ lo: int("lo"), hi: int("hi", hiMax) })
+                .refine((value) => value.lo < value.hi, { message: "Lo below hi.", path: ["hi"] }),
+              { label: "Item", help: "An item.", start: { lo: 1, hi: 2 } },
+            ),
+          )
+          .max(max),
+        { label: "Items", help: "Some items." },
+      ),
+    });
+  const loHiStart = { items: [{ lo: 1, hi: 2 }] };
+  /** The number words for "items.<index>.hi" of such a list, searched from 8 to -992, after "fails, as generated, in …". */
+  const listAdvice = (
+    index: number | string,
+    kinds: string,
+    stoppedIn: string | undefined,
+    hookIn = toAdd,
+    stands = `fails, as generated, in ${kinds}`,
+    putting = "",
+  ) => {
+    const name = typeof index === "number" ? `"items.${index}.hi"` : `"${index}"`;
+    const stops =
+      stoppedIn === undefined
+        ? ""
+        : `, but it stops once it has tried 5,000 values in one sample, over all its numbers, and leaves every number it has not finished as generated, as it left ${name} in ${stoppedIn}`;
+    return `${name}, a number, ${stands}. If ${name} fails at first, the generator tries its whole values from 8 down to -992 in turn${putting}, the other fields as they are then, and keeps the first with which it no longer fails there, or -992 if it fails with each${stops}; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${hookIn} may set ${name} there to any value that passes${putting === "" ? "" : ", adding it where it is left out"}. ${afterHook}`;
+  };
+
+  it("twelve items whose number no value passes: the samples and twelve messages a kind, in the test's time, the last eight saying where the search stopped", () => {
+    const schema = loHiList(12);
+    const parse = vi.spyOn(schema, "safeParse");
+    const problems = everyKind(toyBlock(schema, loHiStart));
+    expect(problems).toHaveLength(48);
+    // The four samples, made once each, and `validateSection`'s own parses (49 a
+    // kind when this was written); before M2-T24 each kind made 97 samples of 12,013.
+    expect(parse.mock.calls.length).toBeLessThanOrEqual(4 * (1 + 5000) + 4 * 100);
+    expect(adviceFor(problems, 'field "items.0.hi"')).toBe(listAdvice(0, allFour, undefined));
+    expect(adviceFor(problems, 'field "items.3.hi"')).toBe(listAdvice(3, allFour, undefined));
+    for (const index of [4, 5, 11]) {
+      expect(adviceFor(problems, `field "items.${index}.hi"`)).toBe(
+        listAdvice(index, allFour, allFour),
+      );
+    }
+    // Changing the field's limits, as the advice says where no value passes.
+    expect(everyKind(toyBlock(loHiList(12, 9), loHiStart))).toEqual([]);
+  });
+
+  it("the same where only a value below the search passes: the hook sets every item's number, and the sample passes", () => {
+    const schema = z.strictObject({
+      items: field(
+        z
+          .array(
+            field(
+              z
+                .strictObject({
+                  hi: field(z.int().min(-5000).max(8), { label: "hi", help: "The hi." }),
+                })
+                .refine((value) => value.hi === -2000, { message: "Only -2000.", path: ["hi"] }),
+              { label: "Item", help: "An item.", start: { hi: -2000 } },
+            ),
+          )
+          .max(12),
+        { label: "Items", help: "Some items." },
+      ),
+    });
+    const start = { items: [{ hi: -2000 }] };
+    const problems = everyKind(toyBlock(schema, start));
+    expect(problems).toHaveLength(48);
+    expect(adviceFor(problems, 'field "items.7.hi"')).toBe(listAdvice(7, allFour, allFour));
+    const following: Hook = (generated) => ({
+      ...(generated as Content),
+      items: (generated as { items: Content[] }).items.map((entry) => ({ ...entry, hi: -2000 })),
+    });
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("the search stopped in some kinds only: those kinds are named, and the others left as generated", () => {
+    const listOf = (hiMax: number) =>
+      z.strictObject({
+        items: field(
+          z
+            .array(
+              field(
+                z
+                  .strictObject({
+                    name: requiredText(4, "name"),
+                    lo: int("lo"),
+                    hi: int("hi", hiMax),
+                  })
+                  .refine((value) => /^[A-Za-z]+$/u.test(value.name) || value.lo < value.hi, {
+                    message: "Lo below hi, or a Latin name.",
+                    path: ["hi"],
+                  }),
+                { label: "Item", help: "An item.", start: { name: "a", lo: 1, hi: 2 } },
+              ),
+            )
+            .max(6),
+          { label: "Items", help: "Some items." },
+        ),
+      });
+    const start = { items: [{ name: "a", lo: 1, hi: 2 }] };
+    const problems = everyKind(toyBlock(listOf(8), start));
+    const twoKinds = '"japanese" and "mixed"';
+    const leave = (index: number) =>
+      ` Leave "items.${index}.hi" as generated in "wide" and "wide-bare", where it passes.${tellApart}`;
+    expect(adviceFor(problems, 'field "items.3.hi"')).toBe(
+      `${listAdvice(3, twoKinds, undefined)}${leave(3)}`,
+    );
+    expect(adviceFor(problems, 'field "items.5.hi"')).toBe(
+      `${listAdvice(5, twoKinds, twoKinds)}${leave(5)}`,
+    );
+    expect(everyKind(toyBlock(listOf(9), start))).toEqual([]);
+  });
+
+  it("the search stopped before a number that passes in the end in some kinds: only the kinds where it fails are named", () => {
+    // "a" passes at 0 after 9 values; five numbers no value tried passes take the
+    // other 4,991, so "b" is never tried. "b" passes once "a" is 0, where the
+    // title is Latin.
+    // Each passes only at -2000, below the search.
+    const never = (key: string) => (value: Record<string, unknown>) => value[key] === -2000;
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        a: int("a"),
+        v: int("v"),
+        w: int("w"),
+        x: int("x"),
+        y: int("y"),
+        z: int("z"),
+        b: int("b"),
+      })
+      .refine((value) => value.a <= 0, { message: "A at most 0.", path: ["a"] })
+      .refine(never("v"), { message: "Never v.", path: ["v"] })
+      .refine(never("w"), { message: "Never w.", path: ["w"] })
+      .refine(never("x"), { message: "Never x.", path: ["x"] })
+      .refine(never("y"), { message: "Never y.", path: ["y"] })
+      .refine(never("z"), { message: "Never z.", path: ["z"] })
+      .refine((value) => value.a <= 0 && /^[A-Za-z]+$/u.test(value.title), {
+        message: "A at most 0, and a Latin title.",
+        path: ["b"],
+      });
+    const start = { title: "t", a: 0, v: -2000, w: -2000, x: -2000, y: -2000, z: -2000, b: 0 };
+    const twoKinds = '"japanese" and "mixed"';
+    expect(adviceFor(everyKind(toyBlock(schema, start)), 'field "b"')).toBe(
+      `${listAdvice("b", twoKinds, twoKinds)} Leave "b" as generated in "wide" and "wide-bare", where it passes.${tellApart}`,
+    );
+  });
+
+  it("the search stopped while it was putting a number in where the sample leaves it out", () => {
+    const listOf = (hiMax: number) =>
+      z.strictObject({
+        items: field(
+          z
+            .array(
+              field(
+                z
+                  .strictObject({
+                    lo: int("lo"),
+                    hi: field(z.int().max(hiMax), {
+                      label: "hi",
+                      help: "The hi.",
+                      start: 2,
+                    }).exactOptional(),
+                  })
+                  .refine((value) => value.hi !== undefined && value.lo < value.hi, {
+                    message: "Lo below hi.",
+                    path: ["hi"],
+                  }),
+                { label: "Item", help: "An item.", start: { lo: 1, hi: 2 } },
+              ),
+            )
+            .max(5),
+          { label: "Items", help: "Some items." },
+        ),
+      });
+    const problems = everyKind(toyBlock(listOf(8), loHiStart));
+    expect(adviceFor(problems, 'field "items.4.hi"')).toBe(
+      `${listAdvice(
+        4,
+        allFour,
+        allFour,
+        toAdd,
+        'fails, as generated, in "wide", "japanese" and "mixed", and is left out, as generated, in "wide-bare", where a rule fails without it',
+        ", putting it in where the sample leaves it out",
+      )}${tellApart}`,
+    );
+    expect(everyKind(toyBlock(listOf(9), loHiStart))).toEqual([]);
+  });
+
+  it("the search stopped in the kinds with optional fields and not in the one without: only those kinds are named (M2-T24 round 2)", () => {
+    // Five optional numbers and "n", each passing only at -2000, below the search.
+    // With the optional ones present, four take 4,004 values and "e" the other 996,
+    // so "n" is not tried; in "wide-bare" they are left out, their rules pass, and
+    // "n" is searched to -992.
+    const optional = (label: string) =>
+      field(z.int().max(8), { label, help: `The ${label}.`, start: 1 }).exactOptional();
+    const atOrOut = (key: "a" | "b" | "c" | "d" | "e") => (value: Record<string, unknown>) =>
+      value[key] === undefined || value[key] === -2000;
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        a: optional("a"),
+        b: optional("b"),
+        c: optional("c"),
+        d: optional("d"),
+        e: optional("e"),
+        n: int("n"),
+      })
+      .refine(atOrOut("a"), { message: "A at -2000.", path: ["a"] })
+      .refine(atOrOut("b"), { message: "B at -2000.", path: ["b"] })
+      .refine(atOrOut("c"), { message: "C at -2000.", path: ["c"] })
+      .refine(atOrOut("d"), { message: "D at -2000.", path: ["d"] })
+      .refine(atOrOut("e"), { message: "E at -2000.", path: ["e"] })
+      .refine((value) => value.n === -2000, { message: "N at -2000.", path: ["n"] });
+    const start = { title: "t", n: -2000 };
+    const toy = toyBlock(schema, start);
+    const advice = listAdvice("n", allFour, '"wide", "japanese" and "mixed"');
+    for (const kind of ["wide", "wide-bare"]) {
+      expect(problemsIn(toy, kind).filter((problem) => problem.includes('field "n"'))).toEqual([
+        `Block "toy", layout "only", longest-words sample "${kind}": field "n" does not pass its schema: N at -2000. ${needsHelp}${advice}`,
+      ]);
+    }
+    const following: Hook = (generated) =>
+      Object.fromEntries(
+        Object.entries(generated as Content).map(([key, value]) => [
+          key,
+          typeof value === "number" ? -2000 : value,
+        ]),
+      );
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("the search stopped, with a hook on the layout: the layout's own hook is named", () => {
+    const toy = toyBlock(loHiList(12), loHiStart, (generated) => generated);
+    expect(problemsIn(toy, "wide")[4]).toBe(
+      `Block "toy", layout "only", longest-words sample "wide": field "items.4.hi" does not pass its schema after the block's own adjustment: Lo below hi. ${listAdvice(4, allFour, allFour, "`longest.only`, in the block's fixtures.ts,")}`,
+    );
+  });
+
+  it("a whole number with no `.max()`: not searched, and the words for one value, as for a number with no maximum", () => {
+    const under100 = (number: z.ZodNumber) =>
+      z.strictObject({
+        n: field(
+          number.refine((value) => value < 100, { message: "Under 100." }),
+          { label: "N", help: "N." },
+        ),
+      });
+    expect(problemsIn(toyBlock(under100(z.int()), { n: 1 }), "wide")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide": field "n" does not pass its schema: Under 100. ${needsHelp}in its fixtures.ts, add a \`longest.only\` hook that: set "n", one value, to a valid value in ${allFour} (it fails its own schema or a rule that names it with \`path\`, so the hook may change it).`,
+    ]);
+    const following: Hook = (generated) => ({ ...(generated as Content), n: 99 });
+    expect(everyKind(toyBlock(under100(z.int()), { n: 1 }, following))).toEqual([]);
+    expect(everyKind(toyBlock(under100(z.int().max(99)), { n: 1 }))).toEqual([]);
+  });
+
+  it("an optional whole number with no `.max()` a rule needs: not added, and the words for one value left out", () => {
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        n: field(z.int(), { label: "N", help: "N.", start: 1 }).exactOptional(),
+        note: optionalText(4, "note"),
+      })
+      .refine((value) => value.n !== undefined || value.note !== undefined, {
+        message: "A number or a note.",
+        path: ["n"],
+      });
+    const start = { title: "t", n: 1 };
+    expect(everyKind(toyBlock(schema, start))).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide-bare": field "n" does not pass its schema: A number or a note. ${needsHelp}in its fixtures.ts, add a \`longest.only\` hook that: add "n", one value, with any valid value, in "wide-bare", which leaves it out; leave "n" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    ]);
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare" ? { ...(generated as Content), n: 5 } : generated;
     expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
   });
 });
