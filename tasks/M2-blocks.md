@@ -354,9 +354,27 @@ Accept:
 - `npm run verify` and the browser tests pass.
 Not here: other fields; a multi-line text an owner must fill (file it if a block needs it); the blocks' own schemas beyond `text-to-fill.ts`.
 
+### M2-T31 · A browser test of the shell that pressed a button before the page could take presses (failed once on GitHub with no code change)
+Owns: `apps/builder/e2e/**` (the tests' waiting only; no check is removed or loosened), `docs/decisions.md` (entry)
+Depends on: M2-T22
+Parallel: no
+Read first: `apps/builder/e2e/shell.spec.ts` (about lines 27 to 45, 185 to 200 and 668 to 720); `apps/builder/playwright.config.ts`; the `docs/decisions.md` entries on the shell's layers (M0) and on the browser suite's time (M2-T10)
+What happened: on commit `760db24` (task files only; the code is that of `c5f19fb`, where every job passed) the job `Browser tests (4 of 4)` failed in one test of 87: `shell.spec.ts:675`, "the workspace shell's regions keep their own stacking › at 1000 wide with the details layer open …". After `page.goto` it pressed the Details button and waited five seconds for the Details column, which never appeared (`getByRole('complementary', { name: 'Details' })`: element(s) not found). The same file says elsewhere (about line 195) that before the page's scripts have run the column button ignores a press. Not reproduced here; that the press came before the scripts is the likeliest reading, not a measurement.
+Goal: No browser test can fail because it pressed something before the page could take the press; and it is known whether an owner can meet the same thing.
+Deliver:
+1. Reproduce the failure here first (slow the page's scripts down: hold the script requests back through `page.route`, or throttle the CPU through CDP), and say what was measured: with what delay the test fails, and whether it is the press being ignored. If it cannot be reproduced that way, stop and report what was tried.
+2. Find every browser test, in every spec file, that presses, types or tabs after a `goto` or a reload without first waiting for the page to take it, and make each wait for something that is true only when it can (decide what that is, once, in a helper the specs share; not a fixed sleep, and not a retry of the press). Give the count of places per file.
+3. Show the fixed tests passing under the same slowing that made the test fail, and the whole suite passing as it is, with its time before and after.
+4. What an owner meets: on a slow connection, is there a moment when the builder shows a button that does nothing when pressed? Say what was measured (how long, on what throttling) and file it for the task that owns that screen if it matters; do not change the product here.
+Accept:
+- The failure reproduced, with the measurement; after the change the same slowing no longer fails that test or any other that was changed.
+- No test removed, skipped, retried or loosened; `retries` stays 0; no fixed waits added.
+- `npm run verify` and the browser tests pass; the suite's test count is unchanged and its time is given before and after.
+Not here: changes to the builder's own code; the block scan.
+
 ### M2-T02 · The features block (Content blocks A, split in five before it started: this, M2-T27, M2-T28, M2-T29 and M2-T30)
 Owns: `packages/blocks/src/blocks/features/**`, `packages/blocks/src/definitions.ts` and `packages/blocks/src/components.ts` (this block's lines only), `docs/decisions.md` (entry)
-Depends on: M2-T22 (the last of the tasks that close the reviews' small points before the blocks)
+Depends on: M2-T31
 Parallel: no (one block at a time: each is checked by the whole browser suite, and they share two files)
 Read first: `packages/blocks/README.md`; the `hero` block as the pattern; the `header` block for a list (its menu links)
 The notes in this block are for M2-T27 to M2-T30 as well, and for the blocks of M2-T03 and M2-T04.
