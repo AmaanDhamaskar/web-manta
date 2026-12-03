@@ -4,6 +4,16 @@
 
 Every change in this milestone is a transaction through the store. No task may write to the preview's DOM as the source of a change, or keep site state outside the model. All UI rules from M4 apply.
 
+> **From M1's reviews** (see `docs/site-model.md`, Operations and Unconfirmed facts):
+> - The inspector edits with the narrowest operation: a text edit is a `setProp` at that field, a list change is `insertItem`, `removeItem` or `moveItem`. A `setProp` that writes a whole list or group clears every "not confirmed" flag inside it, because an owner's edit clears the flags it covers.
+> - No `setProp` is sent when nothing changed (it would clear the flag on that text).
+> - A number field turns `-0` into `0` before it builds an operation; the site model refuses `-0`.
+> - The control that locks the look is called "Keep my look" (`docs/ui-guidelines.md`, section 9); the site model's messages point to it by that name.
+> - **From M2-T09's review.** A section's heading is an `h1` when the section leads its page and an `h2` otherwise, so moving, hiding or deleting the lead section changes the element and remounts it: an edit in progress in that heading could lose focus. Editing in place must survive that, or finish the edit first.
+> - **From M1-T10 and M1-T11: a change that can't be undone.** On a site that is not whole (read with problems, or whose blocks changed), some fixes are refused with `would-not-undo` unless the owner confirms. Build one confirmation for it: say in plain words that this change can't be undone **and that nothing done before it can be undone afterwards either**, then send the same change again with `final: true` (for bringing back a version, `final` goes in the stamp). Never send `final` without that confirmation, and never for the AI. A whole site never needs it. When the confirmed change replaces a header or footer, or brings back a version, links and pictures that lead nowhere may then show as ordinary problems; let the person drop or re-aim them. To swap a page section that no longer fits for another kind, remove it (with `final`) and add the new one with links that lead somewhere: a new section's links are checked like any other.
+> - **"Make this the home page"** sends both address changes in one transaction (the old home page gets an address, the new one the empty address); one at a time is refused.
+> - **From M2-T21's review (formatted text and links).** A link in formatted text whose address holds whitespace or a control character, written or as a character reference, is no link: its brackets and address are shown as text, and what is inside them is still read as formatted text. So bold or italic markers inside it are drawn, a link written inside it is a link, and an emphasis marker left open in it can swallow a link that follows (as CommonMark's own rules would; measured by the reviewer on random inputs). Where the address holds a character that cannot be seen, the text on the page looks like a correctly written link. The editor writes links through its own control, with the address checked before it is written, and tells the owner when an address holds a hidden space; it does not rely on the reader to refuse it.
+
 ---
 
 ### M5-T01 · Selection

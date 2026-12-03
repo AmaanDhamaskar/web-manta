@@ -1,0 +1,64 @@
+/*
+ * The builder's look for the Stageshow kit: the builder's `--ui-*` tokens
+ * (tokens.css) mapped onto the kit's `--ss-*` tokens, as the skill's
+ * references/looks.md describes ("Defining a look"). Every stage in the app
+ * uses it, so a scene matches the interface around it.
+ *
+ * The kit's own values live in `@layer stageshow`; these rules are unlayered,
+ * so they win without `!important` whatever order the files load in.
+ *
+ * Only the mapping lives here: no raw values. The kit's framing shadows
+ * (`--ss-shadow-hero`, `-satellite`, `-ground`, `-lift`) and placeholder inks
+ * stay the kit's, because the builder has no tokens for staged framing.
+ */
+
+.ss-stage {
+  --ss-canvas: var(--ui-canvas);
+  --ss-surface: var(--ui-surface);
+  --ss-chrome: var(--ui-chrome);
+  --ss-well: var(--ui-well);
+  --ss-raised: var(--ui-raised);
+
+  --ss-line: var(--ui-line);
+  --ss-line-faint: var(--ui-line-faint);
+
+  --ss-text-strong: var(--ui-text-strong);
+  --ss-text: var(--ui-text);
+  --ss-text-faint: var(--ui-text-faint);
+
+  --ss-icon: var(--ui-icon);
+  --ss-icon-faint: var(--ui-icon-faint);
+
+  /* One accent: the gradient's second stop is the accent too, so the kit's
+     default purple second stop never brings in a second colour */
+  --ss-accent: var(--ui-accent);
+  --ss-accent-2: var(--ui-accent);
+  --ss-accent-soft: var(--ui-accent-soft);
+  --ss-accent-text: var(--ui-accent-text);
+
+  --ss-success: var(--ui-success);
+  --ss-success-soft: var(--ui-success-soft);
+  --ss-success-text: var(--ui-success-text);
+  --ss-danger: var(--ui-danger);
+  --ss-danger-soft: var(--ui-danger-soft);
+  --ss-danger-text: var(--ui-danger-text);
+  --ss-warning: var(--ui-warning);
+  --ss-warning-soft: var(--ui-warning-soft);
+  --ss-warning-text: var(--ui-warning-text);
+
+  --ss-font: var(--ui-font);
+  --ss-mono: var(--ui-mono);
+
+  --ss-radius-sm: var(--ui-radius-sm);
+  --ss-radius-md: var(--ui-radius-md);
+  --ss-radius-lg: var(--ui-radius-lg);
+  --ss-radius-window: var(--ui-radius-window);
+  --ss-radius-pill: var(--ui-radius-pill);
+
+  --ss-control: var(--ui-control);
+  --ss-row: var(--ui-row);
+
+  --ss-shadow-card: var(--ui-shadow-card);
+  --ss-shadow-float: var(--ui-shadow-float);
+  --ss-shadow-window: var(--ui-shadow-window);
+}

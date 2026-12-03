@@ -73,7 +73,7 @@ harness.availableProviders(keys): ProviderId[]
 
 ## Providers
 
-- Built on the Vercel AI SDK. Each provider file creates its provider with an explicit key (`createAnthropic({ apiKey })`, `createOpenAI({ apiKey })`) and returns the SDK's language-model object for a model id. Before writing these files, read the current AI SDK documentation and install its agent skill (`npx skills add vercel/ai`); the SDK has had breaking changes between major versions.
+- Built on the Vercel AI SDK. Each provider file creates its provider with an explicit key (`createAnthropic({ apiKey })`, `createOpenAI({ apiKey })`) and returns the SDK's language-model object for a model id. Before writing these files, read the current AI SDK documentation and the installed agent skill at `.claude/skills/ai-sdk/` (installed in M0-T04; do not install it again); the SDK has had breaking changes between major versions. Where that skill and this project's rules disagree (the gateway, `ToolLoopAgent`, client-side hooks, DevTools), the project's rules win: see `docs/decisions.md`, "Agent skills installed".
 - Never pass the SDK a bare `"provider/model"` string. That form goes through Vercel's gateway and needs a different key.
 - `mock.ts` implements the same interface with scripted replies: deterministic operations for each run kind, driven by fixtures, including scripted failures (invalid output, a rate limit, an out-of-scope operation) so the guard and the error paths are tested.
 - `models.ts` lists, per provider, the models offered in Settings and what each can do:

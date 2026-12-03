@@ -1,0 +1,39 @@
+{
+  "name": "@builder/blocks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Site blocks: definitions (no React) and React components styled with plain CSS over token variables.",
+  "type": "module",
+  "exports": {
+    "./definitions": "./src/definitions.ts",
+    "./components": "./src/components.ts",
+    "./samples": "./src/samples.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config ../../vitest.config.mts --project blocks"
+  },
+  "dependencies": {
+    "@builder/site-model": "*",
+    "@fontsource-variable/dm-sans": "5.3.0",
+    "@fontsource-variable/fraunces": "5.3.0",
+    "@fontsource-variable/lora": "5.3.0",
+    "@fontsource-variable/work-sans": "5.3.0"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3"
+  }
+}

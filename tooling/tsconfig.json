@@ -1,0 +1,18 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.mjs",
+    "../eslint.config.mjs",
+    "../scripts/**/*.ts",
+    "../scripts/**/*.mts",
+    "../scripts/**/*.mjs",
+    "../vitest.config.mts"
+  ],
+  "exclude": ["boundaries/fixtures"]
+}

@@ -1,0 +1,133 @@
+/*
+ * Tailwind's theme, bound to the builder's tokens (tokens.css).
+ *
+ * `@theme inline` makes each utility read the token itself (`bg-surface` is
+ * `background-color: var(--ui-surface)`), so a second look that redefines the
+ * `--ui-*` variables restyles every utility with no change here.
+ *
+ * Tailwind's default palette, radius scale, shadows, font families, type
+ * scale, easing curves and animations are cleared (`--name-*: initial`), so
+ * `bg-red-500`, `rounded-xl` or `shadow-lg` do not exist: only the
+ * token-bound utilities below do. The spacing scale, font weights, line
+ * heights, letter spacing and breakpoints stay Tailwind's.
+ *
+ * No raw values here: every value is a token.
+ */
+
+@theme inline {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --font-sans: initial;
+  --font-serif: initial;
+  --font-mono: initial;
+  --text-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+
+  /* Surfaces */
+  --color-canvas: var(--ui-canvas);
+  --color-surface: var(--ui-surface);
+  --color-chrome: var(--ui-chrome);
+  --color-well: var(--ui-well);
+  --color-raised: var(--ui-raised);
+  --color-scrim: var(--ui-scrim);
+
+  /* Lines */
+  --color-line: var(--ui-line);
+  --color-line-faint: var(--ui-line-faint);
+  --color-line-strong: var(--ui-line-strong);
+
+  /* Text: text-fg-strong, text-fg, text-fg-faint */
+  --color-fg-strong: var(--ui-text-strong);
+  --color-fg: var(--ui-text);
+  --color-fg-faint: var(--ui-text-faint);
+
+  /* Icons */
+  --color-icon: var(--ui-icon);
+  --color-icon-faint: var(--ui-icon-faint);
+
+  /* Accent */
+  --color-accent: var(--ui-accent);
+  --color-accent-hover: var(--ui-accent-hover);
+  --color-accent-soft: var(--ui-accent-soft);
+  --color-accent-text: var(--ui-accent-text);
+  --color-on-accent: var(--ui-on-accent);
+
+  /* Status */
+  --color-success: var(--ui-success);
+  --color-success-soft: var(--ui-success-soft);
+  --color-success-text: var(--ui-success-text);
+  --color-danger: var(--ui-danger);
+  --color-danger-hover: var(--ui-danger-hover);
+  --color-danger-soft: var(--ui-danger-soft);
+  --color-danger-text: var(--ui-danger-text);
+  --color-on-danger: var(--ui-on-danger);
+  --color-warning: var(--ui-warning);
+  --color-warning-soft: var(--ui-warning-soft);
+  --color-warning-text: var(--ui-warning-text);
+
+  /* States */
+  --color-fill: var(--ui-fill);
+  --color-fill-hover: var(--ui-fill-hover);
+  --color-fill-press: var(--ui-fill-press);
+  --color-focus: var(--ui-focus);
+
+  /* Shape: rounded-sm, rounded-md, rounded-lg, rounded-window, rounded-pill */
+  --radius-sm: var(--ui-radius-sm);
+  --radius-md: var(--ui-radius-md);
+  --radius-lg: var(--ui-radius-lg);
+  --radius-window: var(--ui-radius-window);
+  --radius-pill: var(--ui-radius-pill);
+
+  /* Density: h-control, h-row, size-icon */
+  --spacing-control: var(--ui-control);
+  --spacing-row: var(--ui-row);
+  --spacing-icon: var(--ui-icon-size);
+
+  /* Shadow */
+  --shadow-card: var(--ui-shadow-card);
+  --shadow-float: var(--ui-shadow-float);
+  --shadow-window: var(--ui-shadow-window);
+  --shadow-thumb: var(--ui-shadow-thumb);
+
+  /* Type: font-sans, font-mono; text-small (12), text-body (13), text-large (15) */
+  --font-sans: var(--ui-font);
+  --font-mono: var(--ui-mono);
+  --text-small: var(--ui-type-small);
+  --text-small--line-height: var(--ui-type-small-leading);
+  --text-body: var(--ui-type-body);
+  --text-body--line-height: var(--ui-type-body-leading);
+  --text-large: var(--ui-type-large);
+  --text-large--line-height: var(--ui-type-large-leading);
+
+  /* Motion: ease-travel, ease-arrive; animate-fade-in, animate-fade-out,
+     animate-rise-in (a fade with a short rise, for motion-safe only) */
+  --ease-travel: var(--ui-ease-travel);
+  --ease-arrive: var(--ui-ease-arrive);
+  --animate-fade-in: ui-fade-in var(--ui-duration-fade) var(--ui-ease-arrive) both;
+  --animate-fade-out: ui-fade-out var(--ui-duration-fade) var(--ui-ease-arrive) both;
+  --animate-rise-in: ui-rise-in var(--ui-duration-move) var(--ui-ease-arrive) both;
+
+  @keyframes ui-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes ui-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes ui-rise-in {
+    from {
+      opacity: 0;
+      translate: 0 25%;
+    }
+  }
+}

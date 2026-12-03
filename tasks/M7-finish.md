@@ -2,6 +2,17 @@
 
 **Outcome:** the v0 harness passes every acceptance scenario, holds up when things go wrong, speaks plainly throughout, and is handed over with a report and a list of what comes next.
 
+> **Carried forward from M0** (see `docs/decisions.md`, "Agent skills installed" and "Notes from the M0-T04 review"):
+> - The kit lives in `apps/builder/src/stageshow/kit/` and must be used from a `"use client"` component. Scenes are built in the app, never inside `.claude/skills/stageshow/`, and nothing is installed there. Where the skill and this project's rules disagree, the rules win.
+> - No other company's marks or interfaces: `kit/brands` is not in the copy, and `BrandMark` takes only this product's own artwork.
+> - **Filming needs a decision before M7-T01 starts.** `film.mjs --gate` needs `playwright-core` and a Chrome, and writes `shots/` under the current directory. Lint allows Playwright only in two files, so the filming scripts cannot be copied beside the kit. Likely answer: run them from a scratch install outside the repository with `CHROME_PATH` at the pre-installed Chromium and `--out` outside the repository; settle it in the M7-T01 brief and record it.
+> - An illustrative stage is decorative or labelled: hide it from assistive technology or give it `role="img"` with a label. The kit's `Button` is a non-focusable `role="button"`.
+> - The skill's gold examples log `[stageshow]` warnings in development ("selection drift", "loop seam") even unmodified. The shared browser-test fixture fails on console errors only, so "no console warnings" needs its own check.
+> - `stage.tsx`'s script and playback path, `Follow`, `Count` and `Swap`'s ref were changed to pass lint and have no test here; the first animated scene is their first real use. Compare against `.claude/skills/stageshow/kit/` if anything moves wrongly.
+> - Decide whether `/dev/*` pages stay reachable in a production build.
+> - **For M7-T03 (accessibility and language pass), left from the M0-T05 reviews** (`docs/decisions.md`, "Left from the M0-T05 reviews"): how a loading button's new label is announced; one rule for whether off controls stay in the tab order; a reason for every off control, not only the two buttons (guidelines section 10); reasons on touch screens, where the library turns tooltips off; the focus ring covering the red edge on a field with an error; the invisible "Working on it" label rendered inside every button; `--ui-warning-soft` not derived from `--ui-warning`; the tab focus ring 2px from the selection line; the Progress track at 0%. Test hardening from the same reviews: hydrate the server markup in the Switch and Select naming tests; short timeouts on the option-focus waits; tests beside `FieldFrame` and the two hooks; `contrast.test.ts` reading every definition of a token once a dark look exists.
+> - **From M1-T13's reviews (the project API).** No cap on concurrent upload buffers: twenty parallel 10 MiB uploads raised server memory from 172 to 372 MB (same origin only); decide a cap. The build warns "Dynamic filesystem access causes tracing of the whole project" at the file store: harmless until someone sets `output: 'standalone'`; fix the trace before that, and before any keys file sits under `apps/builder`. A machine whose `localhost` resolves to `::1` only cannot reach the builder from command-line tools now that it listens on `127.0.0.1` (browsers are unaffected).
+
 ---
 
 ### M7-T01 · Home demo, empty states, pack cards

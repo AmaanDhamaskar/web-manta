@@ -30,7 +30,7 @@ The builder's tokens mirror Stageshow's groups, so a Stageshow scene placed insi
 | Lines | `--ui-line`, `--ui-line-faint` | `--ss-line`… | Translucent black |
 | Text | `--ui-text-strong`, `--ui-text`, `--ui-text-faint` | `--ss-text-*` | Three grays |
 | Icons | `--ui-icon`, `--ui-icon-faint` | `--ss-icon*` | Opaque grays |
-| Accent | `--ui-accent`, `--ui-accent-soft`, `--ui-accent-text` | `--ss-accent*` | One colour, chosen in M0 and recorded |
+| Accent | `--ui-accent`, `--ui-accent-soft`, `--ui-accent-text` | `--ss-accent*` | One colour: a blue, `#2a5bd7` (chosen in M0-T05; reasons and measured contrast in `docs/decisions.md`) |
 | Status | `--ui-success`, `--ui-danger`, `--ui-warning`, each with `-soft` and `-text` | `--ss-success`… | Green, red, amber |
 | Type | `--ui-font`, `--ui-mono` | `--ss-font`, `--ss-mono` | The system stack |
 | Shape | `--ui-radius-sm` 6, `-md` 8, `-lg` 10, `-window` 12, `-pill` 999 | `--ss-radius-*` | px |
@@ -44,6 +44,7 @@ Rules:
 - **Try the fill alone before adding a border.** A border is for separation, state, or focus.
 - **Quiet is not faint.** Every text and control colour meets WCAG AA contrast against its real background.
 - **Light theme first.** A dark theme is a second look built from the same tokens, where depth comes from a lighter surface, not from shadow. Build once, then check every look.
+- **The token file is the list.** `apps/builder/src/ui/tokens.css` holds every token and is the only place a raw colour, radius or shadow value appears; it adds a few tokens to the table above (a stronger line, hover and press fills, the focus ring, type sizes, durations). Tests keep components to tokens and measure the contrast of every pair in use, including state and focus indicators, which an automated scan cannot judge.
 - **Site tokens are separate.** `--site-*` variables belong to the owner's brand and exist only inside the preview. Builder chrome never reads them, and the site never reads `--ui-*`.
 
 ## 3. Type
@@ -141,6 +142,7 @@ The owner is not a designer or a developer. The interface never asks them to thi
 
 - Never show JSON, a property name, a file path, a stack trace or an HTTP status code.
 - Colours are shown as swatches with names ("Main colour", "Button text"). A hex value is available on request, not by default.
+- The switch that stops the AI changing the look (the brand lock) is called **Keep my look**, in the look's settings and wherever it is mentioned; messages from the builder already point to it by that name.
 - Every AI change is followed by one or two sentences on what changed, and an **Undo** beside it.
 - Every error says what happened and what to do next, in that order. See the table in `docs/harness.md`.
 - Buttons say what they do ("Build my site", "Download"), not "Submit" or "OK".

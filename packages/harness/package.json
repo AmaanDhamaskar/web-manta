@@ -1,0 +1,22 @@
+{
+  "name": "@builder/harness",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The provider-agnostic AI runtime: roles, runs, prompts and evals.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config ../../vitest.config.mts --project harness"
+  },
+  "dependencies": {
+    "@builder/blocks": "*",
+    "@builder/site-model": "*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}

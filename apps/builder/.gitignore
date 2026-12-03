@@ -1,0 +1,4 @@
+# The root .gitignore covers dependencies, builds and next-env.d.ts.
+# Kept here as a second guard: no environment file or key in the app folder is ever committed.
+.env*
+*.pem

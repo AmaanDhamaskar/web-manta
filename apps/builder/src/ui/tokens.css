@@ -1,0 +1,120 @@
+/*
+ * The builder's interface tokens: the only file in the builder's interface that
+ * holds raw colour, size, radius, shadow and timing values.
+ *
+ * - The groups follow docs/ui-guidelines.md section 2, which mirrors the
+ *   Stageshow kit's groups (stageshow-look.css maps them onto the kit).
+ * - Light look first, on :root. A second look (dark) redefines the same
+ *   variables under its own selector, for example `:root[data-look="dark"]`;
+ *   nothing else changes, because every component and the Tailwind theme read
+ *   these variables and never a raw value.
+ * - Contrast ratios in the comments are WCAG 2 ratios against the background
+ *   named, measured on these exact values (see docs/decisions.md, M0-T05).
+ * - `--site-*` variables belong to the owner's site and never appear here.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces: warm grays, white surface */
+  --ui-canvas: #f6f5f4; /* the page behind everything */
+  --ui-surface: #ffffff; /* cards, fields, panels */
+  --ui-chrome: #fbfaf9; /* the workspace's side columns and top bar */
+  --ui-well: #efeeec; /* an inset area: a segmented track, a disabled control */
+  --ui-raised: #ffffff; /* popups that float over the rest */
+  --ui-scrim: rgb(31 31 33 / 32%); /* dims the page behind a dialog; nothing else uses it */
+
+  /* Lines: translucent black, for separation. `-strong` is opaque and is for
+     an edge a person must see to find a control or its state (a field's edge,
+     a switch that is off, the chosen option of a Segmented): 4.10:1 on the
+     surface, 3.77:1 on the canvas, 3.53:1 on the well. */
+  --ui-line: rgb(0 0 0 / 9%);
+  --ui-line-faint: rgb(0 0 0 / 5%);
+  --ui-line-strong: #7d7d82;
+
+  /* Text: three grays, each AA where it is used.
+     strong 16.45:1 on surface, 14.19:1 on well
+     text    8.67:1 on surface,  7.48:1 on well
+     faint   5.30:1 on surface,  4.87:1 on canvas, 4.57:1 on well */
+  --ui-text-strong: #1f1f21;
+  --ui-text: #4b4b50;
+  --ui-text-faint: #6b6b70;
+
+  /* Icons: opaque grays. icon 6.35:1 on surface; icon-faint 3.44:1 on surface
+     (decoration and disabled controls only). */
+  --ui-icon: #5f5f64;
+  --ui-icon-faint: #8a8a8f;
+
+  /* Accent: one blue for the whole interface (docs/decisions.md, M0-T05).
+     accent 5.87:1 on surface, 5.39:1 on canvas; white on accent 5.87:1.
+     accent-text 6.99:1 on accent-soft over the surface. */
+  --ui-accent: #2a5bd7;
+  --ui-accent-hover: #2450c0; /* one step of its own colour; white on it 7.04:1 */
+  --ui-accent-soft: rgb(42 91 215 / 10%);
+  --ui-accent-text: #1e48b0;
+  --ui-on-accent: #ffffff;
+
+  /* Status: green, red, amber. Status colours mean status and nothing else.
+     The base colour is for marks and fills (3:1 or more on the surface and the
+     canvas); `-text` is for words, on `-soft` or on the surface. */
+  --ui-success: #16a34a;
+  --ui-success-soft: rgb(22 163 74 / 12%);
+  --ui-success-text: #146c34; /* 5.70:1 on success-soft */
+  --ui-danger: #dc2626; /* white on it 4.83:1 */
+  --ui-danger-hover: #b91f1f; /* white on it 6.41:1 */
+  --ui-danger-soft: rgb(220 38 38 / 10%);
+  --ui-danger-text: #b01c1c; /* 5.93:1 on danger-soft */
+  --ui-on-danger: #ffffff;
+  --ui-warning: #c26805;
+  --ui-warning-soft: rgb(217 119 6 / 14%);
+  --ui-warning-text: #9a4408; /* 5.65:1 on warning-soft */
+
+  /* States: the fills a control takes at rest, under the pointer and pressed.
+     Translucent, so they work on any of the surfaces above. */
+  --ui-fill: rgb(0 0 0 / 5%);
+  --ui-fill-hover: rgb(0 0 0 / 8%);
+  --ui-fill-press: rgb(0 0 0 / 11%);
+
+  /* Focus: the ring every control shows when reached by keyboard.
+     2px, 2px clear of the control: 5.87:1 on surface, 5.39:1 on canvas. */
+  --ui-focus: var(--ui-accent);
+  --ui-focus-width: 2px;
+  --ui-focus-offset: 2px;
+
+  /* Type: the system stack; 12 to 15px interface text */
+  --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ui-type-small: 12px;
+  --ui-type-small-leading: 16px;
+  --ui-type-body: 13px;
+  --ui-type-body-leading: 18px;
+  --ui-type-large: 15px;
+  --ui-type-large-leading: 20px;
+
+  /* Shape, in px. An outer radius is the inner radius plus the padding between. */
+  --ui-radius-sm: 6px; /* a menu row, a segment's thumb */
+  --ui-radius-md: 8px; /* a field, a button, a segmented track */
+  --ui-radius-lg: 10px; /* a popup: 6px rows inset 4px */
+  --ui-radius-window: 12px; /* a window, a card */
+  --ui-radius-pill: 999px; /* badges, a switch */
+
+  /* Density, in px */
+  --ui-control: 34px; /* a field, a button, an icon button */
+  --ui-row: 26px; /* a menu row, a segment, a tab */
+  --ui-icon-size: 16px; /* the one icon size */
+
+  /* Shadow: soft and long, never hard */
+  --ui-shadow-card: 0 1px 2px rgb(0 0 0 / 4%);
+  --ui-shadow-float:
+    0 0 0 1px rgb(0 0 0 / 8%), 0 4px 16px rgb(0 0 0 / 12%), 0 12px 32px rgb(0 0 0 / 8%);
+  --ui-shadow-window: 0 0 0 1px rgb(0 0 0 / 6%), 0 4px 16px rgb(0 0 0 / 8%);
+  --ui-shadow-thumb: 0 1px 2px rgb(0 0 0 / 10%), 0 0 0 1px rgb(0 0 0 / 6%);
+
+  /* Motion (docs/ui-guidelines.md section 6). Feedback within about 150ms;
+     larger moves on the two curves. Under reduced motion nothing travels. */
+  --ui-ease-travel: cubic-bezier(0.45, 0, 0.1, 1);
+  --ui-ease-arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ui-duration-feedback: 120ms;
+  --ui-duration-fade: 160ms;
+  --ui-duration-move: 240ms;
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@builder/checks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Quality checks on the site model and on rendered pages.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config ../../vitest.config.mts --project checks"
+  },
+  "dependencies": {
+    "@builder/blocks": "*",
+    "@builder/site-model": "*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}

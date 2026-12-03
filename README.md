@@ -4,7 +4,7 @@ Describe a website in plain language and watch it take shape on a canvas. Edit t
 
 Built for people who have never made a website.
 
-> **Status: not built yet.** This repository holds the specification, the build plan and the instructions for the team of AI agents that will build the first version. The app itself arrives with milestone M0.
+> **Status: being built.** The foundation (milestone M0) is in place: the workspace, its checks, and the interface's building blocks. The app does not build websites yet; progress is in [`tasks/README.md`](tasks/README.md) and the milestone reports in [`docs/reports/`](docs/reports/).
 
 ## What is being built first
 
@@ -51,3 +51,5 @@ npm install
 cp .env.example .env.local      # add a key, or leave empty for demo mode
 npm run dev
 ```
+
+The builder listens on this computer only. Don't start it with `-H 0.0.0.0` or any other hostname: there is no sign-in, so anyone on the same network could read, change and delete your sites.

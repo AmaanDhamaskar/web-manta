@@ -1,0 +1,43 @@
+{
+  "name": "@builder/app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The builder: editor, live preview and the server routes that call the models.",
+  "scripts": {
+    "dev": "next dev --port 3000 --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --port 3000 --hostname 127.0.0.1",
+    "typecheck": "next typegen && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config ../../vitest.config.mts --project builder",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.9.0",
+    "@builder/blocks": "*",
+    "@builder/checks": "*",
+    "@builder/exporter": "*",
+    "@builder/harness": "*",
+    "@builder/site-model": "*",
+    "@tailwindcss/postcss": "4.3.5",
+    "lucide-react": "1.83.0",
+    "next": "16.4.6",
+    "postcss": "8.5.34",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1",
+    "typescript": "5.9.3"
+  }
+}

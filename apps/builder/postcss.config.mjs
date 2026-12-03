@@ -1,0 +1,8 @@
+// PostCSS runs Tailwind CSS for the builder's styles (src/app/globals.css).
+const config = {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};
+
+export default config;

@@ -1,0 +1,30 @@
+# Patterns starting with "/" match at the repository root only.
+
+# Hand-written documents at the root: never reformatted.
+/docs/
+/tasks/
+/CLAUDE.md
+/README.md
+
+# Agent configuration and copied third-party files (their own formatting is kept).
+/.claude/
+/apps/builder/src/stageshow/
+
+# Dependencies, lockfile and generated output, anchored where the tools write it,
+# so a source folder that happens to be called "build", "out" or "dist" is
+# still format-checked.
+node_modules/
+/package-lock.json
+/apps/*/.next/
+/apps/*/out/
+/apps/*/dist/
+/packages/*/dist/
+/coverage/
+/apps/*/playwright-report/
+/apps/*/test-results/
+/apps/*/next-env.d.ts
+*.tsbuildinfo
+
+# Local project data and evaluation results.
+/.data/
+/.eval-results/

@@ -1,0 +1,22 @@
+{
+  "name": "@builder/site-model",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The site model: schema, operations, validation and history. Pure TypeScript.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures": "./src/fixtures/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config ../../vitest.config.mts --project site-model"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

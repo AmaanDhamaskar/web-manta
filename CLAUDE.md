@@ -2,7 +2,7 @@
 
 A builder that takes a non-technical owner from a plain-language brief to a finished, editable website: describe the site in chat, watch it take shape on a canvas, edit text and layout in place, check it, export it as React or static HTML.
 
-**Status:** pre-build. The current target is the **v0 harness**: the core loop (brief → build → edit → check → export) for one person on one machine, on Next.js, working with Anthropic and OpenAI API keys. Progress lives in `tasks/README.md`.
+**Status:** building. Milestones M0 (the foundation) and M1 (the site model, its history, the project store and its API) are done; the current target is the **v0 harness**: the core loop (brief → build → edit → check → export) for one person on one machine, on Next.js, working with Anthropic and OpenAI API keys. Progress lives in `tasks/README.md`.
 
 ## Who you are
 
@@ -34,15 +34,21 @@ A builder that takes a non-technical owner from a plain-language brief to a fini
 
 ## Commands
 
-Available once milestone M0 lands. Keep this table current.
+Run from the repository root. Keep this table current.
 
 | Command | Does |
 | --- | --- |
-| `npm run dev` | Start the builder at `http://localhost:3000` |
-| `npm run verify` | Lint, typecheck, unit tests, build. Must pass before any commit |
-| `npm run test` | Unit and integration tests (Vitest) |
-| `npm run e2e` | Browser tests against the mock provider (Playwright) |
-| `npm run eval -- --provider mock` | Harness evaluation suite; `anthropic` and `openai` need `LIVE=1` and keys |
+| `npm run dev` | Start the builder at `http://localhost:3000`. It listens on this computer only; never start it on another hostname (`-H 0.0.0.0`): there is no sign-in, so the network could read, change and delete every site |
+| `npm run build` | Production build of the builder (`next build`) |
+| `npm run verify` | Lint (with the format check), typecheck, unit tests, build; stops at the first failure. Must pass before any commit. Takes about four minutes |
+| `npm run lint` | ESLint, including the package boundary rules, then `prettier --check` |
+| `npm run format` | Rewrite files in Prettier's format. Left alone: `docs/`, `tasks/`, `README.md` and `CLAUDE.md` at the root, `.claude/`, `apps/builder/src/stageshow/`, the lockfile |
+| `npm run typecheck` | `tsc` in every workspace, and over `tooling/`, `scripts/` and the root config files |
+| `npm run test` | Unit and integration tests in every workspace, once (Vitest). One project: `npm run test -- --project site-model` |
+| `HISTORY_RUNS=5000 npm run test -- --project site-model src/history/property` | The site model's history property test at a raised run count (1,000 runs are part of `npm run test`; about 13 minutes at 5,000). `HISTORY_SEED=<n>` replays a failure |
+| `npm run e2e` | Browser tests against the mock provider (Playwright), including the scan of every block, layout and sample (`/dev/blocks` shows what it scans, one block at a time). About nine minutes. Extra arguments pass through: `npm run e2e -- --trace on` |
+| `BLOCK_SCAN=full npm run e2e` | The block scan at every width on every brand, in both kinds of markup (the every-run scan checks other brands at one width only). Close to an hour; run it at a milestone gate and when brands or fonts change |
+| `npm run eval -- --provider mock` | Harness evaluation suite (no suites yet); `anthropic` and `openai` need `LIVE=1` and keys |
 
 ## Conventions
 
@@ -51,6 +57,7 @@ Available once milestone M0 lands. Keep this table current.
 - Named exports. One component per file. Tests sit beside the code as `*.test.ts(x)`.
 - Errors that reach a person are written for that person: what happened and what to do next.
 - Dependencies: add one only when the task needs it; pin exact versions; note it in your report.
+- Scripts: every script of every `package.json`, the root's `workspaces` and the browser tests' server command are listed in `apps/builder/src/server/listen.test.ts`. A task that adds or changes one edits that list in the same change (the test's message says how), and never starts the builder's server on anything but `127.0.0.1`.
 - Look things up. Next.js, the AI SDK, provider model IDs and Tailwind change often. Check current documentation before relying on memory, and record anything surprising in `docs/decisions.md`.
 - Only the orchestrator runs git commands that write (`add`, `commit`, `push`, `checkout`, `reset`, `stash`). Subagents leave their work uncommitted in the working tree.
 
