@@ -1,19 +1,32 @@
 // The shared test helpers are tested too: each check must catch what it is for,
 // or a block could pass it without meeting the contract.
 
-import { createRegistry, field, imageSchema, linkSchema } from "@builder/site-model";
+import {
+  createRegistry,
+  field,
+  imageSchema,
+  linkSchema,
+  type BlockRegistry,
+} from "@builder/site-model";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 
 import { headerStyles } from "../blocks/header/styles";
 import { defineBlock } from "../contract/define-block";
-import { defineBlockComponent, type BlockComponentProps } from "../contract/renderable";
+import {
+  defineBlockComponent,
+  type BlockComponentProps,
+  type RenderableBlock,
+} from "../contract/renderable";
+import type { BlockFixtures } from "../contract/types";
 import { PageTitleHeading } from "../render/SectionRenderer";
 import {
   checkBlock,
   expectRendersAccessibly,
+  type CheckRegistrar,
+  vitestRegistrar,
   headingProblems,
   headingProblemsInEverySample,
   scanSample,
@@ -541,43 +554,77 @@ describe("scanSample", () => {
   });
 });
 
-// Toy blocks for the heading case: one heading field, two layouts, drawn by `draw`.
-const toyHeadingSchema = z.strictObject({
-  heading: field(z.string().min(1).max(40), { label: "Heading", help: "The main line." }),
-});
-const toyDefinition = (type: string, placement: "page" | "header") =>
+// Toy blocks for the heading case and for `checkBlock`'s checks, drawn by `draw`.
+// "plain" has a heading of up to 40 letters and starts with "Hello"; "boxed" has a
+// heading of up to 30 letters and an optional note, and starts with "Welcome". The
+// two differ so that a check that reads the other layout's schema, starting content
+// or full sample gets another answer.
+const toyHeading = (max: number, help = "The main line.") =>
+  field(z.string().min(1).max(max), { label: "Heading", help });
+const toyNote = field(z.string().max(60), {
+  label: "Note",
+  help: "A line under the heading.",
+  start: "Open daily",
+}).exactOptional();
+const toyPlainSchema = z.strictObject({ heading: toyHeading(40) });
+const toyBoxedSchema = z.strictObject({ heading: toyHeading(30), note: toyNote });
+const toyDefinition = (
+  type: string,
+  placement: "page" | "header",
+  schemas: { plain?: typeof toyPlainSchema; boxed?: typeof toyBoxedSchema } = {},
+) =>
   defineBlock({
     type,
     label: "Toy",
     description: "A toy block for the shared checks.",
     placement,
     layouts: [
-      { id: "plain", label: "Plain", schema: toyHeadingSchema },
-      { id: "boxed", label: "Boxed", schema: toyHeadingSchema },
+      { id: "plain", label: "Plain", schema: schemas.plain ?? toyPlainSchema },
+      { id: "boxed", label: "Boxed", schema: schemas.boxed ?? toyBoxedSchema },
     ],
-    defaults: { plain: { heading: "Hello" }, boxed: { heading: "Hello" } },
+    defaults: { plain: { heading: "Hello" }, boxed: { heading: "Welcome" } },
   });
-type ToyProps = BlockComponentProps<ReturnType<typeof toyDefinition>["layouts"]>;
+type ToyDefinition = ReturnType<typeof toyDefinition>;
+type ToyProps = BlockComponentProps<ToyDefinition["layouts"]>;
+type ToyFixtures = BlockFixtures<ToyDefinition["layouts"]>;
+interface Toy {
+  readonly block: RenderableBlock;
+  readonly registry: BlockRegistry;
+}
 
 function toyBlock(
   type: string,
   draw: (props: ToyProps) => ReactNode,
   options: {
     placement?: "page" | "header";
-    examples?: { name: string; layout: "plain" | "boxed"; props: { heading: string } }[];
+    examples?: ToyFixtures["examples"];
+    styles?: string;
+    full?: ToyFixtures["full"];
+    longest?: ToyFixtures["longest"];
+    /** The block's definition; `toyDefinition`'s unless given. */
+    definition?: ToyDefinition;
+    /** The registry; one of the block's definition unless given. */
+    registry?: BlockRegistry;
   } = {},
-) {
-  const definition = toyDefinition(type, options.placement ?? "page");
+): Toy {
+  const definition = options.definition ?? toyDefinition(type, options.placement ?? "page");
   const block = defineBlockComponent(
     definition,
     (props: ToyProps) => <section className={`sb-${type}`}>{draw(props)}</section>,
-    "",
+    options.styles ?? "",
     {
-      full: { plain: { heading: "Full" }, boxed: { heading: "Full" } },
+      full: options.full ?? {
+        plain: { heading: "Full" },
+        boxed: { heading: "Full", note: "Open daily" },
+      },
       examples: options.examples ?? [],
+      ...(options.longest ? { longest: options.longest } : {}),
     },
   );
-  return { block, registry: createRegistry({ blocks: [definition], fonts: [] }) };
+  return {
+    block,
+    registry: options.registry ?? createRegistry({ blocks: [definition], fonts: [] }),
+  };
 }
 
 /** The toy's heading at the level the renderer gives, as the contract asks. */
@@ -685,21 +732,506 @@ describe("headingProblemsInEverySample", () => {
   });
 });
 
+// `checkBlock`'s checks, each run on toy blocks. `registeredChecks` passes
+// `checkBlock` a registrar that keeps each body `checkBlock` hands to `it`, and
+// `failuresOf` awaits each kept body: the lines `checkBlock` registers with Vitest
+// when a block's test calls it with the block alone.
+
+/** One check `checkBlock` registered: its groups' names and its own, and its body. */
+interface RegisteredCheck {
+  readonly path: readonly string[];
+  readonly body: () => void | Promise<void>;
+}
+
+/** A registrar that keeps each check it is given, with its groups' names, in `checks`. */
+function keepingRegistrar(): { registrar: CheckRegistrar; checks: RegisteredCheck[] } {
+  const checks: RegisteredCheck[] = [];
+  const groups: string[] = [];
+  const registrar: CheckRegistrar = {
+    describe: (name, body) => {
+      groups.push(name);
+      try {
+        body();
+      } finally {
+        groups.pop();
+      }
+    },
+    it: (name, body) => {
+      checks.push({ path: [...groups, name], body });
+    },
+  };
+  return { registrar, checks };
+}
+
+/** The checks `checkBlock` registers for a toy, in order, kept instead of registered. */
+function registeredChecks({ block, registry }: Toy): RegisteredCheck[] {
+  const { registrar, checks } = keepingRegistrar();
+  checkBlock(block, { registry, registrar });
+  return checks;
+}
+
+/** A check's name under its block's group: "layout "boxed" › …", or the name alone. */
+const checkName = (check: RegisteredCheck): string => check.path.slice(1).join(" › ");
+
+/** An assertion's message, then the value it received, which the message may shorten. */
+function failureText(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const received = "actual" in error ? JSON.stringify(error.actual) : undefined;
+  return received === undefined ? error.message : `${error.message}\nreceived: ${received}`;
+}
+
+/** Runs each check, awaiting it, and gives each one that fails with what it said, in order. */
+async function failuresOf(checks: readonly RegisteredCheck[]): Promise<Map<string, string>> {
+  const failures = new Map<string, string>();
+  for (const check of checks) {
+    try {
+      await check.body();
+    } catch (error) {
+      failures.set(checkName(check), failureText(error));
+    }
+  }
+  return failures;
+}
+
+/** The same check for every layout or every example: the key the faulty toys are listed by. */
+function checkKind(name: string): string {
+  const [group, ...rest] = name.split(" › ");
+  if (rest.length === 0) return name;
+  if (group?.startsWith('layout "')) return `each layout › ${rest.join(" › ")}`;
+  if (group?.startsWith('example "')) return `each example › ${rest.join(" › ")}`;
+  return name;
+}
+
+const firstExample = { name: "first", layout: "plain", props: { heading: "First" } } as const;
+const soundExamples: ToyFixtures["examples"] = [
+  firstExample,
+  { name: "second", layout: "boxed", props: { heading: "Second", note: "Fresh bread" } },
+];
+
+/** A toy that meets the contract unless `options` or `draw` make it faulty: two layouts, two examples. */
+const contractToy = (
+  type: string,
+  options: Parameters<typeof toyBlock>[2] = {},
+  draw: (props: ToyProps) => ReactNode = ownHeading,
+): Toy => toyBlock(type, draw, { examples: soundExamples, ...options });
+
+/** The toy's heading, and, in an export when `when` holds, a picture with no description. */
+function undescribedInExportWhen(when: (props: ToyProps) => boolean) {
+  return function draw(props: ToyProps): ReactNode {
+    return (
+      <>
+        {ownHeading(props)}
+        {props.context.mode === "export" && when(props) ? (
+          // eslint-disable-next-line jsx-a11y/alt-text -- the scan must find this
+          <img src="x.png" />
+        ) : null}
+      </>
+    );
+  };
+}
+
+/** Whether the toy draws the "boxed" layout with this heading. */
+const boxedWith =
+  (heading: string) =>
+  (props: ToyProps): boolean =>
+    props.layout === "boxed" && props.props.heading === heading;
+
+/**
+ * In an export of "boxed", a longest-words sample's own fault, which the scan names
+ * by its rule: a link with no name (Japanese), a field with no label (Korean, Thai
+ * and emoji), a picture with no description (wide letters, with the note) and a
+ * button with no name (wide letters, without it). Nothing for a short heading.
+ */
+function longestWordsFault(props: ToyProps): ReactNode {
+  if (props.layout !== "boxed" || props.context.mode !== "export") return null;
+  const { heading, note } = props.props;
+  if (heading.length <= 20) return null;
+  // eslint-disable-next-line jsx-a11y/anchor-has-content -- the scan must find this
+  if (heading.includes("カ")) return <a href="/x" />;
+  if (heading.startsWith("메")) return <input type="text" />;
+  // eslint-disable-next-line jsx-a11y/alt-text -- the scan must find this
+  return note === undefined ? <button type="button" /> : <img src="x.png" />;
+}
+/** The rule the scan names for each kind's fault in `longestWordsFault`. */
+const longestWordsFaultRule: Record<string, string> = {
+  wide: "image-alt",
+  japanese: "link-name",
+  mixed: "label",
+  "wide-bare": "button-name",
+};
+
+/** The toy's heading, and `data-field` or `data-node-id` in an export of "boxed" when the note is the full sample's. */
+function attributeInExport(attribute: "data-field" | "data-node-id") {
+  return function draw(props: ToyProps): ReactNode {
+    return (
+      <>
+        {ownHeading(props)}
+        {props.layout === "boxed" &&
+        props.context.mode === "export" &&
+        props.props.note === soundFull.boxed.note ? (
+          <p {...{ [attribute]: "note" }}>{props.props.note}</p>
+        ) : null}
+      </>
+    );
+  };
+}
+
+/** The checks `checkBlock` registers, by name: a name it does not register fails a faulty toy's test below. */
+const check = {
+  registry: "is the registry's own definition, frozen",
+  labels: "has a label and help text on every field of every layout",
+  styles:
+    "uses only --site-* variables for colour, font, text size, line height, space and corners, and only its own classes",
+  fullForEvery: "has a full sample for every layout, and no other",
+  starting:
+    "renders its starting content with no accessibility problems, for the builder and an export",
+  full: "has a full sample: every optional field present, every list with an item",
+  fullValid: "passes validateSection with its full sample",
+  fullRenders:
+    "renders its full sample with no accessibility problems, for the builder and an export",
+  longest: (kind: string) =>
+    `has a longest-words sample (${kind}) that passes validateSection and renders with no accessibility problems`,
+  headings:
+    "writes its headings at the level the renderer gives, in every sample, for the builder and an export",
+  exportAttributes: "writes no data-node-id or data-field for an export",
+  exampleValid: "passes validateSection",
+  exampleRenders: "renders with no accessibility problems, for the builder and an export",
+};
+const inPlain = (name: string) => `layout "plain" › ${name}`;
+const inBoxed = (name: string) => `layout "boxed" › ${name}`;
+const inFirst = (name: string) => `example "first" (layout "plain") › ${name}`;
+const inSecond = (name: string) => `example "second" (layout "boxed") › ${name}`;
+const inEveryKind = (pattern: (kind: string) => RegExp): Record<string, RegExp> =>
+  Object.fromEntries(
+    longestWordsKinds.map((kind) => [inBoxed(check.longest(kind.id)), pattern(kind.id)]),
+  );
+
+/** 35 letters: valid in "plain" (40 at most), too long in "boxed" (30 at most). */
+const tooLongForBoxed = "A heading of thirty-five letters...";
+const tooLongFound = /“Heading” is too long\. Shorten it to 30 characters or fewer\./u;
+const placeholderFound = /^The section was shown as a placeholder/u;
+const undescribedInExport = /^export mode: .*"rule":"image-alt"/su;
+const undescribedInBuilder = /^builder mode: .*"rule":"image-alt"/su;
+const refusedFor = (kind: string) =>
+  new RegExp(
+    String.raw`longest-words sample \\"${kind}\\": the block's .longest\.boxed. changed \\"heading\\", which the generated sample already filled validly`,
+    "u",
+  );
+const soundFull = {
+  plain: { heading: "Full" },
+  boxed: { heading: "Full", note: "Open daily" },
+} as const;
+
+/**
+ * Toy blocks, each faulty in one way, and every check that fails on it with the
+ * message it fails with, in the order `checkBlock` registers them. Most faults are
+ * in "boxed", the second layout, or in "second", the second example, so a loop cut
+ * to the first one fails a test; three are in the first, so a loop that skips the
+ * first one fails a test too. One draws its fault in the builder's markup alone,
+ * the others that draw a fault in one markup in the export's.
+ */
+const faultyToys: { fault: string; toy: () => Toy; fails: Record<string, RegExp> }[] = [
+  {
+    fault: "a registry that holds another definition of its type",
+    toy: () =>
+      contractToy("elsewhere", {
+        registry: createRegistry({ blocks: [toyDefinition("elsewhere", "page")], fonts: [] }),
+      }),
+    fails: { [check.registry]: /^expected \{ type: 'elsewhere'.* to be \{ type: 'elsewhere'/u },
+  },
+  {
+    fault: "a definition that is not frozen",
+    toy: () => contractToy("thawed", { definition: { ...toyDefinition("thawed", "page") } }),
+    fails: { [check.registry]: /^expected false to be true/u },
+  },
+  {
+    fault: "layouts that are not frozen",
+    toy: () => {
+      const definition = toyDefinition("loose", "page");
+      return contractToy("loose", {
+        definition: Object.freeze({ ...definition, layouts: [...definition.layouts] as const }),
+      });
+    },
+    fails: { [check.registry]: /^expected false to be true/u },
+  },
+  {
+    fault: "a field whose help text is blank, in its first layout",
+    toy: () =>
+      contractToy("unhelpful-first", {
+        definition: toyDefinition("unhelpful-first", "page", {
+          plain: z.strictObject({ heading: toyHeading(40, " ") }),
+        }),
+      }),
+    fails: { [check.labels]: /^layout "plain": .*received: \["heading has no help text"\]$/su },
+  },
+  {
+    fault: "a field whose help text is blank, in its second layout",
+    toy: () =>
+      contractToy("unhelpful", {
+        definition: toyDefinition("unhelpful", "page", {
+          boxed: z.strictObject({ heading: toyHeading(30, " "), note: toyNote }),
+        }),
+      }),
+    fails: { [check.labels]: /^layout "boxed": .*received: \["heading has no help text"\]$/su },
+  },
+  {
+    fault: "a colour written as a value in its stylesheet",
+    toy: () => contractToy("painted", { styles: ".sb-painted { color: #fff; }" }),
+    fails: { [check.styles]: /color: #fff \}: write colours as --site-color-\* variables/u },
+  },
+  {
+    fault: "another block's class in its stylesheet",
+    toy: () => contractToy("meddling", { styles: ".sb-other { display: block; }" }),
+    fails: { [check.styles]: /sb-other\\" must name one of the block's own classes/u },
+  },
+  {
+    fault: "a full sample for a layout it does not have",
+    toy: () => {
+      const full = { ...soundFull, wide: { heading: "Full" } };
+      return contractToy("extra", { full });
+    },
+    fails: { [check.fullForEvery]: /received: \["boxed","plain","wide"\]$/u },
+  },
+  {
+    fault: "headings that ignore the level given, in its first layout",
+    toy: () =>
+      contractToy("flat-first", {}, (props) =>
+        props.layout === "plain" ? <h2>{props.props.heading}</h2> : ownHeading(props),
+      ),
+    fails: {
+      [inPlain(check.headings)]:
+        /received: \["the starting content, at heading level 1, in builder mode: given heading level 1, it has 0 h1/u,
+    },
+  },
+  {
+    fault: "starting content that an export draws inaccessibly",
+    toy: () => contractToy("starting", {}, undescribedInExportWhen(boxedWith("Welcome"))),
+    fails: { [inBoxed(check.starting)]: undescribedInExport },
+  },
+  {
+    fault: "a full sample with an optional field left out",
+    toy: () => contractToy("partial", { full: { ...soundFull, boxed: { heading: "Full" } } }),
+    fails: { [inBoxed(check.full)]: /received: \["note is left out"\]$/u },
+  },
+  {
+    fault: "a full sample that is not valid",
+    toy: () =>
+      contractToy("invalid-full", {
+        full: { ...soundFull, boxed: { heading: tooLongForBoxed, note: "Open daily" } },
+      }),
+    fails: {
+      [inBoxed(check.fullValid)]: tooLongFound,
+      [inBoxed(check.fullRenders)]: placeholderFound,
+      [inBoxed(check.headings)]:
+        /received: \["the full sample, at heading level 1, in builder mode: given heading level 1, it has 0 h1/u,
+    },
+  },
+  {
+    fault: "a full sample that an export draws inaccessibly",
+    toy: () => contractToy("full-export", {}, undescribedInExportWhen(boxedWith("Full"))),
+    fails: { [inBoxed(check.fullRenders)]: undescribedInExport },
+  },
+  {
+    fault: "longest words that an export draws inaccessibly, each kind in its own way",
+    toy: () =>
+      contractToy("long-export", {}, (props) => (
+        <>
+          {ownHeading(props)}
+          {longestWordsFault(props)}
+        </>
+      )),
+    fails: inEveryKind(
+      (kind) =>
+        new RegExp(
+          String.raw`^export mode: .*received: \[\{"rule":"${longestWordsFaultRule[kind]}"`,
+          "su",
+        ),
+    ),
+  },
+  {
+    fault: "longest words in Japanese that an export draws inaccessibly",
+    toy: () =>
+      contractToy(
+        "japanese-export",
+        {},
+        undescribedInExportWhen(
+          (props) => props.layout === "boxed" && props.props.heading.includes("カ"),
+        ),
+      ),
+    fails: { [inBoxed(check.longest("japanese"))]: undescribedInExport },
+  },
+  {
+    fault: "a longest-words hook the guard refuses",
+    toy: () =>
+      contractToy("shortened", {
+        longest: { boxed: (generated) => ({ ...generated, heading: "Short" }) },
+      }),
+    fails: inEveryKind(refusedFor),
+  },
+  {
+    fault: "a longest-words hook the guard refuses for Japanese only",
+    toy: () =>
+      contractToy("shortened-japanese", {
+        longest: {
+          boxed: (generated, kind) =>
+            kind.id === "japanese" ? { ...generated, heading: "Short" } : generated,
+        },
+      }),
+    fails: { [inBoxed(check.longest("japanese"))]: refusedFor("japanese") },
+  },
+  {
+    fault: "headings that ignore the level given, in its second layout",
+    toy: () =>
+      contractToy("flat", {}, (props) =>
+        props.layout === "boxed" ? <h2>{props.props.heading}</h2> : ownHeading(props),
+      ),
+    fails: {
+      [inBoxed(check.headings)]:
+        /received: \["the starting content, at heading level 1, in builder mode: given heading level 1, it has 0 h1/u,
+    },
+  },
+  {
+    fault: "samples the builder draws inaccessibly, in its second layout",
+    toy: () =>
+      contractToy("builder-only", {}, (props) => (
+        <>
+          {ownHeading(props)}
+          {props.layout === "boxed" && props.context.mode === "builder" ? (
+            // eslint-disable-next-line jsx-a11y/alt-text -- the scan must find this
+            <img src="x.png" />
+          ) : null}
+        </>
+      )),
+    fails: {
+      [inBoxed(check.starting)]: undescribedInBuilder,
+      [inBoxed(check.fullRenders)]: undescribedInBuilder,
+      ...inEveryKind(() => undescribedInBuilder),
+      [inSecond(check.exampleRenders)]: undescribedInBuilder,
+    },
+  },
+  {
+    fault: "a data-field in an export of the full sample",
+    toy: () => contractToy("field-export", {}, attributeInExport("data-field")),
+    fails: { [inBoxed(check.exportAttributes)]: /not to contain 'data-field'/u },
+  },
+  {
+    fault: "a data-node-id in an export of the full sample",
+    toy: () => contractToy("node-export", {}, attributeInExport("data-node-id")),
+    fails: { [inBoxed(check.exportAttributes)]: /not to contain 'data-node-id'/u },
+  },
+  {
+    fault: "a first example that an export draws inaccessibly",
+    toy: () =>
+      contractToy(
+        "first-example-export",
+        {},
+        undescribedInExportWhen((props) => props.props.heading === "First"),
+      ),
+    fails: { [inFirst(check.exampleRenders)]: undescribedInExport },
+  },
+  {
+    fault: "an example that is not valid",
+    toy: () =>
+      contractToy("invalid-example", {
+        examples: [
+          firstExample,
+          { name: "second", layout: "boxed", props: { heading: tooLongForBoxed } },
+        ],
+      }),
+    fails: {
+      [inBoxed(check.headings)]:
+        /received: \["example \\"second\\", at heading level 1, in builder mode: given heading level 1, it has 0 h1/u,
+      [inSecond(check.exampleValid)]: tooLongFound,
+      [inSecond(check.exampleRenders)]: placeholderFound,
+    },
+  },
+  {
+    fault: "an example that an export draws inaccessibly",
+    toy: () => contractToy("example-export", {}, undescribedInExportWhen(boxedWith("Second"))),
+    fails: { [inSecond(check.exampleRenders)]: undescribedInExport },
+  },
+];
+
 describe("checkBlock, run on a toy block that meets the contract", () => {
-  const toy = toyBlock("toy", ownHeading);
-  checkBlock(toy.block, { registry: toy.registry });
+  const sound = contractToy("sound");
+  checkBlock(sound.block, { registry: sound.registry });
+
+  it("registers with Vitest the same checks, in the same order, as registeredChecks keeps for failuresOf to run", ({
+    task,
+  }) => {
+    const registered = (suite: typeof task.suite, path: readonly string[]): string[][] =>
+      (suite?.tasks ?? []).flatMap((child) =>
+        child.type === "suite" ? registered(child, [...path, child.name]) : [[...path, child.name]],
+      );
+    const checks = task.suite?.tasks.find(
+      (candidate) => candidate.name === 'the "sound" block, through the shared checks',
+    );
+    expect(checks?.type).toBe("suite");
+    const names = checks?.type === "suite" ? registered(checks, [checks.name]) : [];
+    expect(names).toEqual(registeredChecks(sound).map((entry) => entry.path));
+  });
+
+  it("vitestRegistrar holds Vitest's own describe and it", () => {
+    expect(vitestRegistrar.describe).toBe(describe);
+    expect(vitestRegistrar.it).toBe(it);
+  });
+
+  it("registers through vitestRegistrar when given no registrar: the same checks, whose bodies fail a faulty toy", async () => {
+    const painted = contractToy("painted", { styles: ".sb-painted { color: #fff; }" });
+    const { registrar, checks } = keepingRegistrar();
+    const describeSpy = vi
+      .spyOn(vitestRegistrar, "describe")
+      .mockImplementation(registrar.describe);
+    const itSpy = vi.spyOn(vitestRegistrar, "it").mockImplementation(registrar.it);
+    try {
+      checkBlock(painted.block, { registry: painted.registry });
+    } finally {
+      describeSpy.mockRestore();
+      itSpy.mockRestore();
+    }
+    expect(checks.map((entry) => entry.path)).toEqual(
+      registeredChecks(painted).map((entry) => entry.path),
+    );
+    expect([...(await failuresOf(checks)).keys()]).toEqual([check.styles]);
+  });
 
   it("registers the heading case for every layout", ({ task }) => {
     const checks = task.suite?.tasks.find(
-      (candidate) => candidate.name === 'the "toy" block, through the shared checks',
+      (candidate) => candidate.name === 'the "sound" block, through the shared checks',
     );
     const layouts = checks?.type === "suite" ? checks.tasks : [];
     for (const layout of ["plain", "boxed"]) {
       const suite = layouts.find((candidate) => candidate.name === `layout "${layout}"`);
       const names = suite?.type === "suite" ? suite.tasks.map((test) => test.name) : [];
-      expect(names, layout).toContain(
-        "writes its headings at the level the renderer gives, in every sample, for the builder and an export",
-      );
+      expect(names, layout).toContain(check.headings);
     }
   });
+
+  it("passes every check it registers", async () => {
+    expect([...(await failuresOf(registeredChecks(sound))).entries()]).toEqual([]);
+  });
+
+  it("has a faulty toy for every kind of check it registers", () => {
+    const held = new Set(faultyToys.flatMap(({ fails }) => Object.keys(fails).map(checkKind)));
+    const unheld = [
+      ...new Set(registeredChecks(sound).map((entry) => checkKind(checkName(entry)))),
+    ].filter((kind) => !held.has(kind));
+    expect(
+      unheld,
+      "checkBlock registers a check no faulty toy fails: add one to faultyToys",
+    ).toEqual([]);
+  });
+});
+
+describe("checkBlock's checks, each run on a toy block faulty in one way", () => {
+  for (const { fault, toy, fails } of faultyToys) {
+    const count = Object.keys(fails).length;
+    it(`fails a block with ${fault}: ${count === 1 ? "one check" : `${count} checks`}, and no other`, async () => {
+      const failures = await failuresOf(registeredChecks(toy()));
+      expect([...failures.keys()]).toEqual(Object.keys(fails));
+      for (const [name, message] of Object.entries(fails)) {
+        expect(failures.get(name), name).toMatch(message);
+      }
+    });
+  }
 });

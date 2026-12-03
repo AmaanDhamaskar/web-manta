@@ -7,7 +7,7 @@
 // apps/builder/e2e/blocks.spec.ts (M2-T07).
 
 import { validateSection, type BlockRegistry } from "@builder/site-model";
-import { describe, expect, it } from "vitest";
+import { describe as vitestDescribe, expect, it as vitestIt } from "vitest";
 
 import type { HeadingLevel, RenderableBlock } from "../contract/renderable";
 import { blockRegistry } from "../definitions";
@@ -175,6 +175,19 @@ export function headingProblemsInEverySample(
   );
 }
 
+/**
+ * How `checkBlock` registers a group of checks and one check. It uses Vitest's
+ * `describe` and `it` unless given others: `testing.test.tsx` gives its own, to
+ * collect the bodies `checkBlock` registers and run each on toy blocks.
+ */
+export interface CheckRegistrar {
+  readonly describe: (name: string, body: () => void) => void;
+  readonly it: (name: string, body: () => void | Promise<void>) => void;
+}
+
+/** Vitest's own `describe` and `it`: what `checkBlock` registers with unless given another registrar. */
+export const vitestRegistrar: CheckRegistrar = { describe: vitestDescribe, it: vitestIt };
+
 /** Expects a sample to pass `validateSection` against the registry, in the block's placement. */
 function expectValid(
   block: RenderableBlock,
@@ -216,12 +229,16 @@ function expectValid(
  *   the renderer gives (`headingProblemsInEverySample`): at level 1, for a block
  *   placed on a page, exactly one `h1`; at level 2, no `h1`; no level skipped.
  *   The browser scan (apps/builder/e2e/blocks.spec.ts) lays the same samples out.
+ *
+ * A block's test passes the block alone; `options.registrar` is for the helpers'
+ * own test (`CheckRegistrar`).
  */
 export function checkBlock(
   block: RenderableBlock,
-  options: { registry?: BlockRegistry } = {},
+  options: { registry?: BlockRegistry; registrar?: CheckRegistrar } = {},
 ): void {
   const registry = options.registry ?? blockRegistry;
+  const { describe, it } = options.registrar ?? vitestRegistrar;
   const { definition, fixtures } = block;
 
   describe(`the "${definition.type}" block, through the shared checks`, () => {
