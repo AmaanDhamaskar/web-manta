@@ -14,6 +14,18 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-03 · M2-T21 approved in its second round; random testing counts its distinct inputs
+Decided by: orchestrator
+Choice:
+- **Two rounds.** The first review found the code sound (752 chosen inputs and about 590,000 distinct random ones, an independent oracle, no link address holding whitespace or a control character) and one sentence of the task's entry false: it reported "600,000 random inputs" from a generator that repeated after 10,466 values, about 2,000 distinct inputs, and it said no clean link was ever lost, which is not so. The second review approved, after rerunning the new measurement to the same counts and cross-checking with the first review's generator. My own `npm run verify` (3,848 passed, 350 skipped) and the browser tests (348 passed, 6.5 minutes on four workers) passed on the approved files, committed unchanged as `6d6156b`. CI on that commit is green: Verify 3 min 13 s; the four browser-test shards 3:24, 2:48, 2:59 and 2:11.
+- **A refused address is no address, and the link is shown as text** (the implementer's choice between that and taking the spaces out; accepted). Taking spaces out is right only for a phone number; in a web or email address it would make another address. So formatted text and a link field differ on purpose: a link field is where a phone number with spaces is written.
+- **What that costs, known and left.** What stands between the brackets of a refused link is still read as formatted text, so bold in it is drawn, a link written inside it is a link, and a link that follows can be taken into its text (671 links in 660 of 532,441 distinct random inputs, each input holding a refused address). The same has been so for whitespace written in an address since M2-T08. Where the address holds a character that cannot be seen, the text on the page looks like a correctly written link. M5's notes ask the editor to write links through its own control and to tell the owner of a hidden space; M6's notes ask for a check that finds a link in formatted text that is not one.
+- **From now on, anyone who relies on random inputs counts the distinct ones and says so**, implementer and reviewer alike; my briefs ask for it. The generator at fault, a multiply-and-add in JavaScript numbers that loses precision past 2^53, is also in a committed test from M1 (`apps/builder/src/server/images/read-header.test.ts`), filed in M6's notes for when that file is next touched.
+- **One point of wording in the approved entry below, not edited in.** "In 643 of those 660 inputs, the parser before gives the same links when each such reference is written as its character (a control character `\s` does not match, as a space)": the script also writes every control character that `\s` does not match as a space wherever it stands, typed or as a reference, and "the same links" means the same as the parser after. With only references rewritten the count is 645.
+- **The container restarted during my own checks.** The working tree still matched the approved state and `verify` had already passed; I ran the browser tests again.
+Why: the person asked that each decision made for them be recorded, and that what a review approved and what is committed be the same text.
+Rules out / revisit when: the editor (M5) writes links in formatted text; a checker (M6) reads it.
+
 ## 2026-12-03 · A character reference to whitespace in a link's address makes no link; what the Styles line says
 Decided by: M2-T21
 Choice:
