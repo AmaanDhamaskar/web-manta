@@ -14,6 +14,18 @@ Rules out / revisit when: …
 
 ---
 
+## 2026-12-03 · M2-T20 approved in its third round; what "held" means for `checkBlock`
+Decided by: orchestrator
+Choice:
+- **Three rounds.** Round 1 found the shape right (`checkBlock` takes a registrar from its caller, defaulting to Vitest's; a test collects the very bodies it registers and awaits each) and ten ways of weakening a body that still passed, most because the toy block's two layouts were the same. Round 2 found those fixed and two cells of the task's own table false. Round 3 approved: the reviewer copied out every cell of the table (170 claims), ran every mutation named, and added 47 of its own; none in the six classes passed. My own `npm run verify` (3,771 passed, 350 skipped) and the browser tests (348 passed, 4.7 minutes on four workers) passed on the approved files, committed unchanged as `907a7eb`. CI on that commit is green: Verify 5 min 27 s; the four browser-test shards 2:47, 2:21, 2:58 and 1:57.
+- **"Held" is bounded, decided after round 1.** Asking that "every check is held" invites an endless search for one more way to weaken a body. The task's entry below states six classes of mutation, each run for every check it applies to, in a table, and lists what is known to pass. Nothing outside the classes is claimed. A reviewer then judges the table, cell by cell, and a survivor outside it is filed, not fixed in the round.
+- **Known to pass, and left** (all in the task's own "Not held" or found in the last review): a body that itself skips the first layout or the first example, in seven checks; the line `expect(markup).not.toBe("")` in the export check, which cannot fail; the scan helper's `present` line removed; "a full sample for every layout, and no other" has a faulty toy for one direction only.
+- **Filed.** To M2-T18 (its point 20, tests only): no test holds that the full sample's note is unique among the toy's samples, on which two of the toys now depend; and the builder-only toy passes its own test with its fault drawn in both kinds of markup.
+- **A correction to the M2-T20 entry below.** Its legend of mutation names gives R, C, Y, A and N; the table also cites W (the registrar mutations of the first round, W5 and W5b) and H (mutations inside the heading helper, H3 and H4).
+- **The container restarted during the third review.** The working tree still matched the reviewed state and the reviewer's notes held every result; the same reviewer was resumed and reran only the browser suite.
+Why: the person asked that each decision made for them be recorded, and that what a review approved and what is committed be the same text.
+Rules out / revisit when: `check-block.tsx` gains a check (the test that asks for a faulty toy for every kind of check will fail until one is added).
+
 ## 2026-12-02 · `checkBlock`'s registered checks are run on faulty toy blocks
 Decided by: M2-T20
 Choice:
