@@ -242,7 +242,7 @@ describe("the guard on a group whose rule needs one of its optional fields", () 
     const bare = longestWordsKinds.find((kind) => !kind.optionalFields);
     if (!bare) throw new Error("No bare kind");
     expect(longestSampleProblems(toy.block, "only", bare, toy.registry)).toEqual([
-      'Block "toy", layout "only", longest-words sample "wide-bare": field "box" does not pass its schema: Give a phone or an email. The sample is made from each field\'s kind and limits only, so a pattern or a rule needs the block\'s help: in its fixtures.ts, add a `longest.only` hook that changes the fields under "box" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with `path`, and a field it adds is held to the sample with every optional field present; return `generated` unchanged in "wide", "japanese" and "mixed", where the sample passes. The hook\'s second argument says which kind it is given: `kind.id` (`LongestWordsKind`).',
+      'Block "toy", layout "only", longest-words sample "wide-bare": field "box" does not pass its schema: Give a phone or an email. The sample is made from each field\'s kind and limits only, so a pattern or a rule needs the block\'s help: in its fixtures.ts, add a `longest.only` hook that changes the fields under "box" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with `path`, and a field it adds is held to the sample with every optional field present; leave "box" as generated in "wide", "japanese" and "mixed", where it passes. The hook\'s second argument says which kind it is given: `kind.id` (`LongestWordsKind`).',
     ]);
   });
 
@@ -876,9 +876,10 @@ describe("a setting in a group the hook adds (M2-T13 review)", () => {
   });
 });
 
-describe("a picture's optional part removed under a failing rule (left open by M2-T13)", () => {
+describe("a picture's optional part removed under a failing rule (M2-T18)", () => {
   // A card's title may have no M: the wide letters break it. A careless hook also
-  // drops the picture's file. Neither the guard nor the fullness check looks at it.
+  // drops the picture's file or its note. The fullness check takes a picture as
+  // one value, so the guard keeps every part of it.
   const card = z
     .strictObject({
       title: field(z.string().min(1).max(10), { label: "Title", help: "The title." }),
@@ -886,24 +887,130 @@ describe("a picture's optional part removed under a failing rule (left open by M
     })
     .refine((value) => !value.title.includes("M"), { message: "No M in a card's title." });
   const schema = z.strictObject({ card: field(card, { label: "Card", help: "A card." }) });
+  const start = { card: { title: "T", picture: { alt: "", wanted: "x" } } };
+  /** Rewrites the title's M as W where the rule fails, and drops `part` of the picture if given. */
+  const dropping =
+    (part?: string): Hook =>
+    (generated) => {
+      const value = generated as { card: { title: string; picture: Content } };
+      if (!value.card.title.includes("M")) return value;
+      const picture = { ...value.card.picture };
+      if (part !== undefined) delete picture[part];
+      return { card: { title: value.card.title.replaceAll("M", "W"), picture } };
+    };
 
-  it("passes the guard and checkBlock's checks", () => {
-    const toy = toyBlock(
-      schema,
-      { card: { title: "T", picture: { alt: "", wanted: "x" } } },
-      (generated) => {
-        const value = generated as { card: { title: string; picture: Content } };
-        if (!value.card.title.includes("M")) return value;
-        const { assetId: _dropped, ...picture } = value.card.picture;
-        return { card: { title: value.card.title.replaceAll("M", "W"), picture } };
-      },
-    );
-    for (const kind of longestWordsKinds) {
-      expect(longestSampleProblems(toy.block, "only", kind, toy.registry), kind.id).toEqual([]);
+  for (const part of ["assetId", "wanted"]) {
+    it(`refuses the picture's ${part} removed, where the rule fails, and lays out the generated sample`, () => {
+      const toy = toyBlock(schema, start, dropping(part));
+      const did = `removed "card.picture.${part}" from the picture "card.picture": a picture under a failing rule keeps every part it was generated with`;
+      for (const kind of longestWordsKinds) {
+        // The rule fails in the wide letters only: there are no M in Japanese or the mixed letters.
+        const wide = kind.characters === "wide";
+        expect(longestSampleDetail(toy.block, "only", kind).refused, kind.id).toEqual(
+          wide ? [did] : [],
+        );
+        expect(longestSampleProblems(toy.block, "only", kind, toy.registry), kind.id).toEqual(
+          wide ? [refusal("toy", "only", kind.id, did)] : [],
+        );
+        expect(longestSampleOf(toy.block, "only", kind), kind.id).toHaveProperty(
+          `card.picture.${part}`,
+        );
+      }
+    });
+  }
+
+  it("takes the same hook when it keeps the picture whole", () => {
+    expect(problemsFor(toyBlock(schema, start, dropping()))).toEqual([]);
+  });
+
+  // A group a path rule needs, holding a picture: "wide-bare" leaves the group out.
+  const framed = z
+    .strictObject({
+      extra: field(
+        z.strictObject({
+          note: field(z.string().min(1).max(10), { label: "Note", help: "A note." }),
+          picture: field(imageSchema, { label: "Picture", help: "The picture." }),
+        }),
+        { label: "Extra", help: "More.", start: { note: "n", picture: { alt: "" } } },
+      ).exactOptional(),
+    })
+    .refine((value) => value.extra !== undefined, {
+      message: "Add a note.",
+      path: ["extra", "note"],
+    });
+  const framedStart = { extra: { note: "n", picture: { alt: "" } } };
+  const bare = longestWordsKinds.find((kind) => !kind.optionalFields);
+  if (!bare) throw new Error("No bare kind");
+  const reference = longestWordsSample(framed, "wide") as { extra: { picture: Content } };
+  const adding =
+    (picture: Content): Hook =>
+    (generated) => {
+      const value = generated as Content;
+      return value.extra === undefined
+        ? { extra: { note: longestText(10, "wide"), picture } }
+        : value;
+    };
+
+  it("refuses a picture the hook adds without its note, and takes it with every part", () => {
+    const { wanted: _left, ...withoutNote } = reference.extra.picture;
+    const toy = toyBlock(framed, framedStart, adding(withoutNote));
+    const did =
+      'added the picture "extra.picture" without "extra.picture.wanted": a picture the hook adds keeps every part the sample with every optional field present gives it';
+    expect(longestSampleDetail(toy.block, "only", bare).refused).toEqual([did]);
+    expect(longestSampleProblems(toy.block, "only", bare, toy.registry)).toEqual([
+      refusal("toy", "only", "wide-bare", did),
+    ]);
+    expect(problemsFor(toyBlock(framed, framedStart, adding(reference.extra.picture)))).toEqual([]);
+  });
+});
+
+describe("a link changed to another kind of link outside a failing rule (M2-T18)", () => {
+  // The code fails its pattern in every kind; the button is filled validly.
+  const schema = z.strictObject({
+    code: field(
+      z
+        .string()
+        .min(1)
+        .max(6)
+        .regex(/^[0-9]+$/u),
+      { label: "Code", help: "The code." },
+    ),
+    action: field(linkSchema, { label: "Button", help: "A button." }),
+  });
+  const start = {
+    code: "1",
+    action: { label: "Go", to: { kind: "url", href: "https://example.com" } },
+  };
+  const leading =
+    (to: unknown): Hook =>
+    (generated) => {
+      const value = generated as { action: Content };
+      return { ...value, code: "1".repeat(6), action: { ...value.action, to } };
+    };
+  const wide = longestWordsKinds[0];
+  if (!wide) throw new Error("No kind");
+
+  it("says it once for a page, a section, a phone number and an email address", () => {
+    const did =
+      'made the link "action" lead somewhere other than a web address, where the generated sample already filled it validly';
+    for (const to of [
+      { kind: "page", pageId: "pg_menu" },
+      { kind: "section", sectionId: "sec_cakesorder" },
+      { kind: "phone", number: "0113 496 0000" },
+      { kind: "email", address: "hello@example.com" },
+    ]) {
+      const toy = toyBlock(schema, start, leading(to));
+      expect(longestSampleDetail(toy.block, "only", wide).refused, to.kind).toEqual([did]);
+      expect(longestSampleProblems(toy.block, "only", wide, toy.registry), to.kind).toEqual([
+        refusal("toy", "only", "wide", did),
+      ]);
     }
-    // In wide letters the rule fails, and the sample laid out has no picture file.
-    const wide = longestWordsKinds[0];
-    if (!wide) throw new Error("No kind");
-    expect(longestSampleOf(toy.block, "only", wide)).not.toHaveProperty("card.picture.assetId");
+  });
+
+  it("names the web address when the link still leads to one", () => {
+    const toy = toyBlock(schema, start, leading({ kind: "url", href: "https://example.org" }));
+    expect(longestSampleDetail(toy.block, "only", wide).refused).toEqual([
+      'changed "action.to.href", which the generated sample already filled validly',
+    ]);
   });
 });

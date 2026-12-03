@@ -35,6 +35,8 @@ import {
 import { rulesOffInJsdom, scanAccessibility } from "./accessibility";
 import { findStyleProblems, parseCss } from "./css-check";
 import { longestWordsKinds } from "./longest-words";
+import { sampleMarkup } from "./render";
+import { blockSamples } from "./samples";
 import { fieldsWithoutText, missingFromSample } from "./schema-checks";
 
 describe("findStyleProblems", () => {
@@ -1234,4 +1236,39 @@ describe("checkBlock's checks, each run on a toy block faulty in one way", () =>
       }
     });
   }
+
+  /** Each sample of `toy` (its layout and id) whose export markup holds `text`. */
+  const exportsHolding = ({ block, registry }: Toy, text: string): string[] =>
+    blockSamples(block)
+      .filter((sample) =>
+        sampleMarkup({
+          block,
+          layout: sample.layout,
+          props: sample.props,
+          mode: "export",
+          registry,
+        }).includes(text),
+      )
+      .map((sample) => `${sample.layout} ${sample.id}`);
+  const toyOf = (type: string): Toy => {
+    const entry = faultyToys
+      .map(({ toy }) => toy())
+      .find((toy) => toy.block.definition.type === type);
+    if (!entry) throw new Error(`No faulty toy "${type}"`);
+    return entry;
+  };
+
+  // What makes the export check fail when it is fed another sample: the attribute
+  // toys draw their attribute beside the full sample's own note, which no other
+  // sample of the toy has.
+  it('draws the attribute toys\' attribute in an export of the full sample of "boxed" alone', () => {
+    expect(exportsHolding(toyOf("field-export"), 'data-field="')).toEqual(["boxed full"]);
+    expect(exportsHolding(toyOf("node-export"), 'data-node-id="')).toEqual(["boxed full"]);
+  });
+
+  // Its own test passes with its fault drawn in both markups too, since the scan
+  // stops at the builder's failure.
+  it("draws the builder-only toy's fault in no export", () => {
+    expect(exportsHolding(toyOf("builder-only"), "<img")).toEqual([]);
+  });
 });

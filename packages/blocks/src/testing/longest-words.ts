@@ -32,10 +32,11 @@ export const longestWordsLabels: Readonly<Record<LongestWordsVariant, string>> =
 /**
  * The longest-words samples every layout gets: each variant with every optional
  * field present, and the wide letters once more with every optional field left
- * out. A field an optional one stands in for (a business name a logo replaces, a
+ * out (except a number that a failing rule names with `path`: `fitNumbers`). A
+ * field an optional one stands in for (a business name a logo replaces, a
  * heading a picture's caption replaces) is laid out at its longest only when the
  * optional field is not there, so "every optional field present" alone would
- * hide it; leaving every optional field out, at every depth, covers whatever a
+ * hide it; leaving the optional fields out, at every depth, covers whatever a
  * later block's optional fields replace without knowing which they are. Wide
  * letters, since an unbroken word of them is what runs off a page.
  *
@@ -213,10 +214,31 @@ const samePath = (a: readonly PropertyKey[], b: readonly PathSegment[]): boolean
   a.length === b.length && a.every((step, index) => step === b[index]);
 
 /**
- * A number the schema refuses at its maximum (a step, `multipleOf`), brought down
- * to the largest whole number under it that the schema takes: what the
- * description cannot say, tried against the schema itself, at most a thousand
- * values for each field.
+ * The whole values `fitNumbers` tries for a number with a maximum, highest
+ * first: from `Math.floor(max)` down to its minimum, or to a thousand below its
+ * maximum if that is higher or it has no minimum. `undefined` for a field that
+ * is not a number with a maximum. `high` is below `low` when there is none to
+ * try.
+ */
+export function numberSearch(field: FieldDescription): { high: number; low: number } | undefined {
+  if (field.kind !== "number" || field.max === undefined) return undefined;
+  const lowest = field.min ?? field.max - 1000;
+  return {
+    high: Math.floor(field.max),
+    low: Math.ceil(Math.max(lowest, field.max - 1000)),
+  };
+}
+
+/**
+ * A number the schema refuses, brought down to a value it takes: what the
+ * description cannot say, tried against the schema itself. For each problem the
+ * sample has at a number with a maximum (its own schema refuses the value, as
+ * with a step or `multipleOf`, or a rule names it with `path`), whole numbers
+ * from the maximum down to a thousand under it, and none under the minimum,
+ * until one leaves no problem at that number; if none does, the last one tried
+ * stays. A number the sample leaves out (an optional one, in "wide-bare") that a
+ * failing rule names is added this way; one inside a group the sample leaves
+ * out throws instead (the group is not there to put it in).
  */
 function fitNumbers(schema: PropsSchema, sample: unknown): void {
   const result = schema.safeParse(sample);
@@ -226,13 +248,9 @@ function fitNumbers(schema: PropsSchema, sample: unknown): void {
       (step): step is PathSegment => typeof step === "string" || typeof step === "number",
     );
     const field = describeFieldAt(schema, path);
-    if (field?.kind !== "number" || field.max === undefined) continue;
-    const lowest = field.min ?? field.max - 1000;
-    for (
-      let value = Math.floor(field.max);
-      value >= Math.max(lowest, field.max - 1000);
-      value -= 1
-    ) {
+    const range = field && numberSearch(field);
+    if (!range) continue;
+    for (let value = range.high; value >= range.low; value -= 1) {
       setAt(sample, path, value);
       const retry = schema.safeParse(sample);
       if (retry.success || !retry.error.issues.some((other) => samePath(other.path, path))) break;
@@ -243,16 +261,17 @@ function fitNumbers(schema: PropsSchema, sample: unknown): void {
 /**
  * A layout's content with every field at its limit: text as long as allowed,
  * every list as long as allowed, every optional field present (or, with
- * `optionalFields: false`, every one left out), in one variant's characters.
- * Links lead to a web address and pictures show the bakery fixture site's
- * picture, so the content passes `validateSection` in the site the fixtures
- * render in. A number its schema refuses at its maximum (a step) is brought down
- * to one it takes.
+ * `optionalFields: false`, every one left out but a number `fitNumbers` adds),
+ * in one variant's characters. Links lead to a web address and pictures show
+ * the bakery fixture site's picture, so the content passes `validateSection` in
+ * the site the fixtures render in. A number its schema or a rule refuses at its
+ * maximum is brought down to one that passes where `fitNumbers` finds one.
  *
  * The sample knows each field's kind and limits only: a text field with a
- * pattern of its own, or a rule written with `.refine()`, needs the block to
- * adjust its sample (`longest` in its fixtures; `longestSampleOf` applies it).
- * `checkBlock` says which field when one is needed.
+ * pattern of its own, or a rule written with `.refine()` that no lower number
+ * meets, needs the block to adjust its sample (`longest` in its fixtures;
+ * `longestSampleOf` applies it). `checkBlock` says which field when one is
+ * needed.
  */
 export function longestWordsSample(
   schema: PropsSchema,

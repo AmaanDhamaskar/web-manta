@@ -170,8 +170,10 @@ export interface BlockFixtures<Layouts extends readonly TypedLayout[]> {
    * Optional, by layout: the layout's longest-words samples adjusted, for a field
    * the generated sample cannot fill validly (a text field with a pattern, a rule
    * written with `.refine()`); `checkBlock` names the field. Called for each kind
-   * (`LongestWordsKind`; "wide-bare" leaves every optional field out) with a copy
-   * of the generated sample; return content that passes. A guard
+   * (`LongestWordsKind`; "wide-bare" leaves every optional field out, except a
+   * number that a failing rule names with `path`: see `fitNumbers` in
+   * testing/longest-words.ts) with a copy of the generated sample; return
+   * content that passes. A guard
    * (`testing/longest-guard.ts`) refuses an adjustment that makes the sample
    * easier to lay out:
    * - Only a value that fails its own schema or a rule that names it with `path`,
@@ -182,14 +184,15 @@ export interface BlockFixtures<Layouts extends readonly TypedLayout[]> {
    *   on/off, a number or a choice under a failing rule keeps its generated value
    *   unless the rule names it. The failing value itself may not be removed. An
    *   optional field under a failing rule may be, and `checkBlock` then finds the
-   *   sample not full, unless it was an optional part of a picture (its `assetId`
-   *   or `wanted`): that passes both.
+   *   sample not full, in the kinds with optional fields present. A picture's
+   *   optional parts (its `assetId` and `wanted`) may not be removed.
    * - Where the generated sample leaves out a field such a rule names, the field
    *   may be added, and so may the optional group it is in (with that group's
    *   other optional fields, or without them). What is added is held to the sample
    *   with every optional field present, not the generated one: every text at
    *   least as long, a list with all its items, each as long, a setting at the
-   *   same value, a link to a web address as the generator makes it.
+   *   same value unless the rule names it (then any value its schema allows), a
+   *   picture with every part, a link to a web address as the generator makes it.
    * The guard counts a text's length as `.max()` does, not how wide its letters
    * are, so build a text the hook rewrites from the generated text's own letters.
    * Give a field with a pattern the `.max()` of the longest value its pattern
@@ -213,6 +216,10 @@ export interface LongestWordsKind {
   readonly id: string;
   /** The characters its text repeats: "wide" (W and M), "japanese" or "mixed". */
   readonly characters: string;
-  /** Every optional field present (true), or every one left out (false). */
+  /**
+   * Every optional field present (true), or every one left out (false), except a
+   * number that a failing rule names with `path` (`fitNumbers`,
+   * testing/longest-words.ts).
+   */
   readonly optionalFields: boolean;
 }

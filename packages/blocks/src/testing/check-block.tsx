@@ -218,7 +218,7 @@ function expectValid(
  *   problems, in both markups;
  * - for every layout, each longest-words sample (`longestWordsKinds`: every field
  *   at its limit, in wide letters, in Japanese, and in Korean, Thai and emoji,
- *   with every optional field present, and in wide letters with every one left
+ *   with every optional field present, and in wide letters with them left
  *   out), adjusted by the block's own `longest` in its fixtures if it has one,
  *   passes `validateSection` (and is full, when its optional fields are present)
  *   and renders with no accessibility problems; a field the generated sample

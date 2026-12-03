@@ -22,7 +22,7 @@ describe("the gallery's not-found page", () => {
     render(<BlockNotFound />);
     expect(screen.getByRole("heading", { level: 1, name: "Block not found" })).toBeInTheDocument();
     expect(screen.getByText('There is no block "carousel".')).toBeInTheDocument();
-    const list = screen.getByRole("navigation", { name: "The blocks there are" });
+    const list = screen.getByRole("navigation", { name: "Blocks in the gallery" });
     expect(
       within(list)
         .getAllByRole("link")

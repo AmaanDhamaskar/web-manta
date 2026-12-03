@@ -9,16 +9,21 @@
 //   list with fewer items than generated, at any depth, and an on/off, a number
 //   or a choice under it keeps its generated value unless it is itself at such
 //   a path; the failing value itself may not be removed, an optional field under
-//   it may; an optional field may be added there (including one a rule names
-//   with `path`, and the optional group it is in) only at least as long as the
-//   generator makes it with optional fields present;
+//   it may, but no part of a picture (its `assetId` and `wanted` are optional,
+//   and `checkBlock`'s fullness check, which takes a picture as one value, does
+//   not look for them); an optional field may be added there (including one a
+//   rule names with `path`, and the optional group it is in), held to the
+//   generator's sample with optional fields present: every text at least as
+//   long, every list with at least as many items, every on/off, number or
+//   choice at the same value, except one the rule itself names, which may take
+//   any value its schema allows; every picture with every part it has there;
+//   and every link leading to a web address;
 // - everything else must come back exactly as generated.
 // A refused hook's output is not used: `longestSampleOf` falls back to the
 // generated sample, so neither the gallery nor the browser scan lays out what
 // the guard refused, and `checkBlock` reports what the hook did. An optional
-// field removed under a failing rule passes the guard. `checkBlock`'s fullness
-// check then fails the sample, except for an optional part of a picture (its
-// `assetId` or `wanted`): it does not look inside a picture.
+// field removed under a failing rule passes the guard; `checkBlock`'s fullness
+// check then fails the sample, in the kinds with optional fields present.
 
 import { describeFieldAt, type PathSegment, type PropsSchema } from "@builder/site-model";
 
@@ -105,7 +110,8 @@ function madeShorter(walk: Walk, path: Path, adjusted: string, before: string, a
 /**
  * Under a rule across fields: texts no shorter, lists no fewer items, an on/off,
  * a number or a choice unchanged unless the rule names it, an added field as
- * long as the generator would make it, only optional fields removed.
+ * long as the generator would make it, only optional fields removed, and no
+ * part of a picture.
  */
 function noShorter(
   walk: Walk,
@@ -164,10 +170,19 @@ function noShorter(
       ];
     }
     const problems: string[] = [];
+    const picture = describeFieldAt(walk.input.schema, path)?.kind === "image";
     for (const key of Object.keys(before)) {
       const inner = [...path, key];
       if (Object.hasOwn(adjusted, key)) {
         problems.push(...noShorter(walk, before[key], adjusted[key], inner, against));
+      } else if (picture) {
+        // A picture's file and note are optional, but the fullness check takes a
+        // picture as one value and would not see one go.
+        problems.push(
+          against === "reference"
+            ? `added the picture "${name(path)}" without "${name(inner)}": a picture the hook adds keeps every part the sample with every optional field present gives it`
+            : `removed "${name(inner)}" from the picture "${name(path)}": a picture under a failing rule keeps every part it was generated with`,
+        );
       } else if (describeFieldAt(walk.input.schema, inner)?.optional !== true) {
         // Compared with the reference, the group itself was added by the hook.
         problems.push(
@@ -244,6 +259,18 @@ function unchanged(walk: Walk, generated: unknown, adjusted: unknown, path: Path
     );
   }
   if (isRecord(generated) && isRecord(adjusted)) {
+    const link = path.slice(0, -1);
+    if (
+      path.at(-1) === "to" &&
+      describeFieldAt(input.schema, link)?.kind === "link" &&
+      adjusted.kind !== generated.kind
+    ) {
+      // A link's target is a union: compared key by key, a link to a page would
+      // read as three changes (its kind, its web address removed, its page added).
+      return [
+        `made the link "${name(link)}" lead somewhere other than a web address, where the generated sample already filled it validly`,
+      ];
+    }
     const keys = new Set([...Object.keys(generated), ...Object.keys(adjusted)]);
     return [...keys].flatMap((key) =>
       unchanged(walk, generated[key], adjusted[key], [...path, key]),

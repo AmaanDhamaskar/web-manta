@@ -8,6 +8,8 @@ import {
   createRegistry,
   emailAddressSchema,
   field,
+  imageSchema,
+  linkSchema,
   webAddressSchema,
 } from "@builder/site-model";
 import { describe, expect, it } from "vitest";
@@ -18,7 +20,7 @@ import { headerDefinition } from "../blocks/header/definition";
 import { headerFixtures } from "../blocks/header/fixtures";
 import { defineBlock } from "../contract/define-block";
 import { hookRule, longestSampleProblems, lowerMaxTip } from "./longest-check";
-import { longestWordsKinds, longestWordsSample } from "./longest-words";
+import { longestText, longestWordsKinds, longestWordsSample } from "./longest-words";
 import { blockSamples, longestSampleDetail } from "./samples";
 
 type Hook = (generated: never, kind: { optionalFields: boolean; readonly id: string }) => unknown;
@@ -240,7 +242,7 @@ describe("advice given as words, worked out over all four kinds", () => {
     const problems = everyKind(toyBlock(schema, start));
     noWrongCode(schema, start, problems);
     expect(adviceFor(problems, 'field "handle"')).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that: set "handle" to a valid value 12 long, as long as generated, in "japanese" and "mixed"; return \`generated\` unchanged in "wide" and "wide-bare", where the sample passes.${tellApart}${atMax}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "handle" to a valid value 12 long, as long as generated, in "japanese" and "mixed"; leave "handle" as generated in "wide" and "wide-bare", where it passes.${tellApart}${atMax}`,
     );
     const following: Hook = (generated, kind) =>
       kind.id === "japanese" || kind.id === "mixed"
@@ -267,7 +269,7 @@ describe("advice given as words, worked out over all four kinds", () => {
     const problems = everyKind(toyBlock(schema, start));
     noWrongCode(schema, start, problems);
     expect(adviceFor(problems, 'field "name"')).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that: set "name" to a valid value 12 long, as long as generated, in "mixed"; return \`generated\` unchanged in "wide", "japanese" and "wide-bare", where the sample passes.${tellApart}${atMax}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "name" to a valid value 12 long, as long as generated, in "mixed"; leave "name" as generated in "wide", "japanese" and "wide-bare", where it passes.${tellApart}${atMax}`,
     );
     const following: Hook = (generated, kind) =>
       kind.id === "mixed" ? { ...(generated as Content), name: "a".repeat(12) } : generated;
@@ -284,7 +286,7 @@ describe("advice given as words, worked out over all four kinds", () => {
     const problems = everyKind(toyBlock(schema, start));
     noWrongCode(schema, start, problems);
     expect(adviceFor(problems, 'field "box.code"')).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that: set "box.code" to a valid value 6 long, as long as generated, in "wide", "japanese" and "mixed"; return \`generated\` unchanged in "wide-bare", where the sample passes ("wide-bare" leaves "box" out).${tellApart}${atMax}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "box.code" to a valid value 6 long, as long as generated, in "wide", "japanese" and "mixed"; leave "box.code" as generated in "wide-bare", where it passes ("wide-bare" leaves "box" out).${tellApart}${atMax}`,
     );
     const following: Hook = (generated, kind) => {
       const value = generated as { box: Content };
@@ -306,7 +308,7 @@ describe("advice given as words, worked out over all four kinds", () => {
     const problems = everyKind(toyBlock(schema, start));
     noWrongCode(schema, start, problems);
     expect(adviceFor(problems, 'field "email"')).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that: add "email" as a valid value 40 long, as long as the sample with every optional field present has it, in "wide-bare", which leaves it out; return \`generated\` unchanged in "wide", "japanese" and "mixed", where the sample passes.${tellApart}${atMax}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that: add "email" as a valid value 40 long, as long as the sample with every optional field present has it, in "wide-bare", which leaves it out; leave "email" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}${atMax}`,
     );
     const following: Hook = (generated, kind) =>
       kind.id === "wide-bare" ? { ...(generated as Content), email: "1".repeat(40) } : generated;
@@ -357,7 +359,7 @@ describe("advice given as words, worked out over all four kinds", () => {
     const problems = everyKind(toyBlock(schema, start));
     noWrongCode(schema, start, problems);
     expect(adviceFor(problems, 'field "a.b.note"')).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that: in "wide-bare", which leaves "a" out, add "a" with "a.b.note" set to a valid value 10 long and every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs; return \`generated\` unchanged in "wide", "japanese" and "mixed", where the sample passes.${tellApart}${atMax}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that: in "wide-bare", which leaves "a" out, add "a" with "a.b.note" set to a valid value 10 long and every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs; leave "a.b.note" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}${atMax}`,
     );
     // A first try with only the named field: the refusal names each required field left out.
     const adding =
@@ -451,7 +453,7 @@ describe("advice given as words, worked out over all four kinds", () => {
     const problems = everyKind(toyBlock(schema, start));
     noWrongCode(schema, start, problems);
     expect(adviceFor(problems, 'field "box.hours.1.closes"')).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that: set "box.hours.1.closes" to a valid value 5 long, as long as generated, in "wide", "japanese" and "mixed"; return \`generated\` unchanged in "wide-bare", where the sample passes ("wide-bare" leaves "box" out).${tellApart}${atMax}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "box.hours.1.closes" to a valid value 5 long, as long as generated, in "wide", "japanese" and "mixed"; leave "box.hours.1.closes" as generated in "wide-bare", where it passes ("wide-bare" leaves "box" out).${tellApart}${atMax}`,
     );
     const following: Hook = (generated, kind) => {
       const value = generated as { box: { hours: Content[] } };
@@ -480,7 +482,7 @@ describe("advice given as words, worked out over all four kinds", () => {
       /: the content does not pass its schema: From must come before To\. /u,
     );
     expect(adviceFor(problems, "the content")).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that changes the fields under the rule until it passes in "wide", "mixed" and "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; return \`generated\` unchanged in "japanese", where the sample passes.${tellApart}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that changes the fields under the rule until it passes in "wide", "mixed" and "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; leave the content as generated in "japanese", where it passes.${tellApart}`,
     );
   });
 
@@ -494,26 +496,260 @@ describe("advice given as words, worked out over all four kinds", () => {
     );
   });
 
-  it("a number a path rule names: one value, which the hook may change, and no other", () => {
-    const count = (label: string) => field(z.int().min(1).max(8), { label, help: `The ${label}.` });
+  /** What the advice says of a number with a maximum that fails, after "needs the block's help: " or a hook's "adjustment: …". */
+  /** How the number words name the hook: one to add, or the layout's own. */
+  const toAdd = "A `longest.only` hook, added in its fixtures.ts,";
+  const ownHook = "`longest.only`, in the block's fixtures.ts,";
+  const numberAdvice = (
+    name: string,
+    kinds: string,
+    high: number,
+    low: number,
+    hookIn = toAdd,
+  ): string =>
+    `"${name}", a number, fails, as generated, in ${kinds}. If "${name}" fails at first, the generator tries its whole values from ${high} down to ${low} in turn, the other fields as they are then, and keeps the first with which it no longer fails there, or ${low} if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${hookIn} may set "${name}" there to any value that passes. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits.`;
+  const allFour = '"wide", "japanese", "mixed" and "wide-bare"';
+  const count = (label: string) => field(z.int().min(1).max(8), { label, help: `The ${label}.` });
+  // (a) No value of "most" passes, and nothing else fails.
+  const pair = z
+    .strictObject({ fewest: count("fewest"), most: count("most") })
+    .refine((value) => value.fewest < value.most, {
+      message: "Fewest must be below most.",
+      path: ["most"],
+    });
+  const pairStart = { fewest: 1, most: 2 };
+
+  it("a number a path rule names, which fails at every value the search tries: the search, and what is left (M2-T18 round 3)", () => {
+    expect(problemsIn(toyBlock(pair, pairStart), "wide")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide": field "most" does not pass its schema: Fewest must be below most. ${needsHelp}${numberAdvice("most", allFour, 8, 1)}`,
+    ]);
+  });
+
+  it("the same, with a hook on the layout that sets the number to its values in turn (M2-T18 round 3)", () => {
+    for (const most of [1, 2, 7, 8]) {
+      const setting: Hook = (generated) => ({ ...(generated as Content), most });
+      expect(problemsIn(toyBlock(pair, pairStart, setting), "wide"), String(most)).toEqual([
+        `Block "toy", layout "only", longest-words sample "wide": field "most" does not pass its schema after the block's own adjustment: Fewest must be below most. ${numberAdvice("most", allFour, 8, 1, ownHook)}`,
+      ]);
+    }
+  });
+
+  it("a number that only a value below the search passes: the hook sets it, and the sample passes (M2-T18 round 3)", () => {
+    // Its minimum is more than a thousand below its maximum: the search stops at -992.
+    const schema = z.strictObject({
+      count: field(
+        z
+          .int()
+          .min(-5000)
+          .max(8)
+          .refine((value) => value === -2000, { message: "Only -2000." }),
+        { label: "Count", help: "How many." },
+      ),
+    });
+    const start = { count: -2000 };
+    expect(adviceFor(everyKind(toyBlock(schema, start)), 'field "count"')).toBe(
+      numberAdvice("count", allFour, 8, -992),
+    );
+    const following: Hook = (generated) => ({ ...(generated as Content), count: -2000 });
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("a number that fails because another field fails: the hook fixes that one, and the sample passes (M2-T18 round 3)", () => {
     const schema = z
-      .strictObject({ fewest: count("fewest"), most: count("most") })
-      .refine((value) => value.fewest < value.most, {
-        message: "Fewest must be below most.",
-        path: ["most"],
+      .strictObject({
+        opens: digits(/^\d\d:\d\d$/u, 5, "Opens"),
+        hours: field(z.int().min(1).max(12), { label: "Hours", help: "The hours." }),
+      })
+      .refine((value) => Number.parseInt(value.opens, 10) + value.hours <= 24, {
+        message: "Close by midnight.",
+        path: ["hours"],
       });
-    expect(adviceFor(everyKind(toyBlock(schema, { fewest: 1, most: 2 })), 'field "most"')).toBe(
-      'in its fixtures.ts, add a `longest.only` hook for "most", one value: the rule names it with `path`, so the hook may change that value, and no other, in "wide", "japanese", "mixed" and "wide-bare".',
+    const start = { opens: "09:00", hours: 8 };
+    expect(adviceFor(everyKind(toyBlock(schema, start)), 'field "hours"')).toBe(
+      numberAdvice("hours", allFour, 12, 1),
+    );
+    const following: Hook = (generated) => ({ ...(generated as Content), opens: "09:00" });
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  // A number that passes at first and fails once "a" is fitted below 3, so the
+  // search never tries it; "wide-bare" leaves it out.
+  const below3 = (shape: z.ZodRawShape) =>
+    z
+      .strictObject({ a: count("a"), ...shape })
+      .refine((value: { a: number }) => value.a < 3, { message: "A below 3.", path: ["a"] });
+  const optionalCount = (label: string) =>
+    field(z.int().min(1).max(8), { label, help: `The ${label}.`, start: 1 }).exactOptional();
+
+  it("a number that fails in three kinds and is left out in the fourth (M2-T18 round 3)", () => {
+    const schema = below3({ c: optionalCount("c") }).refine(
+      (value: { a: number; c?: number }) =>
+        value.c === undefined ? value.a !== 2 : value.c > 100 || value.a > 5,
+      { message: "C over 100, or a over 5.", path: ["c"] },
+    );
+    expect(adviceFor(everyKind(toyBlock(schema, { a: 1 })), 'field "c"')).toBe(
+      `"c", a number, fails, as generated, in "wide", "japanese" and "mixed", and is left out, as generated, in "wide-bare", where a rule fails without it. If "c" fails at first, the generator tries its whole values from 8 down to 1 in turn, putting it in where the sample leaves it out, the other fields as they are then, and keeps the first with which it no longer fails there, or 1 if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${toAdd} may set "c" there to any value that passes, adding it where it is left out. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits.${tellApart}`,
     );
   });
 
-  it("does not blame the hook for a field it left out as generated: the sample is invalid, and says so", () => {
+  it("a number left out in one kind only: the hook adds it, and the sample passes (M2-T18 round 3)", () => {
+    const schema = below3({ c: optionalCount("c") }).refine(
+      (value: { a: number; c?: number }) => (value.c === undefined ? value.a !== 2 : true),
+      { message: "C, or a not 2.", path: ["c"] },
+    );
+    expect(adviceFor(everyKind(toyBlock(schema, { a: 1 })), 'field "c"')).toBe(
+      `"c", a number, is left out, as generated, in "wide-bare", where a rule fails without it. If "c" fails at first, the generator tries its whole values from 8 down to 1 in turn, putting it in where the sample leaves it out, the other fields as they are then, and keeps the first with which it no longer fails there, or 1 if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${toAdd} may set "c" there to any value that passes, adding it where it is left out. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits. Leave "c" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    );
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare" ? { ...(generated as Content), c: 1 } : generated;
+    expect(everyKind(toyBlock(schema, { a: 1 }, following))).toEqual([]);
+  });
+
+  it("a number in a group one kind leaves out: the group is named (M2-T18 round 3)", () => {
+    const schema = below3({
+      g: optionalGroup(z.strictObject({ c: count("c") }), "G", { c: 1 }),
+    }).refine(
+      (value: { a: number; g?: { c: number } }) =>
+        value.g === undefined ? value.a !== 2 : value.g.c > 100 || value.a > 5,
+      { message: "C over 100, or a over 5.", path: ["g", "c"] },
+    );
+    expect(adviceFor(everyKind(toyBlock(schema, { a: 1 })), 'field "g.c"')).toBe(
+      `"g.c", a number, fails, as generated, in "wide", "japanese" and "mixed", and is left out, as generated, in "wide-bare", which leaves "g" out, where a rule fails without it. If "g.c" fails at first in a sample that has "g", the generator tries its whole values from 8 down to 1 in turn, the other fields as they are then, and keeps the first with which it no longer fails there, or 1 if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${toAdd} may set "g.c" there to any value that passes, adding it where it is left out, and "g" with it where it is left out. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits. A group the hook adds has every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs.${tellApart}`,
+    );
+  });
+
+  it("a number whose own schema refuses every whole value, beside a text whose rule reads it: the hook sets the number alone (M2-T18 round 4)", () => {
+    const schema = z
+      .strictObject({
+        t: field(z.string().min(1).max(5), { label: "T", help: "The t." }),
+        n: field(
+          z
+            .number()
+            .min(1)
+            .max(8)
+            .refine((value) => !Number.isInteger(value), { message: "Half steps only." }),
+          { label: "N", help: "The n." },
+        ),
+      })
+      .refine((value) => value.t.length <= value.n, {
+        message: "T no longer than n.",
+        path: ["t"],
+      });
+    const start = { t: "a", n: 1.5 };
+    expect(adviceFor(everyKind(toyBlock(schema, start)), 'field "n"')).toBe(
+      numberAdvice("n", allFour, 8, 1),
+    );
+    const following: Hook = (generated) => ({ ...(generated as Content), n: 7.5 });
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("two numbers that pass only together: the hook sets both (M2-T18 round 4)", () => {
+    const both = (value: { a: number; b: number }) => value.a === 2 && value.b === 2;
+    const schema = z
+      .strictObject({ a: count("a"), b: count("b") })
+      .refine(both, { message: "Both two (a).", path: ["a"] })
+      .refine(both, { message: "Both two (b).", path: ["b"] });
+    const start = { a: 2, b: 2 };
+    const problems = everyKind(toyBlock(schema, start));
+    expect(adviceFor(problems, 'field "a"')).toBe(numberAdvice("a", allFour, 8, 1));
+    expect(adviceFor(problems, 'field "b"')).toBe(numberAdvice("b", allFour, 8, 1));
+    const following: Hook = (generated) => ({ ...(generated as Content), a: 2, b: 2 });
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  /** A rule on "n" that passes for a Latin title, or for a value `passes` takes. */
+  const latinOr = (n: z.ZodType, passes: (value: number) => boolean) =>
+    z
+      .strictObject({
+        title: requiredText(5, "title"),
+        n: field(n, { label: "N", help: "The n." }),
+      })
+      .refine((value) => /^[A-Za-z]+$/u.test(value.title) || passes(value.n as number), {
+        message: "Latin titles, or another n.",
+        path: ["n"],
+      });
+
+  it("a number whose minimum is its maximum: the search is that one value (M2-T18 round 4)", () => {
+    const schema = latinOr(z.int().min(5).max(5), (value) => value !== 5);
+    const problems = everyKind(toyBlock(schema, { title: "Hi", n: 5 }));
+    expect(adviceFor(problems, 'field "n"')).toBe(
+      `${numberAdvice("n", '"japanese" and "mixed"', 5, 5)} Leave "n" as generated in "wide" and "wide-bare", where it passes.${tellApart}`,
+    );
+  });
+
+  it("a number whose range holds no whole value: the one-value words, and no range (M2-T18 round 4)", () => {
+    const schema = latinOr(z.number().min(0.2).max(0.8), (value) => value < 0.5);
+    const start = { title: "Hi", n: 0.3 };
+    expect(adviceFor(everyKind(toyBlock(schema, start)), 'field "n"')).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "n", one value, to a valid value in "japanese" and "mixed" (it fails its own schema or a rule that names it with \`path\`, so the hook may change it); leave "n" as generated in "wide" and "wide-bare", where it passes.${tellApart}`,
+    );
+    const following: Hook = (generated, kind) =>
+      kind.id === "japanese" || kind.id === "mixed"
+        ? { ...(generated as Content), n: 0.3 }
+        : generated;
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("a number in a group one kind leaves out, and in it alone: the group-only words (M2-T18 round 4)", () => {
+    const schema = below3({
+      g: optionalGroup(z.strictObject({ c: count("c") }), "G", { c: 1 }),
+    }).refine(
+      (value: { a: number; g?: { c: number } }) => (value.g === undefined ? value.a !== 2 : true),
+      { message: "G, or a not 2.", path: ["g", "c"] },
+    );
+    expect(adviceFor(everyKind(toyBlock(schema, { a: 1 })), 'field "g.c"')).toBe(
+      `"g.c", a number, is left out, as generated, in "wide-bare", which leaves "g" out, where a rule fails without it. If "g.c" fails at first in a sample that has "g", the generator tries its whole values from 8 down to 1 in turn, the other fields as they are then, and keeps the first with which it no longer fails there, or 1 if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${toAdd} may set "g.c" there to any value that passes, adding it where it is left out, and "g" with it where it is left out. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits. Leave "g.c" as generated in "wide", "japanese" and "mixed", where it passes. A group the hook adds has every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs.${tellApart}`,
+    );
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare" ? { ...(generated as Content), g: { c: 1 } } : generated;
+    expect(everyKind(toyBlock(schema, { a: 1 }, following))).toEqual([]);
+  });
+
+  it("a number in a group, inside a group that is there, which one kind leaves out: the inner group is named by its full path (M2-T18 round 4)", () => {
+    const schema = below3({
+      o: field(
+        z.strictObject({
+          title: requiredText(4, "title"),
+          g: optionalGroup(z.strictObject({ c: count("c") }), "G", { c: 1 }),
+        }),
+        { label: "O", help: "The o." },
+      ),
+    }).refine(
+      (value: { a: number; o?: { g?: { c: number } } }) =>
+        value.o?.g === undefined ? value.a !== 2 : true,
+      { message: "G, or a not 2.", path: ["o", "g", "c"] },
+    );
+    expect(
+      adviceFor(everyKind(toyBlock(schema, { a: 1, o: { title: "t" } })), 'field "o.g.c"'),
+    ).toBe(
+      `"o.g.c", a number, is left out, as generated, in "wide-bare", which leaves "o.g" out, where a rule fails without it. If "o.g.c" fails at first in a sample that has "o.g", the generator tries its whole values from 8 down to 1 in turn, the other fields as they are then, and keeps the first with which it no longer fails there, or 1 if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${toAdd} may set "o.g.c" there to any value that passes, adding it where it is left out, and "o.g" with it where it is left out. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits. Leave "o.g.c" as generated in "wide", "japanese" and "mixed", where it passes. A group the hook adds has every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs.${tellApart}`,
+    );
+  });
+
+  it("a number that fails in some kinds only: those kinds are named, and the others left as generated (M2-T18 round 3)", () => {
+    const schema = z
+      .strictObject({ title: requiredText(5, "title"), n: count("n") })
+      .refine((value) => /^[A-Za-z]+$/u.test(value.title) || value.n > 100, {
+        message: "Latin titles, or over 100.",
+        path: ["n"],
+      });
+    const problems = everyKind(toyBlock(schema, { title: "Hi", n: 1 }));
+    expect(problems.map((problem) => problem.slice(0, problem.indexOf(":")))).toEqual([
+      'Block "toy", layout "only", longest-words sample "japanese"',
+      'Block "toy", layout "only", longest-words sample "mixed"',
+    ]);
+    expect(adviceFor(problems, 'field "n"')).toBe(
+      `${numberAdvice("n", '"japanese" and "mixed"', 8, 1)} Leave "n" as generated in "wide" and "wide-bare", where it passes.${tellApart}`,
+    );
+  });
+  it("does not blame the hook for a field it left out as generated: the sample is invalid, and says what the hook must add", () => {
     const schema = z
       .strictObject({ email: optionalText(40, "email") })
       .refine((value) => value.email !== undefined, { message: "Add an email.", path: ["email"] });
     const toy = toyBlock(schema, { email: "a" }, (generated) => generated);
+    expect(longestSampleDetail(toy.block, "only", kindOf("wide-bare")).refused).toEqual([]);
     expect(problemsIn(toy, "wide-bare")).toEqual([
-      'Block "toy", layout "only", longest-words sample "wide-bare": field "email" does not pass its schema after the block\'s own adjustment: Add an email. Fix `longest.only` in the block\'s fixtures.ts: it is called for each of the four kinds.',
+      `Block "toy", layout "only", longest-words sample "wide-bare": field "email" does not pass its schema after the block's own adjustment: Add an email. Fix \`longest.only\` in the block's fixtures.ts so that it does this: add "email" as a valid value 40 long, as long as the sample with every optional field present has it, in "wide-bare", which leaves it out; leave "email" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}${atMax}`,
     ]);
   });
 });
@@ -543,22 +779,20 @@ describe("a choice a path rule names (M2-T13 review, round 3)", () => {
   it("B1: the words say the hook may change it, and its other option, with a shorter name, is taken", () => {
     const problems = everyKind(toyBlock(booking, bookingStart));
     expect(adviceFor(problems, 'field "kind"')).toBe(
-      'in its fixtures.ts, add a `longest.only` hook for "kind", one value: the rule names it with `path`, so the hook may change that value, and no other, in "wide", "japanese", "mixed" and "wide-bare".',
+      'in its fixtures.ts, add a `longest.only` hook that: set "kind", one value, to a valid value in "wide", "japanese", "mixed" and "wide-bare" (it fails its own schema or a rule that names it with `path`, so the hook may change it).',
     );
     const following: Hook = (generated) => ({ ...(generated as Content), kind: "link" });
     expect(everyKind(toyBlock(booking, bookingStart, following))).toEqual([]);
   });
 
-  it("B1: a value that is not one of its options is refused by its schema", () => {
+  it("B1: a value that is not one of its options is refused by its schema, and the message names the options", () => {
     const toy = toyBlock(booking, bookingStart, (generated) => ({
       ...(generated as Content),
       kind: "popup",
     }));
     expect(longestSampleDetail(toy.block, "only", kindOf("wide")).refused).toEqual([]);
     expect(problemsIn(toy, "wide")).toEqual([
-      expect.stringMatching(
-        /^Block "toy", layout "only", longest-words sample "wide": field "kind" does not pass its schema after the block's own adjustment: .+ Fix `longest\.only` in the block's fixtures\.ts: it is called for each of the four kinds\.$/u,
-      ),
+      'Block "toy", layout "only", longest-words sample "wide": field "kind" does not pass its schema after the block\'s own adjustment: “How” isn\'t filled in correctly. Change it and try again. "popup" is not one of the options of "kind": "link" and "embed". Fix `longest.only` in the block\'s fixtures.ts so that it does this: set "kind", one value, to a valid value in "wide", "japanese", "mixed" and "wide-bare" (it fails its own schema or a rule that names it with `path`, so the hook may change it).',
     ]);
   });
 
@@ -595,12 +829,10 @@ describe("a choice a path rule names (M2-T13 review, round 3)", () => {
     }
   });
 
-  it("H5: a value that is not one of its options is refused by its schema", () => {
+  it("H5: a value that is not one of its options is refused by its schema, and the message names the options", () => {
     const problems = problemsIn(toyBlock(sized, sizedStart, addingSize("tiny")), "wide-bare");
     expect(problems).toEqual([
-      expect.stringMatching(
-        /^Block "toy", layout "only", longest-words sample "wide-bare": field "size" does not pass its schema after the block's own adjustment: /u,
-      ),
+      `Block "toy", layout "only", longest-words sample "wide-bare": field "size" does not pass its schema after the block's own adjustment: “Size” isn't filled in correctly. Change it and try again. "tiny" is not one of the options of "size": "s", "medium" and "large". Fix \`longest.only\` in the block's fixtures.ts so that it does this: add "size", one value, with any valid value, in "wide-bare", which leaves it out; leave "size" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
     ]);
   });
 });
@@ -662,7 +894,7 @@ describe("advice the earlier rounds got wrong, held by a test each (M2-T13 revie
     );
   });
 
-  it("J5: a group a path rule names, which one kind leaves out: add it with every other required field", () => {
+  it("J5: a group a path rule names, which one kind leaves out: add it as the sample with every optional field present has it", () => {
     const schema = z
       .strictObject({
         title: requiredText(5, "title"),
@@ -679,8 +911,8 @@ describe("advice the earlier rounds got wrong, held by a test each (M2-T13 revie
       });
     const start = { title: "t", address: { street: "s", town: "t" } };
     const advice = adviceFor(everyKind(toyBlock(schema, start)), 'field "address"');
-    expect(advice).toContain(
-      "out, add it with every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has",
+    expect(advice).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that changes the fields under "address" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; in "wide-bare", which leaves "address" out, add it as the sample with every optional field present has it (a text as long, an on/off, a number or a choice the same value, a list with as many items, a group with every required field, a picture with every part it has there, a link to a web address), at every depth; the guard's refusal names any field that is missing or differs; leave "address" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
     );
     const following: Hook = (generated, kind) =>
       kind.id === "wide-bare"
@@ -697,7 +929,7 @@ describe("advice the earlier rounds got wrong, held by a test each (M2-T13 revie
     const start = { name: "a", postcode: "LS1 1AA" };
     const problems = everyKind(toyBlock(schema, start));
     expect(adviceFor(problems, 'field "name"')).toBe(
-      `in its fixtures.ts, add a \`longest.only\` hook that: set "name" to a valid value 12 long, as long as generated, in "mixed"; return \`generated\` unchanged in "wide", "japanese" and "wide-bare", where the sample passes.${tellApart}${atMax}`,
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "name" to a valid value 12 long, as long as generated, in "mixed"; leave "name" as generated in "wide", "japanese" and "wide-bare", where it passes.${tellApart}${atMax}`,
     );
     expect(adviceFor(problems, 'field "postcode"')).toBe(
       `in its fixtures.ts, add \`longest: { only: (generated) => ({ ...generated, postcode: <a valid value 8 long> }) }\`, the same in all four kinds. The value must be 8 long, as long as generated.${atMax}`,
@@ -829,8 +1061,8 @@ describe("a longest hook that throws (M2-T13)", () => {
   it("names the block, the layout and the kind, says what it threw, and uses the generated sample", () => {
     const [problem, ...more] = problemsIn(toy, "wide-bare");
     expect(more).toEqual([]);
-    expect(problem).toMatch(
-      /^Block "toy", layout "only", longest-words sample "wide-bare": the block's `longest\.only` threw instead of returning a sample \(TypeError: .+\)\. It threw for "wide-bare" alone, which leaves every optional field out: check that an optional field is there before reading inside it\. The generated sample is used instead\.$/u,
+    expect(problem).toBe(
+      'Block "toy", layout "only", longest-words sample "wide-bare": the block\'s `longest.only` threw instead of returning a sample (TypeError: Cannot read properties of undefined (reading \'code\')). It threw for "wide-bare" alone, the kind that leaves optional fields out: check that an optional field is there before reading inside it. The generated sample is used instead.',
     );
     const detail = longestSampleDetail(toy.block, "only", kindOf("wide-bare"));
     expect(detail.sample).toEqual(longestWordsSample(schema, "wide", { optionalFields: false }));
@@ -870,5 +1102,416 @@ describe("a longest hook that throws (M2-T13)", () => {
       extra: { code: "111111" },
     });
     expect(listed[1]).toEqual(blockSamples(header));
+  });
+});
+
+describe("the advice's words, case by case (M2-T18)", () => {
+  const sizeChoice = () =>
+    choice(
+      [
+        ["small", "Small"],
+        ["large", "Large"],
+      ],
+      { label: "Size", help: "How big." },
+    );
+  const advisedFor = (schema: z.ZodType, start: unknown, fieldName: string): string =>
+    adviceFor(everyKind(toyBlock(schema, start)), fieldName);
+
+  it("one value failing in two kinds: set it there, leave it as generated in the others", () => {
+    const schema = z
+      .strictObject({ title: requiredText(5, "title"), size: sizeChoice() })
+      .refine((value) => value.size !== "large" || !value.title.includes("W"), {
+        message: "No W beside a large size.",
+        path: ["size"],
+      });
+    expect(advisedFor(schema, { title: "t", size: "small" }, 'field "size"')).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "size", one value, to a valid value in "wide" and "wide-bare" (it fails its own schema or a rule that names it with \`path\`, so the hook may change it); leave "size" as generated in "japanese" and "mixed", where it passes.${tellApart}`,
+    );
+  });
+
+  it("an optional choice a rule names, which one kind leaves out: add it there with any valid value", () => {
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        size: field(sizeChoice(), {
+          label: "Size",
+          help: "How big.",
+          start: "small",
+        }).exactOptional(),
+        note: optionalText(6, "note"),
+      })
+      .refine((value) => value.size !== undefined || value.note !== undefined, {
+        message: "Give a size or a note.",
+        path: ["size"],
+      });
+    expect(advisedFor(schema, { title: "t", size: "small" }, 'field "size"')).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that: add "size", one value, with any valid value, in "wide-bare", which leaves it out; leave "size" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    );
+  });
+
+  it("an optional on/off a rule names, which one kind leaves out: add it there with any valid value", () => {
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        shown: field(z.boolean(), { label: "Shown", help: "Shown.", start: false }).exactOptional(),
+        note: optionalText(6, "note"),
+      })
+      .refine((value) => value.shown !== undefined || value.note !== undefined, {
+        message: "Say whether it shows.",
+        path: ["shown"],
+      });
+    const advice = advisedFor(schema, { title: "t", shown: true }, 'field "shown"');
+    expect(advice).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that: add "shown", one value, with any valid value, in "wide-bare", which leaves it out; leave "shown" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    );
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare" ? { ...(generated as Content), shown: false } : generated;
+    expect(everyKind(toyBlock(schema, { title: "t", shown: true }, following))).toEqual([]);
+  });
+
+  it("one value in a group one kind leaves out: add the group there", () => {
+    const schema = z
+      .strictObject({
+        box: optionalGroup(
+          z.strictObject({ size: sizeChoice(), label: requiredText(4, "label") }),
+          "Box",
+          {
+            size: "small",
+            label: "l",
+          },
+        ),
+      })
+      .refine((value) => value.box?.size === "small", {
+        message: "The box must be small.",
+        path: ["box", "size"],
+      });
+    const start = { box: { size: "small", label: "l" } };
+    expect(advisedFor(schema, start, 'field "box.size"')).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that: set "box.size", one value, to a valid value in "wide", "japanese" and "mixed" (it fails its own schema or a rule that names it with \`path\`, so the hook may change it); in "wide-bare", which leaves "box" out, add "box" with "box.size" set to a valid value and every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs.${tellApart}`,
+    );
+    const following: Hook = (generated, kind) => {
+      const value = generated as { box?: Content };
+      return kind.id === "wide-bare"
+        ? { box: { size: "small", label: "WMWW" } }
+        : { ...value, box: { ...value.box, size: "small" } };
+    };
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("a choice whose own schema refuses its last option: the words do not say a rule names it", () => {
+    const schema = z.strictObject({
+      size: field(
+        sizeChoice().refine((value) => value !== "large", { message: "Large is sold out." }),
+        { label: "Size", help: "How big." },
+      ),
+    });
+    const problems = everyKind(toyBlock(schema, { size: "small" }));
+    expect(problems[0]).toBe(
+      'Block "toy", layout "only", longest-words sample "wide": field "size" does not pass its schema: Large is sold out. The sample is made from each field\'s kind and limits only, so a pattern or a rule needs the block\'s help: in its fixtures.ts, add a `longest.only` hook that: set "size", one value, to a valid value in "wide", "japanese", "mixed" and "wide-bare" (it fails its own schema or a rule that names it with `path`, so the hook may change it).',
+    );
+    const following: Hook = (generated) => ({ ...(generated as Content), size: "small" });
+    expect(everyKind(toyBlock(schema, { size: "small" }, following))).toEqual([]);
+  });
+
+  it("an on/off whose own schema refuses on: the same words", () => {
+    const schema = z.strictObject({
+      off: field(
+        z.boolean().refine((value) => !value, { message: "Must be off." }),
+        {
+          label: "Off",
+          help: "Off.",
+        },
+      ),
+    });
+    expect(advisedFor(schema, { off: false }, 'field "off"')).toBe(
+      'in its fixtures.ts, add a `longest.only` hook that: set "off", one value, to a valid value in "wide", "japanese", "mixed" and "wide-bare" (it fails its own schema or a rule that names it with `path`, so the hook may change it).',
+    );
+  });
+
+  it("a group a rule names inside a group one kind leaves out: add the outer group, with the named one in it", () => {
+    const schema = z
+      .strictObject({
+        outer: optionalGroup(
+          z.strictObject({
+            address: optionalGroup(
+              z.strictObject({ street: requiredText(20, "street") }),
+              "Address",
+              {
+                street: "s",
+              },
+            ),
+          }),
+          "Outer",
+          { address: { street: "s" } },
+        ),
+      })
+      .refine((value) => value.outer?.address !== undefined, {
+        message: "Give an address.",
+        path: ["outer", "address"],
+      });
+    const start = { outer: { address: { street: "s" } } };
+    expect(advisedFor(schema, start, 'field "outer.address"')).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that changes the fields under "outer.address" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; in "wide-bare", which leaves "outer" out, add "outer" with "outer.address" and every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs; leave "outer.address" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    );
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare"
+        ? { outer: { address: { street: longestText(20, "wide") } } }
+        : generated;
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
+  });
+
+  it("an optional list a rule names, which one kind leaves out: add it as the sample with every optional field present has it", () => {
+    const schema = z
+      .strictObject({
+        tags: field(
+          z
+            .array(field(z.string().min(1).max(4), { label: "Tag", help: "A tag.", start: "Tag" }))
+            .max(2),
+          { label: "Tags", help: "Some tags.", start: [] },
+        ).exactOptional(),
+      })
+      .refine((value) => value.tags !== undefined, { message: "Add tags.", path: ["tags"] });
+    const advice = advisedFor(schema, { tags: [] }, 'field "tags"');
+    expect(advice).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that changes the fields under "tags" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; in "wide-bare", which leaves "tags" out, add it as the sample with every optional field present has it (a text as long, an on/off, a number or a choice the same value, a list with as many items, a group with every required field, a picture with every part it has there, a link to a web address), at every depth; the guard's refusal names any field that is missing or differs; leave "tags" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    );
+    const reference = longestWordsSample(schema, "wide") as Content;
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare" ? { tags: reference.tags } : generated;
+    expect(everyKind(toyBlock(schema, { tags: [] }, following))).toEqual([]);
+  });
+
+  it("an optional link a rule names, which one kind leaves out: the same words", () => {
+    const schema = z
+      .strictObject({
+        title: requiredText(10, "title"),
+        action: field(linkSchema, {
+          label: "Button",
+          help: "A button.",
+          start: { label: "Visit", to: { kind: "url", href: "https://example.com" } },
+        }).exactOptional(),
+      })
+      .refine((value) => value.action !== undefined, {
+        message: "Add a button.",
+        path: ["action"],
+      });
+    const start = {
+      title: "T",
+      action: { label: "Visit", to: { kind: "url", href: "https://example.com" } },
+    };
+    expect(advisedFor(schema, start, 'field "action"')).toBe(
+      `in its fixtures.ts, add a \`longest.only\` hook that changes the fields under "action" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; in "wide-bare", which leaves "action" out, add it as the sample with every optional field present has it (a text as long, an on/off, a number or a choice the same value, a list with as many items, a group with every required field, a picture with every part it has there, a link to a web address), at every depth; the guard's refusal names any field that is missing or differs; leave "action" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    );
+  });
+
+  it("names a choice's options only for a value that is none of them", () => {
+    // A choice in each item of a list, and a code that fails its pattern in every kind.
+    const schema = z.strictObject({
+      rows: field(
+        z
+          .array(
+            field(z.strictObject({ size: sizeChoice() }), {
+              label: "Row",
+              help: "A row.",
+              start: { size: "small" },
+            }),
+          )
+          .max(1),
+        { label: "Rows", help: "Rows." },
+      ),
+      code: digits(/^[0-9]+$/u, 3, "Code"),
+    });
+    const toy = toyBlock(schema, { rows: [], code: "1" }, (generated) => {
+      const value = generated as { rows: Content[] };
+      return { ...value, code: "123", rows: value.rows.map((row) => ({ ...row, size: "huge" })) };
+    });
+    expect(problemsIn(toy, "wide")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide": the block's \`longest.only\` changed "rows.0.size", which the generated sample already filled validly. ${hookRule}`,
+      'Block "toy", layout "only", longest-words sample "wide": field "rows.0.size" does not pass its schema after the block\'s own adjustment: “Size” isn\'t filled in correctly. Change it and try again. "huge" is not one of the options of "rows.0.size": "small" and "large". Fix `longest.only` in the block\'s fixtures.ts: it is called for each of the four kinds.',
+    ]);
+    // Without a hook the generated value is an option the rule refuses: no options named.
+    const booking = z
+      .strictObject({ size: sizeChoice() })
+      .refine((value) => value.size !== "large", { message: "Not large.", path: ["size"] });
+    expect(problemsIn(toyBlock(booking, { size: "small" }), "wide")).toEqual([
+      'Block "toy", layout "only", longest-words sample "wide": field "size" does not pass its schema: Not large. The sample is made from each field\'s kind and limits only, so a pattern or a rule needs the block\'s help: in its fixtures.ts, add a `longest.only` hook that: set "size", one value, to a valid value in "wide", "japanese", "mixed" and "wide-bare" (it fails its own schema or a rule that names it with `path`, so the hook may change it).',
+    ]);
+  });
+});
+
+describe("the advice where the layout already has a hook (M2-T18)", () => {
+  const n2 = z.strictObject({
+    name: digits(/^[\p{L}\p{M} '.-]+$/u, 12, "Name"),
+    postcode: digits(/^[A-Z]{1,2}[0-9]{1,2} ?[0-9][A-Z]{2}$/u, 8, "Postcode"),
+  });
+  const n2Start = { name: "a", postcode: "LS1 1AA" };
+
+  it("keeps the other failing field's kinds and length, in words the hook can follow", () => {
+    const toy = toyBlock(n2, n2Start, (generated) => ({
+      ...(generated as Content),
+      postcode: "LS12 3AB",
+    }));
+    expect(everyKind(toy)).toEqual([
+      `Block "toy", layout "only", longest-words sample "mixed": field "name" does not pass its schema after the block's own adjustment: “Name” isn't filled in correctly. Change it and try again. Fix \`longest.only\` in the block's fixtures.ts so that it does this: set "name" to a valid value 12 long, as long as generated, in "mixed"; leave "name" as generated in "wide", "japanese" and "wide-bare", where it passes.${tellApart}${atMax}`,
+    ]);
+  });
+
+  it("gives words, not code to paste, where a layout without a hook would get code", () => {
+    const toy = toyBlock(n2, n2Start, (generated, kind) =>
+      kind.id === "mixed" ? { ...(generated as Content), name: "a".repeat(12) } : generated,
+    );
+    expect(problemsIn(toy, "wide")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide": field "postcode" does not pass its schema after the block's own adjustment: “Postcode” isn't filled in correctly. Change it and try again. Fix \`longest.only\` in the block's fixtures.ts so that it does this: set "postcode" to a valid value 8 long, as long as generated, in "wide", "japanese", "mixed" and "wide-bare".${atMax}`,
+    ]);
+  });
+
+  it("for a rule on the whole content, says what the hook must change", () => {
+    const schema = z
+      .strictObject({
+        from: field(z.string().min(1).max(5), { label: "From", help: "The first." }),
+        to: field(z.string().min(1).max(5), { label: "To", help: "The second." }),
+      })
+      .refine((value) => value.from < value.to, { message: "From must come before To." });
+    const toy = toyBlock(schema, { from: "A", to: "B" }, (generated) => generated);
+    expect(problemsIn(toy, "wide")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide": the content does not pass its schema after the block's own adjustment: From must come before To. Fix \`longest.only\` in the block's fixtures.ts so that it changes the fields under the rule until it passes in "wide", "mixed" and "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; leave the content as generated in "japanese", where it passes.${tellApart}`,
+    ]);
+  });
+
+  it("says only to fix the hook where the generated samples pass and the hook broke the field", () => {
+    const schema = z.strictObject({
+      title: requiredText(10, "title"),
+      postcode: digits(/^[A-Z]{1,2}[0-9]{1,2} ?[0-9][A-Z]{2}$/u, 8, "Postcode"),
+    });
+    const toy = toyBlock(schema, { title: "t", postcode: "LS1 1AA" }, (generated) => ({
+      ...(generated as Content),
+      postcode: "LS12 3AB",
+      title: "",
+    }));
+    expect(problemsIn(toy, "wide")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide": the block's \`longest.only\` changed "title", which the generated sample already filled validly. ${hookRule}`,
+      'Block "toy", layout "only", longest-words sample "wide": field "title" does not pass its schema after the block\'s own adjustment: “title” is empty. Write something in it. Fix `longest.only` in the block\'s fixtures.ts: it is called for each of the four kinds.',
+    ]);
+  });
+});
+
+describe("messages quoted whole, each with the input that prints it (M2-T18 round 2)", () => {
+  /** An optional picture a rule names with `path`: "wide-bare" leaves it out. */
+  const pictured = z
+    .strictObject({
+      title: requiredText(5, "title"),
+      picture: field(imageSchema, {
+        label: "Picture",
+        help: "The picture.",
+        start: { alt: "" },
+      }).exactOptional(),
+      note: optionalText(5, "note"),
+    })
+    .refine((value) => value.picture !== undefined || value.note !== undefined, {
+      message: "Give a picture or a note.",
+      path: ["picture"],
+    });
+  const picturedStart = { title: "t", picture: { alt: "" } };
+
+  it("a picture the path itself names, which one kind leaves out: add it with every part", () => {
+    expect(problemsIn(toyBlock(pictured, picturedStart), "wide-bare")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide-bare": field "picture" does not pass its schema: Give a picture or a note. ${needsHelp}in its fixtures.ts, add a \`longest.only\` hook that changes the fields under "picture" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; in "wide-bare", which leaves "picture" out, add it as the sample with every optional field present has it (a text as long, an on/off, a number or a choice the same value, a list with as many items, a group with every required field, a picture with every part it has there, a link to a web address), at every depth; the guard's refusal names any field that is missing or differs; leave "picture" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    ]);
+    const reference = longestWordsSample(pictured, "wide") as { picture: Content };
+    const following: Hook = (generated, kind) =>
+      kind.id === "wide-bare"
+        ? { ...(generated as Content), picture: reference.picture }
+        : generated;
+    expect(everyKind(toyBlock(pictured, picturedStart, following))).toEqual([]);
+  });
+
+  it("the same picture added without its file: the guard says so", () => {
+    const { picture } = longestWordsSample(pictured, "wide") as { picture: Content };
+    const { assetId: _left, ...withoutFile } = picture;
+    const toy = toyBlock(pictured, picturedStart, (generated, kind) =>
+      kind.id === "wide-bare" ? { ...(generated as Content), picture: withoutFile } : generated,
+    );
+    expect(problemsIn(toy, "wide-bare")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide-bare": the block's \`longest.only\` added the picture "picture" without "picture.assetId": a picture the hook adds keeps every part the sample with every optional field present gives it. ${hookRule}`,
+    ]);
+  });
+
+  it("with a hook on the layout: a link a rule names, which the hook leaves as generated", () => {
+    const schema = z
+      .strictObject({ action: field(linkSchema, { label: "Button", help: "A button." }) })
+      .refine((value) => !value.action.label.includes("W"), {
+        message: "No W in the button.",
+        path: ["action"],
+      });
+    const start = { action: { label: "Go", to: { kind: "url", href: "https://example.com" } } };
+    const toy = toyBlock(schema, start, (generated) => generated);
+    expect(problemsIn(toy, "wide")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide": field "action" does not pass its schema after the block's own adjustment: No W in the button. Fix \`longest.only\` in the block's fixtures.ts so that it changes the fields under "action" until it passes in "wide" and "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; leave "action" as generated in "japanese" and "mixed", where it passes.${tellApart}`,
+    ]);
+  });
+
+  it("with a hook on the layout: a group a rule names, which one kind leaves out", () => {
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        address: optionalGroup(
+          z.strictObject({ street: requiredText(20, "street"), town: requiredText(10, "town") }),
+          "Address",
+          { street: "s", town: "t" },
+        ),
+        phone: optionalText(10, "phone"),
+      })
+      .refine((value) => value.address !== undefined || value.phone !== undefined, {
+        message: "Give an address or a phone.",
+        path: ["address"],
+      });
+    const toy = toyBlock(
+      schema,
+      { title: "t", address: { street: "s", town: "t" } },
+      (generated) => generated,
+    );
+    expect(problemsIn(toy, "wide-bare")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide-bare": field "address" does not pass its schema after the block's own adjustment: Give an address or a phone. Fix \`longest.only\` in the block's fixtures.ts so that it changes the fields under "address" until it passes in "wide-bare": no text shorter and no list with fewer items than generated, an on/off, a number or a choice there keeps its generated value unless the rule names it with \`path\`, and a field it adds is held to the sample with every optional field present; in "wide-bare", which leaves "address" out, add it as the sample with every optional field present has it (a text as long, an on/off, a number or a choice the same value, a list with as many items, a group with every required field, a picture with every part it has there, a link to a web address), at every depth; the guard's refusal names any field that is missing or differs; leave "address" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}`,
+    ]);
+  });
+
+  it("with a hook on the layout: a text a rule names in a group one kind leaves out", () => {
+    const schema = z
+      .strictObject({
+        a: optionalGroup(
+          z.strictObject({ note: optionalText(10, "note"), other: requiredText(3, "other") }),
+          "A",
+          { other: "o" },
+        ),
+      })
+      .refine((value) => value.a?.note !== undefined, {
+        message: "Add a note.",
+        path: ["a", "note"],
+      });
+    const toy = toyBlock(schema, { a: { other: "o", note: "" } }, (generated) => generated);
+    expect(problemsIn(toy, "wide-bare")).toEqual([
+      `Block "toy", layout "only", longest-words sample "wide-bare": field "a.note" does not pass its schema after the block's own adjustment: Add a note. Fix \`longest.only\` in the block's fixtures.ts so that it does this: in "wide-bare", which leaves "a" out, add "a" with "a.note" set to a valid value 10 long and every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs; leave "a.note" as generated in "wide", "japanese" and "mixed", where it passes.${tellApart}${atMax}`,
+    ]);
+  });
+
+  it("an on/off a rule names, failing in two kinds: set it there", () => {
+    const schema = z
+      .strictObject({
+        title: requiredText(5, "title"),
+        shown: field(z.boolean(), { label: "Shown", help: "Shown." }),
+      })
+      .refine((value) => !value.shown || /^[A-Za-z]+$/u.test(value.title), {
+        message: "Latin titles only when shown.",
+        path: ["shown"],
+      });
+    const start = { title: "t", shown: false };
+    expect(problemsIn(toyBlock(schema, start), "japanese")).toEqual([
+      `Block "toy", layout "only", longest-words sample "japanese": field "shown" does not pass its schema: Latin titles only when shown. ${needsHelp}in its fixtures.ts, add a \`longest.only\` hook that: set "shown", one value, to a valid value in "japanese" and "mixed" (it fails its own schema or a rule that names it with \`path\`, so the hook may change it); leave "shown" as generated in "wide" and "wide-bare", where it passes.${tellApart}`,
+    ]);
+    const following: Hook = (generated, kind) =>
+      kind.id === "japanese" || kind.id === "mixed"
+        ? { ...(generated as Content), shown: false }
+        : generated;
+    expect(everyKind(toyBlock(schema, start, following))).toEqual([]);
   });
 });

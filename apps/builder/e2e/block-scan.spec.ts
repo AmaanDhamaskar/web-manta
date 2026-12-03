@@ -148,6 +148,12 @@ test.describe("the block scan's checks", () => {
       expect((await layoutProblems(frame)).join("\n"), `${width} wide, indented`).toMatch(
         /text in p\.sb-toy__line "[^"]*" runs before the start of p\.sb-toy__line "[^"]*", where scrolling it cannot reach/u,
       );
+      // The line itself pushed past the page's edge: measured against the page,
+      // not against where its own scrolling starts, which moves with it.
+      await toyBlock(frame, line("margin-inline-start: -60px"));
+      expect((await layoutProblems(frame)).join("\n"), `${width} wide, pushed left`).toMatch(
+        /p\.sb-toy__line "[^"]*" reaches past the page's edge/u,
+      );
     }
   });
 

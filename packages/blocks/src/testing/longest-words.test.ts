@@ -1,5 +1,6 @@
 import {
   createRegistry,
+  describeFieldAt,
   emailAddressSchema,
   field,
   imageSchema,
@@ -22,6 +23,7 @@ import {
   longestWordsKinds,
   longestWordsSample,
   longestWordsVariants,
+  numberSearch,
 } from "./longest-words";
 import { blockSamples, longestSampleOf } from "./samples";
 import { missingFromSample } from "./schema-checks";
@@ -279,6 +281,88 @@ describe("a field the generated sample cannot fill from its kind and limits", ()
     expect(listed.map((sample) => sample.props)).toEqual(
       longestWordsKinds.map(() => ({ phone: "+44 113 496 0000 000", guests: 9 })),
     );
+  });
+});
+
+describe("a number a rule names, as `fitNumbers` finds it (M2-T18)", () => {
+  const count = (label: string, start?: number) =>
+    field(z.int().min(1).max(8), { label, help: `The ${label}.`, ...(start ? { start } : {}) });
+
+  it("adds an optional number a failing rule names to the sample that leaves optional fields out", () => {
+    const schema = z
+      .strictObject({
+        title: field(z.string().min(1).max(5), { label: "Title", help: "The title." }),
+        count: count("count", 1).exactOptional(),
+        note: field(z.string().max(6), {
+          label: "Note",
+          help: "A note.",
+          start: "",
+        }).exactOptional(),
+      })
+      .refine((value) => value.count !== undefined || value.note !== undefined, {
+        message: "Give a count or a note.",
+        path: ["count"],
+      });
+    expect(longestWordsSample(schema, "wide", { optionalFields: false })).toEqual({
+      title: "WMWWM",
+      count: 8,
+    });
+  });
+
+  it("throws for such a number inside a group the sample leaves out", () => {
+    const schema = z
+      .strictObject({
+        box: field(z.strictObject({ count: count("count", 1).exactOptional() }), {
+          label: "Box",
+          help: "A box.",
+          start: {},
+        }).exactOptional(),
+      })
+      .refine((value) => value.box?.count !== undefined, {
+        message: "Give a count.",
+        path: ["box", "count"],
+      });
+    expect(() => longestWordsSample(schema, "wide", { optionalFields: false })).toThrow(TypeError);
+    expect(longestWordsSample(schema, "wide")).toEqual({ box: { count: 8 } });
+  });
+
+  it("leaves the last value it tried where none passes", () => {
+    const schema = z
+      .strictObject({ fewest: count("fewest"), most: count("most") })
+      .refine((value) => value.fewest < value.most, {
+        message: "Fewest must be below most.",
+        path: ["most"],
+      });
+    expect(longestWordsSample(schema, "wide")).toEqual({ fewest: 8, most: 1 });
+  });
+});
+
+describe("numberSearch: the whole values the generator tries for a number (M2-T18 round 4)", () => {
+  const rangeOf = (schema: z.ZodType) => {
+    const described = describeFieldAt(
+      z.strictObject({ n: field(schema, { label: "N", help: "N." }) }),
+      ["n"],
+    );
+    if (!described) throw new Error("No field");
+    return numberSearch(described);
+  };
+
+  it("from the whole value under a fractional maximum", () => {
+    expect(rangeOf(z.number().min(1).max(8.5))).toEqual({ high: 8, low: 1 });
+  });
+
+  it("to the whole value over a fractional minimum", () => {
+    expect(rangeOf(z.number().min(0.5).max(8))).toEqual({ high: 8, low: 1 });
+  });
+
+  it("to a thousand below the maximum for a number with no minimum, or one further down", () => {
+    expect(rangeOf(z.number().max(8))).toEqual({ high: 8, low: -992 });
+    expect(rangeOf(z.number().min(-5000).max(8))).toEqual({ high: 8, low: -992 });
+  });
+
+  it("nothing to try for a range with no whole value in it, or a number with no maximum", () => {
+    expect(rangeOf(z.number().min(0.2).max(0.8))).toEqual({ high: 0, low: 1 });
+    expect(rangeOf(z.number().min(1))).toBeUndefined();
   });
 });
 

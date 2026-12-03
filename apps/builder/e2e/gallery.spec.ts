@@ -109,7 +109,7 @@ test.describe("the block gallery", () => {
       await expect(page.getByRole("heading", { level: 1, name: "Block not found" })).toBeVisible();
       await expect(page.getByText('There is no block "carousel".')).toBeVisible();
       const links = page
-        .getByRole("navigation", { name: "The blocks there are" })
+        .getByRole("navigation", { name: "Blocks in the gallery" })
         .getByRole("link");
       await expect(links).toHaveText(siteCatalogue.blocks.map((block) => block.definition.type));
       expect(describeViolations(await scanAccessibility(page))).toEqual([]);

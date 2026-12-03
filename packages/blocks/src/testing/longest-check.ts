@@ -13,7 +13,12 @@ import {
 
 import type { LongestWordsKind } from "../contract/types";
 import { valueAtPath } from "./longest-guard";
-import { longestWordsKinds, longestWordsSample, type LongestWordsVariant } from "./longest-words";
+import {
+  longestWordsKinds,
+  longestWordsSample,
+  numberSearch,
+  type LongestWordsVariant,
+} from "./longest-words";
 import { longestSampleDetail, type SampledBlock } from "./samples";
 import { missingFromSample } from "./schema-checks";
 
@@ -29,9 +34,13 @@ export const lowerMaxTip =
 const settingsKept =
   "an on/off, a number or a choice there keeps its generated value unless the rule names it with `path`";
 
-/** What a hook must give a group it adds, and how the author finds out what is missing. */
+/** What a hook must give a group it adds above the field, and how the author finds out what is missing. */
 const addedGroup =
   "every other required field in it, and in any group inside it that the hook adds, equal to what the sample with every optional field present has (a text as long, an on/off, a number or a choice the same value, a list with as many items); the guard's refusal names any field that is missing or differs";
+
+/** What a hook must give a group, a list, a link or a picture it adds at the path itself. */
+const addedValue =
+  "as the sample with every optional field present has it (a text as long, an on/off, a number or a choice the same value, a list with as many items, a group with every required field, a picture with every part it has there, a link to a web address), at every depth; the guard's refusal names any field that is missing or differs";
 
 /** A key as it is written in code: bare when it can be, quoted otherwise. */
 const isIdentifier = (key: string): boolean => /^[A-Za-z_$][\w$]*$/u.test(key);
@@ -105,13 +114,20 @@ function recordAt(
   });
 }
 
-/** `"wide"`, `"wide" and "mixed"`, `"wide", "japanese" and "mixed"`. */
-function kindsText(entries: readonly KindAtPath[]): string {
-  const names = entries.map((entry) => `"${entry.kind}"`);
+/** `"a"`, `"a" and "b"`, `"a", "b" and "c"`. */
+function listText(values: readonly string[]): string {
+  const names = values.map((value) => JSON.stringify(value));
   return names.length <= 1
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 }
+
+/** `"wide"`, `"wide" and "mixed"`, `"wide", "japanese" and "mixed"`. */
+const kindsText = (entries: readonly KindAtPath[]): string =>
+  listText(entries.map((entry) => entry.kind));
+
+/** The verb after "which" for these kinds: "leaves" for one, "leave" for more. */
+const leave = (entries: readonly KindAtPath[]): string => (entries.length > 1 ? "leave" : "leaves");
 
 /** The length the hook's value must have in these kinds: one number, or one per kind. */
 function lengthText(entries: readonly KindAtPath[]): string {
@@ -126,16 +142,19 @@ function lengthText(entries: readonly KindAtPath[]): string {
 /**
  * What to add to a block's fixtures for a field the generated samples fill
  * invalidly, built from how all four kinds stand at its path (`recordAt`), so it
- * is the same in every kind's message. Code only where one unconditional hook is
- * right in all four kinds: the path holds property names only, nothing above
- * the field is left out, the field fails or is missing in every kind, and every
- * kind needs a text of the same length. Words otherwise.
+ * is the same in every kind's message. Code only where the layout has no hook
+ * yet and one unconditional hook is right in all four kinds: the path holds
+ * property names only, nothing above the field is left out, the field fails or
+ * is missing in every kind, and every kind needs a text of the same length.
+ * Words otherwise; for a layout that has a hook, words that say what the hook
+ * must do.
  */
 function addHookAdvice(
   layoutId: string,
   schema: PropsSchema,
   path: readonly PathSegment[],
   record: readonly KindAtPath[],
+  hooked: boolean,
 ): string {
   const hook = `\`${memberCode("longest", layoutId)}\``;
   const name = path.length === 0 ? "the content" : `"${path.join(".")}"`;
@@ -145,7 +164,7 @@ function addHookAdvice(
   const passingWords =
     passing.length === 0
       ? ""
-      : `; return \`generated\` unchanged in ${kindsText(passing)}, where the sample passes${passing
+      : `; leave ${name} as generated in ${kindsText(passing)}, where it passes${passing
           .filter((entry) => entry.absentGroup)
           .map((entry) => ` ("${entry.kind}" leaves "${entry.absentGroup?.join(".") ?? ""}" out)`)
           .join("")}`;
@@ -153,16 +172,84 @@ function addHookAdvice(
     [failing, missing, passing].filter((group) => group.length > 0).length > 1
       ? " The hook's second argument says which kind it is given: `kind.id` (`LongestWordsKind`)."
       : "";
+  // How the words begin: a hook to add, or the layout's own hook to fix.
+  const doThis = hooked
+    ? `Fix ${hook} in the block's fixtures.ts so that it does this: `
+    : `in its fixtures.ts, add a ${hook} hook that: `;
+  const plain = missing.filter((entry) => entry.absentGroup === undefined);
+  const inAbsentGroup = (entry: KindAtPath, value: string): string => {
+    const group = `"${entry.absentGroup?.join(".") ?? ""}"`;
+    return `in "${entry.kind}", which leaves ${group} out, add ${group} with ${name}${value} and ${addedGroup}`;
+  };
   const needing = [...failing, ...missing];
   const field = describeFieldAt(schema, path);
   if (path.length === 0 || needing.some((entry) => typeof entry.target === "object")) {
-    return `in its fixtures.ts, add a ${hook} hook that changes the fields under ${path.length === 0 ? "the rule" : name} until it passes in ${kindsText(needing)}: no text shorter and no list with fewer items than generated, ${settingsKept}, and a field it adds is held to the sample with every optional field present${missing.length > 0 ? `; in ${kindsText(missing)}, which leave ${name} out, add it with ${addedGroup}` : ""}${passingWords}.${tellApart}`;
+    const changes = hooked
+      ? `Fix ${hook} in the block's fixtures.ts so that it changes`
+      : `in its fixtures.ts, add a ${hook} hook that changes`;
+    const added = [
+      ...(plain.length > 0
+        ? [`in ${kindsText(plain)}, which ${leave(plain)} ${name} out, add it ${addedValue}`]
+        : []),
+      ...missing
+        .filter((entry) => entry.absentGroup !== undefined)
+        .map((entry) => inAbsentGroup(entry, "")),
+    ];
+    return `${changes} the fields under ${path.length === 0 ? "the rule" : name} until it passes in ${kindsText(needing)}: no text shorter and no list with fewer items than generated, ${settingsKept}, and a field it adds is held to the sample with every optional field present${added.map((part) => `; ${part}`).join("")}${passingWords}.${tellApart}`;
   }
   if (
     needing.some((entry) => typeof entry.target !== "string") ||
     (field !== undefined && ["toggle", "number", "choice"].includes(field.kind))
   ) {
-    return `in its fixtures.ts, add a ${hook} hook for ${name}, one value: the rule names it with \`path\`, so the hook may change that value, and no other, in ${kindsText(needing)}${passingWords}.${tellApart}`;
+    // One value (an on/off, a number or a choice): whatever refused it, the hook
+    // may change it, since its own schema or a rule naming it with `path` fails.
+    const search = field && numberSearch(field);
+    const searched = search && search.low <= search.high ? search : undefined;
+    if (!searched) {
+      const parts = [
+        ...(failing.length > 0
+          ? [
+              `set ${name}, one value, to a valid value in ${kindsText(failing)} (it fails its own schema or a rule that names it with \`path\`, so the hook may change it)`,
+            ]
+          : []),
+        ...(plain.length > 0
+          ? [
+              `add ${name}, one value, with any valid value, in ${kindsText(plain)}, which ${leave(plain)} it out`,
+            ]
+          : []),
+        ...missing
+          .filter((entry) => entry.absentGroup !== undefined)
+          .map((entry) => inAbsentGroup(entry, " set to a valid value")),
+      ];
+      return `${doThis}${parts.join("; ")}${passingWords}.${tellApart}`;
+    }
+    // A number with whole values to search: what the generator's search does and
+    // what is left to the author, without saying which case the author is in.
+    const inGroup = missing.filter((entry) => entry.absentGroup !== undefined);
+    const stands = [
+      ...(failing.length > 0 ? [`fails, as generated, in ${kindsText(failing)}`] : []),
+      ...(plain.length > 0
+        ? [`is left out, as generated, in ${kindsText(plain)}, where a rule fails without it`]
+        : []),
+      ...inGroup.map(
+        (entry) =>
+          `is left out, as generated, in "${entry.kind}", which leaves "${entry.absentGroup?.join(".") ?? ""}" out, where a rule fails without it`,
+      ),
+    ].join(", and ");
+    const groups = [...new Set(inGroup.map((entry) => entry.absentGroup?.join(".") ?? ""))].map(
+      (group) => `"${group}"`,
+    );
+    // The hook named as the other words name it: one to add, or the layout's own.
+    const mayHook = hooked
+      ? `${hook}, in the block's fixtures.ts,`
+      : `A ${hook} hook, added in its fixtures.ts,`;
+    // `passingWords` as a sentence of its own: "; leave …" becomes " Leave ….".
+    const leaveAsGenerated = passingWords === "" ? "" : ` L${passingWords.slice("; l".length)}.`;
+    const adding =
+      missing.length === 0
+        ? ""
+        : `, adding it where it is left out${groups.length > 0 ? `, and ${groups.join(" and ")} with it where ${groups.length > 1 ? "they are" : "it is"} left out` : ""}`;
+    return `${name}, a number, ${stands}. If ${name} fails at first${groups.length > 0 ? ` in a sample that has ${groups.join(" and ")}` : ""}, the generator tries its whole values from ${searched.high} down to ${searched.low} in turn${plain.length > 0 ? ", putting it in where the sample leaves it out" : ""}, the other fields as they are then, and keeps the first with which it no longer fails there, or ${searched.low} if it fails with each; if it passes at first, it is not tried; either way, a number the generator tries later can make it fail. ${mayHook} may set ${name} there to any value that passes${adding}. If another field fails in those kinds too, the two may depend on each other, and the hook may need to change that one, this one, or both together. If nothing the hook may change makes the sample pass, change the rule or the field's limits.${leaveAsGenerated}${inGroup.length > 0 ? ` A group the hook adds has ${addedGroup}.` : ""}${tellApart}`;
   }
   const atMax = needing.every(
     (entry) => typeof entry.target === "string" && entry.target.length === field?.maxLength,
@@ -172,6 +259,7 @@ function addHookAdvice(
     : "";
   const keys = path.every((step): step is string => typeof step === "string") ? path : undefined;
   if (
+    !hooked &&
     keys !== undefined &&
     passing.length === 0 &&
     needing.every((entry) => entry.absentGroup === undefined) &&
@@ -183,8 +271,8 @@ function addHookAdvice(
       missing.length === 0
         ? "as long as generated"
         : failing.length === 0
-          ? `as long as the sample with every optional field present has it (${kindsText(missing)} ${missing.length > 1 ? "leave" : "leaves"} it out)`
-          : `as long as generated in ${kindsText(failing)}, and as the sample with every optional field present has it in ${kindsText(missing)}, which ${missing.length > 1 ? "leave" : "leaves"} it out`;
+          ? `as long as the sample with every optional field present has it (${kindsText(missing)} ${leave(missing)} it out)`
+          : `as long as generated in ${kindsText(failing)}, and as the sample with every optional field present has it in ${kindsText(missing)}, which ${leave(missing)} it out`;
     return `in its fixtures.ts, add \`longest: { ${keyCode(layoutId)}: (generated) => (${spreadCode(keys, placeholder)}) }\`, the same in all four kinds. The value must be ${lengthText(needing)}, ${asLong}.${max}`;
   }
   const parts: string[] = [];
@@ -193,19 +281,29 @@ function addHookAdvice(
       `set ${name} to a valid value ${lengthText(failing)}, as long as generated, in ${kindsText(failing)}`,
     );
   }
-  const addedPlain = missing.filter((entry) => entry.absentGroup === undefined);
-  if (addedPlain.length > 0) {
+  if (plain.length > 0) {
     parts.push(
-      `add ${name} as a valid value ${lengthText(addedPlain)}, as long as the sample with every optional field present has it, in ${kindsText(addedPlain)}, which ${addedPlain.length > 1 ? "leave" : "leaves"} it out`,
+      `add ${name} as a valid value ${lengthText(plain)}, as long as the sample with every optional field present has it, in ${kindsText(plain)}, which ${leave(plain)} it out`,
     );
   }
   for (const entry of missing.filter((candidate) => candidate.absentGroup !== undefined)) {
-    const group = `"${entry.absentGroup?.join(".") ?? ""}"`;
-    parts.push(
-      `in "${entry.kind}", which leaves ${group} out, add ${group} with ${name} set to a valid value ${lengthText([entry])} and ${addedGroup}`,
-    );
+    parts.push(inAbsentGroup(entry, ` set to a valid value ${lengthText([entry])}`));
   }
-  return `in its fixtures.ts, add a ${hook} hook that: ${parts.join("; ")}${passingWords}.${tellApart}${max}`;
+  return `${doThis}${parts.join("; ")}${passingWords}.${tellApart}${max}`;
+}
+
+/**
+ * For a choice whose value in `sample` is not one of its options, a sentence
+ * naming them (the site model's own message is written for an owner, who picks
+ * from a list); "" otherwise.
+ */
+function notAnOption(schema: PropsSchema, path: readonly PathSegment[], sample: unknown): string {
+  const field = describeFieldAt(schema, path);
+  const value = valueAtPath(sample, path);
+  const options = field?.kind === "choice" ? (field.options ?? []) : [];
+  if (options.length === 0 || value === undefined) return "";
+  if (options.some((option) => option.value === value)) return "";
+  return ` ${JSON.stringify(value)} is not one of the options of "${path.join(".")}": ${listText(options.map((option) => option.value))}.`;
 }
 
 /**
@@ -229,7 +327,7 @@ export function longestSampleProblems(
   const where = `Block "${definition.type}", layout "${layoutId}", longest-words sample "${kind.id}"`;
   const hook = `the block's \`${memberCode("longest", layoutId)}\``;
   if (detail.thrown !== undefined) {
-    // Thrown for "wide-bare" alone: the kind that leaves every optional field out.
+    // Thrown for "wide-bare" alone: the kind that leaves optional fields out.
     const bareOnly =
       !kind.optionalFields &&
       longestWordsKinds.every(
@@ -237,7 +335,7 @@ export function longestSampleProblems(
           !other.optionalFields || longestSampleDetail(block, layoutId, other).thrown === undefined,
       );
     const why = bareOnly
-      ? 'It threw for "wide-bare" alone, which leaves every optional field out: check that an optional field is there before reading inside it.'
+      ? 'It threw for "wide-bare" alone, the kind that leaves optional fields out: check that an optional field is there before reading inside it.'
       : "It is called for each of the four kinds.";
     return [
       `${where}: ${hook} threw instead of returning a sample (${detail.thrown}). ${why} The generated sample is used instead.`,
@@ -267,15 +365,26 @@ export function longestSampleProblems(
     { placement: definition.placement },
   );
   if (!result.ok) {
-    const adjusted = block.fixtures.longest?.[layoutId] !== undefined;
+    const hooked = block.fixtures.longest?.[layoutId] !== undefined;
     for (const problem of result.error.problems) {
       const path = problem.path[0] === "props" ? problem.path.slice(1) : problem.path;
       const subject = path.length > 0 ? `field "${path.join(".")}"` : "the content";
-      problems.push(
-        adjusted
-          ? `${where}: ${subject} does not pass its schema after the block's own adjustment: ${problem.message} Fix \`${memberCode("longest", layoutId)}\` in the block's fixtures.ts: it is called for each of the four kinds.`
-          : `${where}: ${subject} does not pass its schema: ${problem.message} The sample is made from each field's kind and limits only, so a pattern or a rule needs the block's help: ${addHookAdvice(layoutId, layout.schema, path, recordAt(block, layoutId, layout.schema, path, registry))}`,
-      );
+      const options = notAnOption(layout.schema, path, sample);
+      const record = recordAt(block, layoutId, layout.schema, path, registry);
+      if (!hooked) {
+        problems.push(
+          `${where}: ${subject} does not pass its schema: ${problem.message}${options} The sample is made from each field's kind and limits only, so a pattern or a rule needs the block's help: ${addHookAdvice(layoutId, layout.schema, path, record, false)}`,
+        );
+      } else {
+        // Where the generated samples fail too, the hook has still to do what a
+        // layout without one is told to; where they pass, the hook broke the field.
+        const fix = record.some((entry) => entry.state !== "passes")
+          ? addHookAdvice(layoutId, layout.schema, path, record, true)
+          : `Fix \`${memberCode("longest", layoutId)}\` in the block's fixtures.ts: it is called for each of the four kinds.`;
+        problems.push(
+          `${where}: ${subject} does not pass its schema after the block's own adjustment: ${problem.message}${options} ${fix}`,
+        );
+      }
     }
   }
   return problems;
