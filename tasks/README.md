@@ -88,8 +88,8 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T19 A text the owner must fill, and long words in headings (split from M2-T08 before it started) | done | `f3c93aa` |
 | M2-T21 A space hidden in a link's address, and one README line (from the reviews of M2-T08 and M2-T17; split from M2-T19, then in three before it started) | done | `6d6156b` |
 | M2-T24 The sample generator: a crash, a slow search, a number with no stated maximum (from M2-T18's reviews; split from M2-T21 before it started) | done | `c5f19fb` |
-| M2-T22 The site model: a link's words with nothing a person can see, and the test for it under its own name (from M2-T19's first review; its point 2 moved to M2-T26) | in progress | |
-| M2-T31 A browser test of the shell that pressed a button before the page could take presses (failed once on GitHub with no code change) | todo | |
+| M2-T22 The site model: a link's words with nothing a person can see, and the test for it under its own name (from M2-T19's first review; its point 2 moved to M2-T26) | done | `f16b9cc` |
+| M2-T31 A browser test of the shell that pressed a button before the page could take presses (failed once on GitHub with no code change) | in progress | |
 | M2-T02 The features block (Content blocks A, split in five before it started: this, M2-T27, M2-T28, M2-T29 and M2-T30) | todo | |
 | M2-T27 The gallery block (split from M2-T02 before it started) | todo | |
 | M2-T28 The testimonials block (split from M2-T02 before it started) | todo | |
