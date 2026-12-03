@@ -426,6 +426,22 @@ Not here: more packs; AI use of the packs (M3).
 
 ---
 
+### M2-T23 · Long compounds in headings: hyphenate from a high limit, or not (from M2-T19's reviews)
+Owns: the stylesheets of every block (`packages/blocks/src/blocks/*/styles.ts`, the heading and name rules only) with the blocks' tests, `packages/blocks/src/primitives/styles.ts` if the rule belongs there, `packages/blocks/README.md` (one clause, without lengthening it), one browser test in `apps/builder/e2e/` that shows hyphenation happening, the sample site or one sample it needs for a German heading (the smallest change, listed), `docs/decisions.md` (entry)
+Depends on: M2-T04 (every block exists, so the rule is decided once for all of them)
+Parallel: no
+Read first: the `docs/decisions.md` entries for M2-T19 (the task's own, with its measurements, and the orchestrator's); `packages/blocks/src/blocks/hero/styles.ts` and `header/styles.ts`
+Goal: M2-T19 measured that every hyphenation rule it tried was worse than none in some state, and left headings breaking anywhere. Its reviews then showed what "none" costs: with no rule, a long German compound is broken mid-word with no hyphen in most narrow states, and a high limit removes nearly all of those. Decide, with a German sample and a browser test, whether headings and names ask for hyphenation from a high limit.
+Deliver (each code change needs a test or a named mutation that fails without it):
+1. The facts to start from, all measured in Chromium 158 on six English and six German headings in the hero and the header (M2-T19's entry gives the scope): with `hyphenate-limit-chars` at 18 or more (with `5 5`), no English word of those headings was hyphenated, and in a separate sweep of longer English words nothing was hyphenated at 18 or 20; Chromium did not hyphenate capitalised English words at all; in the 396 states of the two German compounds, states with a mid-word break and no hyphen fell from 275 with no rule to 4 at 18 and 34 at 20; with no rule, 290 of 7,128 states already carry a word's last one or two letters to the next line, and at the limits measured 169 to 247 states do; a limit made 12 to 22 states a line taller with a letter alone on the last line, and from 18 up 16 more states start a line with such a letter. Re-measure what you rely on.
+2. Decide by states that get better and states that get worse, not by "no state may be worse": say how many of each for the rule you choose, look at the worst ones in a browser, and try what M2-T19 did not (other minimums than `5 5`; `text-wrap: pretty` or `balance` beside it; a limit per block if names and headings differ). If the answer is still "none", record why with the counts.
+3. If a rule is chosen: apply it to every block's headings and names in one place if one place can hold it; a browser test in which a German compound in a German-language sample is drawn hyphenated at a syllable, which fails without the rule and fails if the test browser stops hyphenating; no ordinary English heading of any sample changes its lines (measure every sample before and after).
+Accept:
+- The decision, with counts of states better and worse against no rule, for English and German, at 320 to 1440 on the standard and the largest brand, and screenshots you looked at of the worst states.
+- If applied: the browser test; every existing sample's boxes identical except those listed, each looked at; `checkBlock` and the browser scan pass for every block.
+- `npm run verify` and the browser tests pass.
+Not here: the preview's language (M2-T05 carries the site's language to the frame); hyphenation dictionaries (none is installed or downloaded).
+
 ## Gate M2
 
 **Read yourself:** the block contract and the `hero` block end to end; `brandToCss`; the bridge protocol schemas.

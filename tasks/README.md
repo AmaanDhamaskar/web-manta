@@ -93,6 +93,7 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T04 Menu and booking blocks | todo | |
 | M2-T05 Preview route and bridge | todo | |
 | M2-T06 Brand presets and starter packs | todo | |
+| M2-T23 Long compounds in headings: hyphenate from a high limit, or not (from M2-T19's reviews) | todo | |
 | **Gate M2** | todo | |
 
 ### M3 · AI harness
