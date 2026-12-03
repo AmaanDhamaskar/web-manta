@@ -50,8 +50,8 @@ export type { Result } from "./schema/result";
 // (createEmptySite builds on them). Each of the three reads a private copy,
 // contains every throw, and compares the result with what was given; the steps
 // they are built from (explaining Zod's issues, comparing values) are not offered
-// on their own. isSafeLinkAddress and isMissingDescription (below) read a value
-// only to answer a question about it: they accept nothing, neither copy nor
+// on their own. isSafeLinkAddress, isMissingDescription and hasVisibleText (below)
+// read a value only to answer a question about it: they accept nothing, neither copy nor
 // compare, and never throw.
 export { parseWith } from "./schema/problems";
 export type { Problem, ProblemCode, Purpose, Subject } from "./schema/problems";
@@ -76,7 +76,13 @@ export { brandColorsSchema, brandSchema, colorSchema, fontIdSchema } from "./sch
 export type { Brand, BrandColors, Color, FontId } from "./schema/brand";
 export { assetFileName, assetSchema, assetTypeSchema, assetTypes } from "./schema/asset";
 export type { Asset, AssetType } from "./schema/asset";
-export { imageSchema, isMissingDescription, linkSchema, richTextSchema } from "./schema/values";
+export {
+  hasVisibleText,
+  imageSchema,
+  isMissingDescription,
+  linkSchema,
+  richTextSchema,
+} from "./schema/values";
 export { emailAddressSchema, isSafeLinkAddress, webAddressSchema } from "./schema/addresses";
 export type { EmailAddress, WebAddress } from "./schema/addresses";
 export type { Image, Link, LinkTarget, RichText } from "./schema/values";

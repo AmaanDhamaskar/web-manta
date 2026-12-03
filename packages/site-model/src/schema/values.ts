@@ -37,16 +37,50 @@ const linkTargetSchema = z.discriminatedUnion("kind", [
 ]);
 
 /**
+ * A character a person can see: not whitespace, a control character or an
+ * invisible (format or default-ignorable) one, and not the blank Braille cell
+ * (U+2800); but the Arabic number sign (U+0600) and end of ayah (U+06DD), two
+ * format characters, are seen. Decided, with what was measured, in
+ * docs/decisions.md (M2-T22); held by values.test.ts ("hasVisibleText").
+ */
+const visibleCharacter = /[\u0600\u06dd]|[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/**
+ * Whether `text` has a character a person can see (`visibleCharacter`). One
+ * letter among spaces and invisible characters is enough. A link's words and a
+ * picture's description (`isMissingDescription`) are held to it, and the blocks
+ * read it through `hasVisibleCharacter`. Anything that is not text has none: it
+ * answers false, and never throws.
+ */
+export function hasVisibleText(text: unknown): boolean {
+  return typeof text === "string" && visibleCharacter.test(text);
+}
+
+/** The label of a link's words, written once so the rule's message names the field as its label does. */
+const linkTextLabel = "Link text";
+
+/**
  * A link: the words people click, and where it goes. A page or a section of
  * this site (by id), another website, a phone number to call or an address to email.
  */
 export const linkSchema = z
   .strictObject({
-    // `abort`: empty text is one problem ("is empty"), not that and the pattern too.
-    label: field(z.string().min(1, { abort: true }).max(limits.linkLabel).regex(/\S/u), {
-      label: "Link text",
-      help: "The words people click, such as “Order a cake”.",
-    }),
+    // `abort`: empty text is one problem ("is empty"), not that and the rule too.
+    // A rule, not a pattern: the site model words a failed pattern "isn't filled
+    // in correctly", which does not say what is wrong.
+    label: field(
+      z
+        .string()
+        .min(1, { abort: true })
+        .max(limits.linkLabel)
+        .refine(hasVisibleText, {
+          message: `“${linkTextLabel}” looks empty: it has only spaces or other characters that can't be seen. Write something in it.`,
+        }),
+      {
+        label: linkTextLabel,
+        help: "The words people click, such as “Order a cake”.",
+      },
+    ),
     to: field(linkTargetSchema, {
       label: "Where it goes",
       help: "A page or section of your site, another website, a phone number or an email address.",
@@ -94,16 +128,14 @@ export const imageSchema = z
     help: "A photo or image, with a description for people who can't see it.",
   });
 
-/** A character that can be seen: not whitespace, a control character or an invisible (format or default-ignorable) one. */
-const visibleCharacter = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
-
 /**
  * Whether a picture is missing its description: it is not marked as decoration,
- * and its `alt` has no character that can be seen (it is empty, or only
- * whitespace, control characters and invisible characters such as zero-width
- * spaces and direction marks). For the checks (the missing-description check of
- * scenario S5), which tell a forgotten description from a decorative picture by
- * it. A picture marked as decoration never is. It answers, and never throws,
+ * and its `alt` has no character that can be seen (`hasVisibleText`: it is
+ * empty, or only whitespace, control characters, invisible characters such as
+ * zero-width spaces and direction marks, and blank Braille cells). For the
+ * checks (the missing-description check of scenario S5), which tell a
+ * forgotten description from a decorative picture by it. A picture marked as
+ * decoration never is. It answers, and never throws,
  * whatever it is given: anything that is not a picture it can read (an object
  * whose `alt` is text) is not reported, and gives false.
  */
@@ -111,7 +143,7 @@ export function isMissingDescription(picture: Image): boolean {
   try {
     // Reading a property of null or undefined throws, and is caught below.
     const { alt, decorative } = picture as { alt?: unknown; decorative?: unknown };
-    return typeof alt === "string" && decorative !== true && !visibleCharacter.test(alt);
+    return typeof alt === "string" && decorative !== true && !hasVisibleText(alt);
   } catch {
     return false;
   }

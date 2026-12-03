@@ -2,18 +2,18 @@
 // One rule for every block, so that a section is never drawn with an empty
 // heading or a link with no name because the text held only spaces.
 
-import { field, isMissingDescription, type FieldText } from "@builder/site-model";
+import { field, hasVisibleText, type FieldText } from "@builder/site-model";
 import * as z from "zod";
 
 /**
  * Whether `text` has a character a person can see: one that is not whitespace, a
- * control character or an invisible one (a zero-width space, a direction mark).
- * It is the site model's own test for a picture's description, read through
- * `isMissingDescription`, so the blocks and the site model count the same
- * characters as seen; the site model exports no such test for plain text.
+ * control character, an invisible one (a zero-width space, a direction mark) or
+ * a blank Braille cell. It is the site model's own test, `hasVisibleText`, which
+ * also tells a picture's description and a link's words from empty ones, so the
+ * blocks and the site model count the same characters as seen.
  */
 export function hasVisibleCharacter(text: string): boolean {
-  return !isMissingDescription({ alt: text });
+  return hasVisibleText(text);
 }
 
 /**

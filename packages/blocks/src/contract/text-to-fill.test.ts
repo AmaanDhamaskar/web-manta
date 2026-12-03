@@ -1,4 +1,9 @@
-import { findFieldProblems, isMissingDescription, toLabelledJsonSchema } from "@builder/site-model";
+import {
+  findFieldProblems,
+  hasVisibleText,
+  isMissingDescription,
+  toLabelledJsonSchema,
+} from "@builder/site-model";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 
@@ -13,6 +18,9 @@ describe("hasVisibleCharacter", () => {
     ["direction marks, a word joiner and a soft hyphen", false, "\u200e\u200f\u2060\u00ad"],
     ["a control character", false, "\u0007"],
     ["an ideographic space", false, "\u3000"],
+    ["a blank Braille cell", false, "\u2800"],
+    ["the Arabic number sign", true, "\u0600"],
+    ["the Arabic end of ayah", true, "\u06dd"],
     ["a letter among spaces", true, "  a "],
     ["a Japanese character", true, "カ"],
     ["an emoji", true, "🍰"],
@@ -21,12 +29,13 @@ describe("hasVisibleCharacter", () => {
     expect(hasVisibleCharacter(text)).toBe(visible);
   });
 
-  it("counts as seen exactly what the site model counts in a picture's description, for every character", () => {
+  it("counts as seen exactly what the site model counts in text and in a picture's description, for every character", () => {
     const differ: string[] = [];
     for (let code = 0; code <= 0x10ffff; code += 1) {
       if (code >= 0xd800 && code <= 0xdfff) continue;
       const character = String.fromCodePoint(code);
-      if (hasVisibleCharacter(character) === isMissingDescription({ alt: character })) {
+      const seen = hasVisibleCharacter(character);
+      if (seen !== hasVisibleText(character) || seen === isMissingDescription({ alt: character })) {
         differ.push(code.toString(16));
       }
     }
@@ -48,6 +57,13 @@ describe("textToFill", () => {
           "“Heading” looks empty: it has only spaces or other characters that can't be seen. Write something in it.",
       },
     ]);
+  });
+
+  it("refuses a blank Braille cell and accepts the Arabic end of ayah, as the site model decides them", () => {
+    expect(schema.safeParse({ heading: "\u2800" }).error?.issues).toMatchObject([
+      { code: "custom", path: ["heading"] },
+    ]);
+    expect(schema.safeParse({ heading: "\u06dd" }).success).toBe(true);
   });
 
   it("leaves empty text to the site model's own message, and accepts text with a letter in it", () => {
