@@ -396,6 +396,42 @@ describe("SiteRenderer", () => {
           "h1 Kirkstall Crumb",
         ]);
       });
+
+      it("the site's name when the page's title has nothing a person can see", () => {
+        const site = siteWithHeader();
+        home(site).sections = [];
+        (home(site) as { title: string }).title = "\u200b\u200f";
+        for (const mode of ["builder", "export"] as const) {
+          expect(levels(renderToStaticMarkup(renderSite(site, mode)))).toEqual([
+            "h1 Kirkstall Crumb",
+          ]);
+        }
+      });
+
+      it("the words of the page's address when neither its title nor the site's name can be seen", () => {
+        const site = siteWithHeader();
+        const page = site.pages.find((entry) => entry.slug === "cake-orders") as Page;
+        page.sections = [];
+        (page as { title: string }).title = "   ";
+        (site as { name: string }).name = "\u00a0\u200b";
+        for (const mode of ["builder", "export"] as const) {
+          expect(levels(renderToStaticMarkup(renderSite(site, mode, page)))).toEqual([
+            "h1 cake orders",
+          ]);
+        }
+        render(renderSite(site, "export", page));
+        expect(screen.getByRole("heading", { level: 1, name: "cake orders" })).toBeDefined();
+      });
+
+      it("“Home” on the home page, whose address is empty, when neither can be seen", () => {
+        const site = siteWithHeader();
+        home(site).sections = [];
+        (home(site) as { title: string }).title = " ";
+        (site as { name: string }).name = "\u200b";
+        expect(renderToStaticMarkup(renderSite(site, "export"))).toContain(
+          '<main class="sb-main" id="main"><h1 class="sb-visually-hidden">Home</h1>',
+        );
+      });
     });
 
     it("chooses the lead section by what is shown, not by the mode", () => {

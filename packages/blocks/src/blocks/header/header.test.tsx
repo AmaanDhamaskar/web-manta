@@ -1,12 +1,13 @@
-import type { Brand } from "@builder/site-model";
+import { validateSection, type Brand } from "@builder/site-model";
 import { makeBakerySite } from "@builder/site-model/fixtures";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { siteCatalogue } from "../../components";
 import { decodeFieldPath } from "../../contract/field-path";
 import { checkBlock } from "../../testing/check-block";
-import { sampleBrands } from "../../testing/samples";
+import { blockSamples, sampleBrands } from "../../testing/samples";
 import { renderSample, sampleMarkup, testContext } from "../../testing/render";
 import { headerDefinition } from "./definition";
 import { headerFixtures } from "./fixtures";
@@ -87,6 +88,67 @@ describe("the header", () => {
       null,
       null,
     ]);
+  });
+
+  describe("a text the owner must fill with nothing a person can see", () => {
+    const section = (layout: string, props: Record<string, unknown>) => ({
+      id: "sec_header",
+      block: "header",
+      layout,
+      props: { ...full, ...props },
+    });
+    const problems = (layout: string, props: Record<string, unknown>) => {
+      const checked = validateSection(section(layout, props), siteCatalogue.registry, {
+        placement: "header",
+      });
+      return checked.ok ? [] : checked.error.problems;
+    };
+
+    it("refuses a business name of a no-break space and a zero-width space, in both layouts", () => {
+      for (const layout of ["simple", "centred"]) {
+        expect(problems(layout, { name: "\u00a0\u200b" })).toEqual([
+          {
+            code: "rule",
+            path: ["name"],
+            field: "Business name",
+            message:
+              "“Business name” looks empty: it has only spaces or other characters that can't be seen. Write something in it.",
+          },
+        ]);
+      }
+    });
+
+    it("refuses a menu button of only spaces, which would leave the menu without a name", () => {
+      expect(problems("simple", { menuButton: "   " })).toEqual([
+        {
+          code: "rule",
+          path: ["menuButton"],
+          field: "Menu button",
+          message:
+            "“Menu button” looks empty: it has only spaces or other characters that can't be seen. Write something in it.",
+        },
+      ]);
+    });
+
+    it("refuses an empty business name with the site model's own words, once", () => {
+      expect(problems("simple", { name: "" }).map((problem) => problem.message)).toEqual([
+        "“Business name” is empty. Write something in it.",
+      ]);
+    });
+
+    it("needs no hook for the longest words: every generated sample passes its layout", () => {
+      expect("longest" in headerFixtures).toBe(false);
+      const longest = blockSamples(headerBlock).filter((sample) => sample.kind === "longest");
+      expect(longest.length).toBeGreaterThan(0);
+      for (const sample of longest) {
+        const checked = validateSection(
+          { id: "sec_header", block: "header", layout: sample.layout, props: sample.props },
+          siteCatalogue.registry,
+          { placement: "header" },
+        );
+        expect(checked.ok, `${sample.layout} ${sample.id}`).toBe(true);
+      }
+    });
   });
 
   describe("the width the menu sits in the bar from", () => {

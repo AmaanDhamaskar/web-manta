@@ -1,6 +1,6 @@
 # @builder/blocks
 
-The sections a site is made of. `@builder/blocks/definitions` has no React (definitions, registry, fonts, `brandToCss`); `@builder/blocks/components` has the components, CSS, renderers and primitives; `@builder/blocks/samples` has the samples of the gallery and the browser scan, for tests and the gallery only. Copy the `hero` or the `header`; reasons are in `docs/decisions.md` (M2-T01).
+The sections a site is made of. `@builder/blocks/definitions` has no React (definitions, registry, fonts, `brandToCss`); `@builder/blocks/components` has the components, CSS, renderers and primitives; `@builder/blocks/samples` has the gallery's and the browser scan's samples, for tests and the gallery only. Copy `hero` or `header` (why: `docs/decisions.md`, M2-T01).
 
 ## A block is six files in `src/blocks/<type>/`
 
@@ -15,7 +15,7 @@ Register it with one line in `blockDefinitions` (`src/definitions.ts`) and one i
 
 ## Schemas
 
-- Each field is `field(schema, { label, help })` or `choice({ … }, { label, help })`, in the owner's words (`docs/ui-guidelines.md`, section 9).
+- Each field is `field(schema, { label, help })`, `choice({ … }, { label, help })` or, for required text, `textToFill(max, …)`, in the owner's words (`docs/ui-guidelines.md`, section 9).
 - Text and lists need `.max()` (lists up to 100), numbers `.min()` and `.max()`; optional fields use `.exactOptional()`, rules `.refine()` with a message. Prices are text. Nothing may change a value.
 - Links, pictures, formatted text and addresses use `linkSchema`, `imageSchema`, `richTextSchema.max(n)`, `webAddressSchema` and `emailAddressSchema`.
 - Each list item and optional field has a `start` naming no page, section or picture.

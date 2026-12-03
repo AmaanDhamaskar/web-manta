@@ -20,6 +20,8 @@
 
 import { isSafeLinkAddress } from "@builder/site-model";
 
+import { hasVisibleCharacter } from "../contract/text-to-fill";
+
 export type Inline =
   | { readonly type: "text"; readonly value: string }
   | { readonly type: "break" }
@@ -176,9 +178,6 @@ function readDestination(text: string, from: number): { raw: string; next: numbe
   return undefined;
 }
 
-/** A character a person can see: not whitespace, a control character or an invisible one. */
-const visibleCharacter = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
-
 /** The words of inline nodes as a person reads them, a line break as a space. */
 function textOf(nodes: readonly Inline[]): string {
   return nodes
@@ -227,7 +226,7 @@ function parseInline(text: string, depth: number, inLink: boolean): Inline[] {
       const children = destination ? parseInline(text.slice(index + 1, end), depth + 1, true) : [];
       // Words a person can see, or no link: a link must have a name. Without
       // one, the brackets and the address are text like any other.
-      if (destination && visibleCharacter.test(textOf(children))) {
+      if (destination && hasVisibleCharacter(textOf(children))) {
         flush();
         const href = decodeText(destination.raw);
         nodes.push({ type: "link", ...(isSafeLinkAddress(href) ? { href } : {}), children });

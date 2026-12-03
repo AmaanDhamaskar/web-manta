@@ -5,13 +5,14 @@ import { field, imageSchema, linkSchema } from "@builder/site-model";
 import * as z from "zod";
 
 import { defineBlock } from "../../contract/define-block";
+import { textToFill } from "../../contract/text-to-fill";
 
 /** The most links the menu holds: more would not fit on one line. */
 export const headerMenuMax = 8;
 
 /** Both layouts hold the same content: switching between them keeps everything. */
 export const headerSchema = z.strictObject({
-  name: field(z.string().min(1).max(60), {
+  name: textToFill(60, {
     label: "Business name",
     help: "Your business name, shown at the top of every page. It takes people back to your home page.",
   }),
@@ -37,7 +38,7 @@ export const headerSchema = z.strictObject({
       help: "The links at the top of every page, in order. On phones they fold behind a button.",
     },
   ),
-  menuButton: field(z.string().min(1).max(20), {
+  menuButton: textToFill(20, {
     label: "Menu button",
     help: "The word on the button that opens the menu on phones, such as “Menu”.",
   }),

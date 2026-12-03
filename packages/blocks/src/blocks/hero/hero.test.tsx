@@ -2,6 +2,7 @@ import {
   contrastRatio,
   passesAA,
   toLabelledJsonSchema,
+  validateSection,
   type Brand,
   type Section,
 } from "@builder/site-model";
@@ -16,7 +17,7 @@ import { PageRenderer } from "../../render/PageRenderer";
 import { checkBlock } from "../../testing/check-block";
 import { parseCss } from "../../testing/css-check";
 import { renderSample, sampleMarkup, testContext } from "../../testing/render";
-import { sampleBrands } from "../../testing/samples";
+import { blockSamples, sampleBrands } from "../../testing/samples";
 import { heroDefinition } from "./definition";
 import { heroFixtures } from "./fixtures";
 import { heroBlock } from "./index";
@@ -113,8 +114,8 @@ describe("the hero", () => {
     }
   });
 
-  it("draws no paragraph for words under the heading that are empty or only spaces", () => {
-    for (const text of ["", "   "]) {
+  it("draws no paragraph for words under the heading with nothing a person can see", () => {
+    for (const text of ["", "   ", "\u200b", "\u00a0\u200f"]) {
       const { container, unmount } = renderSample({
         block: heroBlock,
         layout: "centred",
@@ -123,6 +124,55 @@ describe("the hero", () => {
       expect(container.querySelector(".sb-hero__text")).toBeNull();
       unmount();
     }
+  });
+
+  describe("a heading with nothing a person can see", () => {
+    const section = (layout: (typeof layouts)[number], heading: string) => ({
+      id: "sec_hero",
+      block: "hero",
+      layout,
+      props: { ...heroFixtures.full[layout], heading },
+    });
+
+    it("is refused in every layout, in words the owner can act on", () => {
+      for (const layout of layouts) {
+        const checked = validateSection(section(layout, "   "), siteCatalogue.registry, {
+          placement: "page",
+        });
+        expect(checked.ok ? [] : checked.error.problems).toEqual([
+          {
+            code: "rule",
+            path: ["heading"],
+            field: "Heading",
+            message:
+              "“Heading” looks empty: it has only spaces or other characters that can't be seen. Write something in it.",
+          },
+        ]);
+      }
+    });
+
+    it("is refused when empty with the site model's own words, once", () => {
+      const checked = validateSection(section("split", ""), siteCatalogue.registry, {
+        placement: "page",
+      });
+      expect(checked.ok ? [] : checked.error.problems.map((problem) => problem.message)).toEqual([
+        "“Heading” is empty. Write something in it.",
+      ]);
+    });
+
+    it("needs no hook for the longest words: every generated sample passes its layout", () => {
+      expect("longest" in heroFixtures).toBe(false);
+      const longest = blockSamples(heroBlock).filter((sample) => sample.kind === "longest");
+      expect(longest.length).toBeGreaterThan(0);
+      for (const sample of longest) {
+        const checked = validateSection(
+          { id: "sec_hero", block: "hero", layout: sample.layout, props: sample.props },
+          siteCatalogue.registry,
+          { placement: "page" },
+        );
+        expect(checked.ok, `${sample.layout} ${sample.id}`).toBe(true);
+      }
+    });
   });
 
   it("names its section by its heading, at level 2 unless it leads the page", () => {
@@ -486,6 +536,18 @@ describe("the hero", () => {
       expect(first.querySelector("img")?.getAttribute("loading")).toBe("eager");
       const second = screen.getByRole("region", { name: "Second" });
       expect(second.querySelector("img")?.getAttribute("loading")).toBe("lazy");
+    });
+
+    it("leaves out a hero whose heading is only spaces, so the next section shown leads the page", () => {
+      const { element } = renderPage(
+        [hero("sec_blank", "   "), hero("sec_first", "First")],
+        "export",
+      );
+      const markup = renderToStaticMarkup(element);
+      expect(markup).not.toContain("sec_blank");
+      expect(markup.match(/<h1[^>]*>[^<]*<\/h1>/gu)).toEqual([
+        '<h1 id="sec_first-heading" class="sb-hero__heading">First</h1>',
+      ]);
     });
 
     it("chooses the same h1 in an export", () => {

@@ -2,6 +2,7 @@ import { validateSection, type Placement, type Section } from "@builder/site-mod
 import type { ReactNode } from "react";
 
 import type { BlockCatalogue, HeadingLevel } from "../contract/renderable";
+import { hasVisibleCharacter } from "../contract/text-to-fill";
 import type { RenderContext } from "../contract/types";
 import { sectionAnchor } from "./addresses";
 import { nodeAttributes } from "./editing";
@@ -27,12 +28,15 @@ export function readField(section: unknown, key: "id" | "hidden"): unknown {
   }
 }
 
-/** Reads text a site read with problems may not hold, without throwing. */
+/**
+ * Reads text a site read with problems may not hold, without throwing: trimmed,
+ * or "" when it has no character a person can see.
+ */
 function readText(from: unknown, key: string): string {
   try {
     const value =
       from !== null && typeof from === "object" ? (from as Record<string, unknown>)[key] : "";
-    return typeof value === "string" ? value.trim() : "";
+    return typeof value === "string" && hasVisibleCharacter(value) ? value.trim() : "";
   } catch {
     return "";
   }
@@ -41,11 +45,18 @@ function readText(from: unknown, key: string): string {
 /**
  * The page's title as its one `<h1>`, visually hidden, for a page with no lead
  * section to give it one (no section is shown, or the lead section's component
- * failed); the site's name for a page with no title. Blocks given level 1 with no
- * heading of their own write the same.
+ * failed); the site's name for a page whose title has no character a person can
+ * see. Blocks given level 1 with no heading of their own write the same. The site
+ * model accepts a title and a name of only spaces, so when neither can be seen
+ * the heading still has a name: the words of the page's address ("cake-orders"
+ * as "cake orders"), or "Home" for the home page, whose address is empty.
  */
 export function PageTitleHeading({ context }: { context: RenderContext }) {
-  const title = readText(context.page, "title") || readText(context.site, "name");
+  const address = readText(context.page, "slug").replaceAll("-", " ").trim();
+  const title =
+    readText(context.page, "title") ||
+    readText(context.site, "name") ||
+    (hasVisibleCharacter(address) ? address : "Home");
   return <h1 className="sb-visually-hidden">{title}</h1>;
 }
 

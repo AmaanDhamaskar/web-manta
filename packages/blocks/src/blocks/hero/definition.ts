@@ -6,8 +6,9 @@ import { field, imageSchema, linkSchema } from "@builder/site-model";
 import * as z from "zod";
 
 import { defineBlock } from "../../contract/define-block";
+import { textToFill } from "../../contract/text-to-fill";
 
-const heading = field(z.string().min(1).max(90), {
+const heading = textToFill(90, {
   label: "Heading",
   help: "The first words visitors read: who you are or what you offer, in a few words.",
 });

@@ -1,6 +1,7 @@
 import type { Image, Link } from "@builder/site-model";
 
 import type { BlockComponentProps } from "../../contract/renderable";
+import { hasVisibleCharacter } from "../../contract/text-to-fill";
 import { linkHref, pictureSource } from "../../render/addresses";
 import { editable } from "../../render/editing";
 import { SiteImage } from "../../primitives/SiteImage";
@@ -52,7 +53,7 @@ export function HeroBlock({ layout, props, sectionId, context, headingLevel }: H
       <Heading id={headingId} className="sb-hero__heading" {...editable(context, ["heading"])}>
         {props.heading}
       </Heading>
-      {props.text === undefined || props.text.trim() === "" ? null : (
+      {props.text === undefined || !hasVisibleCharacter(props.text) ? null : (
         <p className="sb-hero__text" {...editable(context, ["text"])}>
           {props.text}
         </p>
