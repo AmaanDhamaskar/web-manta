@@ -88,7 +88,7 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T19 A text the owner must fill, and long words in headings (split from M2-T08 before it started) | done | `f3c93aa` |
 | M2-T21 A space hidden in a link's address, and one README line (from the reviews of M2-T08 and M2-T17; split from M2-T19, then in three before it started) | done | `6d6156b` |
 | M2-T24 The sample generator: a crash, a slow search, a number with no stated maximum (from M2-T18's reviews; split from M2-T21 before it started) | done | `c5f19fb` |
-| M2-T22 The site model: a link's words, a page's title and a site's name with nothing a person can see (from M2-T19's first review) | in progress | |
+| M2-T22 The site model: a link's words with nothing a person can see, and the test for it under its own name (from M2-T19's first review; its point 2 moved to M2-T26) | in progress | |
 | M2-T02 Content blocks A | todo | |
 | M2-T03 Content blocks B | todo | |
 | M2-T04 Menu and booking blocks | todo | |
@@ -96,6 +96,7 @@ The **Accept** list is the contract. If a task turns out to be wrong, the orches
 | M2-T06 Brand presets and starter packs | todo | |
 | M2-T23 Long compounds in headings: hyphenate from a high limit, or not (from M2-T19's reviews) | todo | |
 | M2-T25 The guard and a picture's file; the advice's rare cases (from M2-T18's reviews; split from M2-T21 before it started) | todo | |
+| M2-T26 A page's title and a site's name with nothing a person can see (M2-T22's point 2, moved after its first run) | todo | |
 | **Gate M2** | todo | |
 
 ### M3 · AI harness

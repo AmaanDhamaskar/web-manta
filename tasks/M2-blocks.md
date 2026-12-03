@@ -337,7 +337,7 @@ Accept:
 - `npm run verify` and the browser tests pass.
 Not here: the guard and the rest of the advice (M2-T25); other blocks.
 
-### M2-T22 · The site model: a link's words, a page's title and a site's name with nothing a person can see (from M2-T19's first review)
+### M2-T22 · The site model: a link's words with nothing a person can see, and the test for it under its own name (from M2-T19's first review; its point 2 moved to M2-T26)
 Owns: `packages/site-model/src/schema/values.ts` and the schema files beside it that hold a link's text, a page's title and a site's name, with their tests; the site model's validation messages for those fields, with their tests; `packages/site-model/src/index.ts` (one export); `packages/blocks/src/contract/text-to-fill.ts` with its test (to call the site model's export); `packages/blocks/src/render/SectionRenderer.tsx` with its test (`PageTitleHeading`, only if a fallback becomes unreachable); `docs/site-model.md`; `docs/decisions.md` (entry). If a test fixture, a stored project or an API route's test relied on a blank title, name or link text, the smallest change to it, listed with its reason.
 Depends on: M2-T24
 Parallel: no
@@ -345,10 +345,10 @@ Read first: the `docs/decisions.md` entries for M2-T19 (the task's own and the o
 Goal: Every block has links, and every page has a title. A button or a menu link whose words are only a zero-width space is published as a link with no name, and a page whose title is three spaces has no title; the site model refuses both, in words an owner can act on, as M2-T19 made the blocks do for a heading.
 Deliver (measured by M2-T19's implementer and first reviewer; each code change needs a test that fails without it; every owner's sentence is quoted whole by a test with the input that prints it):
 1. A link's text is held to `.regex(/\S/u)`: it accepts a zero-width space (a hero button or a menu link then has no name) and refuses spaces with the generic "“Link text” isn't filled in correctly. Change it and try again." Hold it to the same rule as a text an owner must fill, with a sentence that says what is wrong and what to do (M2-T19's sentence for a heading is the model: "“Heading” looks empty: it has only spaces or other characters that can't be seen. Write something in it.").
-2. A page's title and a site's name accept text with nothing visible (`updatePage` with a title of three spaces and `setSiteName` with three spaces both apply). Refuse both in the same way. Say what happens to a site stored before this change that holds such a title or name (is it still read; what does the owner see), and decide it. Then look at `PageTitleHeading`'s fallbacks (the page's address as words; "Home"): say which can still be reached, and leave them if any can.
+2. (Moved to M2-T26 after this task's first run: holding a page's title and a site's name to the rule in the schema alone makes a site saved with such a title or name unreadable, so it needs a change to how a stored site is read. A link's text has no such problem: a stored site that holds one is still read, and the checks report it.)
 3. The test for "something a person can see" lives behind `isMissingDescription`, and `packages/blocks` reaches it through `!isMissingDescription({ alt: text })`. Export it from the site model under its own name and have `hasVisibleCharacter` call it; behaviour identical for every code point (M2-T19's test compares them all). While there: the test accepts a blank Braille cell (U+2800), which draws as nothing, and refuses U+0600 and U+06DD, which are visible marks. Decide each, with a test, and say which other readers of the test change with it (picture descriptions).
 Accept:
-- For a link's text, a page's title and a site's name: text of spaces, of a no-break space, of a zero-width space, and empty text, each refused through an operation (as the owner and as the AI) with a sentence quoted whole in a test; ordinary text accepted, in several scripts and with emoji.
+- For a link's text: text of spaces, of a no-break space, of a zero-width space, and empty text, each refused through an operation (as the owner and as the AI) with a sentence quoted whole in a test; ordinary text accepted, in several scripts and with emoji. A stored site that already holds such a link's text is still read, and the checks tell the owner.
 - The header's and the hero's samples (20 and 33) and the fixture sites still pass validation unchanged, or the change to each is listed with its reason; `checkBlock` passes for both blocks.
 - The labelled schema shown to the AI (`toLabelledJsonSchema`) for these fields: say what it shows.
 - `npm run verify` and the browser tests pass.
@@ -469,6 +469,24 @@ Accept:
 - Every block's samples are identical by value; `checkBlock` and the browser scan pass for every block.
 - `npm run verify` and the browser tests pass.
 Not here: new rules for what a hook may change beyond point 22; the generator (M2-T24); other blocks.
+
+### M2-T26 · A page's title and a site's name with nothing a person can see (M2-T22's point 2, moved after its first run)
+Owns: `packages/site-model/src/schema/**` (the page's title and the site's name), `packages/site-model/src/ops/**` and `packages/site-model/src/history/**` (what an operation and a stored change accept for them), `packages/site-model/src/invariants*` (a problem for a stored title or name with nothing visible), the site model's messages for those fields, the tests beside each, `apps/builder/src/server/store/**` with its tests (only what reading a stored project needs), `packages/blocks/src/render/SectionRenderer.tsx` with its test (`PageTitleHeading`, only if a fallback becomes unreachable), `docs/site-model.md`, `docs/decisions.md` (entry)
+Depends on: M2-T25
+Parallel: no
+Read first: the `docs/decisions.md` entries for M2-T22 (the task's own and the orchestrator's) and M2-T19; `docs/site-model.md` (values, operations, history, how a stored site is read, the checks)
+Goal: A page's title and a site's name can no longer be set to a few spaces or an invisible character, in words an owner can act on; and an owner whose saved site already holds one can still open it, is told, and can fix it.
+Deliver (measured by M2-T22's implementer, with the real file store; each code change needs a test that fails without it; every owner's sentence is quoted whole by a test with the input that prints it):
+1. Today `updatePage`, `addPage`, `setSiteName`, creating a site and the new-site request all accept a title or a name of spaces, a no-break space or a zero-width space, as the owner and as the AI; empty text is refused ("“Page name” is empty. Write something in it."). Refuse text with nothing visible wherever a title or a name is written, with the site model's visibility test (`hasVisibleText`), in the same words as a link's text ("… looks empty: it has only spaces or other characters that can't be seen. Write something in it.").
+2. The trap M2-T22 measured: with the rule put straight into the schemas that also read what is stored, a project renamed to three spaces was listed as damaged and could not be opened ("This site couldn't be opened, because what's saved for it is damaged …"); a project whose home page's title was a zero-width space could not be opened; a project renamed to spaces and back opened with its history reset. So what is stored is read as before: `site.json`, each line of the history, each saved version and `project.json` with such a title or name are still read, the project opens, and the checks (`checkInvariants`) tell the owner which page or that the site's name looks empty, so that they can fix it. Decide how the strict rule for writing and the lenient reading are kept apart, and say it in `docs/site-model.md`.
+3. Undo: a change stored before this task whose undoing would write a blank title or name back. Say what happens (M2-T22 measured, for a link's text, that such an undo is refused with "… can't be undone, because it would mean changing … which no longer fits your site. Nothing was changed. …"), decide whether that is right for a title and a name, and test it.
+4. `PageTitleHeading`'s fallbacks (the site's name, the page's address as words, "Home"): say which can still be reached after this task and by what; leave any that can.
+Accept:
+- For a page's title and a site's name: spaces, a no-break space, a zero-width space and empty text each refused through every way of writing them, as the owner and as the AI, with the sentence quoted whole in a test; ordinary text accepted, in several scripts and with emoji.
+- With the real file store: a project saved before this task with a blank name, with a blank page title, and with a rename to blank and back in its history, each still opens, keeps its history, and shows the owner a problem they can act on; shown by tests that write those projects the way the code before this task did.
+- The fixture sites and every block's samples still pass validation unchanged.
+- `npm run verify` and the browser tests pass.
+Not here: other fields (a change's label and a saved version's name also accept a zero-width space: file them if they matter); a repair that rewrites stored files.
 
 ## Gate M2
 
